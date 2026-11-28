@@ -20,6 +20,14 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
   const [publish, setPublish] = useState(false);
   const [options, setOptions] = useState([]);
   const [category, setCategory] = useState('');
+  const [subcategories, setSubcategories] = useState([]);
+  const [subcategory, setSubcategory] = useState('');
+  const [creatorName, setCreatorName] = useState('');
+  const [tags, setTags] = useState('');
+  const [listingLanguage, setListingLanguage] = useState(() => getPlatformLanguage());
+  const [previewChoices, setPreviewChoices] = useState([]);
+  const [previewIds, setPreviewIds] = useState([]);
+  const availableSubcategories = subcategories.filter(item => item.category_id === category);
   const [description, setDescription] = useState('');
   const [rights, setRights] = useState(false);
   const [publishError, setPublishError] = useState('');
@@ -34,10 +42,21 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
     setLoadingOptions(true);
     Promise.all([
       supabase.from('asset_standard_price').select('category_id,credits'),
-      supabase.from('asset_category').select('id,label_en,label_fr,display_order').eq('is_active',true).eq('is_free_reference',false).order('display_order')
-    ]).then(([prices,categories]) => {
+      supabase.from('asset_category').select('id,label_en,label_fr,display_order').eq('is_active',true).eq('is_free_reference',false).order('display_order'),
+      supabase.from('asset_subcategory').select('id,category_id,label_en,label_fr').eq('is_active',true).order('display_order'),
+      supabase.auth.getUser()
+    ]).then(async ([prices,categories,subs,auth]) => {
       if (!active) return;
-      if (prices.error || categories.error) throw new Error('categories');
+      if (prices.error || categories.error || subs.error || auth.error || !auth.data?.user) throw new Error('categories');
+      setSubcategories(subs.data || []);
+      const uid = auth.data.user.id;
+      const [profile, previews] = await Promise.all([
+        supabase.from('member_profile').select('display_name').eq('auth_user_id',uid).limit(1).maybeSingle(),
+        supabase.from('vault_asset').select('id,name,url').eq('created_by_id',uid).eq('media_type','image').eq('is_sample',false).order('created_date',{ascending:false}).limit(100)
+      ]);
+      if (!active) return;
+      if (profile.data?.display_name) setCreatorName(current => current || profile.data.display_name);
+      if (!previews.error) setPreviewChoices((previews.data || []).filter(item => item.url !== imageUrl));
       setOptions((categories.data || []).flatMap(c => {
         const p = (prices.data || []).find(p => p.category_id === c.id && p.credits > 0);
         return p ? [{...c, credits:p.credits}] : [];
@@ -106,10 +125,12 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
     setSavedAsset(saved);
     setPublishError('');
     try {
-      const { data, error } = await supabase.rpc('submit_vault_asset_to_shop', {
-        p_vault_id:saved.id, p_category_id:category, p_subcategory_id:null,
-        p_title:name.trim(), p_description:description, p_language:language,
-        p_rights:rights, p_expected_credits:selectedPrice?.credits
+      const { data, error } = await supabase.rpc('submit_vault_asset_to_shop_complete', {
+        p_vault_id:saved.id, p_category_id:category, p_subcategory_id:subcategory || null,
+        p_title:name.trim(), p_description:description.trim(), p_language:listingLanguage,
+        p_rights:rights, p_expected_credits:selectedPrice?.credits,
+        p_creator_name:creatorName.trim(), p_tags:[...new Set(tags.split(/[,\n]/).map(tag=>tag.trim()).filter(Boolean))],
+        p_preview_ids:previewIds
       });
       if(error || !data?.ok) throw error || new Error('publication');
       setSubmitted(true);
@@ -192,12 +213,24 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
                   </label>
                   {publish && !submitted && <>
                     <label className="block text-xs">{t('shop.category','Category')}</label>
-                    <select className="studio-input w-full p-2" value={category} disabled={loadingOptions || saving} onChange={e=>setCategory(e.target.value)}>
+                    <select className="studio-input w-full p-2" value={category} disabled={loadingOptions || saving} onChange={e=>{setCategory(e.target.value);setSubcategory('');}}>
                       <option value="">{loadingOptions ? '…' : '—'}</option>
                       {options.map(o=><option key={o.id} value={o.id}>{language==='fr' ? o.label_fr || o.label_en : o.label_en || o.label_fr} — {o.credits} {t('shop.credit','credits')}</option>)}
                     </select>
+                    {availableSubcategories.length > 0 && <label className="block text-xs">{t('shop.subcategory','Subcategory')}
+                      <select className="studio-input mt-1 w-full p-2" value={subcategory} disabled={saving} onChange={e=>setSubcategory(e.target.value)}>
+                        <option value="">{t('shop.selectsubcategory','Choose a subcategory')}</option>
+                        {availableSubcategories.map(item=><option key={item.id} value={item.id}>{language==='fr' ? item.label_fr || item.label_en : item.label_en || item.label_fr}</option>)}
+                      </select></label>}
+                    <label className="block text-xs">{t('shop.creatorname','Public creator name')}<input className="studio-input mt-1 w-full p-2" value={creatorName} maxLength={200} disabled={saving} onChange={e=>setCreatorName(e.target.value)} /></label>
+                    <label className="block text-xs">{t('shop.original_language','Original language')}<select className="studio-input mt-1 w-full p-2" value={listingLanguage} disabled={saving} onChange={e=>setListingLanguage(e.target.value)}><option value="fr">{t('French','French')}</option><option value="en">{t('English','English')}</option></select></label>
                     <label className="block text-xs">{t('shop.description','Description')}</label>
                     <textarea className="studio-input w-full p-2" value={description} maxLength={10000} disabled={saving} onChange={e=>setDescription(e.target.value)} />
+                    <label className="block text-xs">{t('shop.tags','Keywords (comma separated)')}<textarea className="studio-input mt-1 w-full p-2" rows={2} value={tags} maxLength={1200} disabled={saving} onChange={e=>setTags(e.target.value)}/></label>
+                    <div className="text-xs">{t('shop.standardprice','Fixed category price')}: <strong>{selectedPrice ? selectedPrice.credits+' '+t('shop.credit','credits') : '—'}</strong></div>
+                    <div className="space-y-2 text-xs"><p>{t('shop.additionalpreviews','Additional previews from Vault (optional, up to 8)')}</p>
+                      <div className="grid max-h-48 grid-cols-3 gap-2 overflow-y-auto">{previewChoices.map(item=><button key={item.id} type="button" disabled={saving || (!previewIds.includes(item.id) && previewIds.length>=8)} aria-pressed={previewIds.includes(item.id)} title={item.name} className={'relative aspect-square overflow-hidden rounded border '+(previewIds.includes(item.id)?'border-cyan-300 ring-1 ring-cyan-300':'border-white/15')} onClick={()=>setPreviewIds(current=>current.includes(item.id)?current.filter(id=>id!==item.id):[...current,item.id])}><img src={item.url} alt={item.name || ''} className="h-full w-full object-contain"/>{previewIds.includes(item.id)&&<Check className="absolute right-1 top-1 bg-black text-cyan-300" size={16}/>}</button>)}</div>
+                    </div>
                     <label className="flex items-start gap-2 text-xs">
                       <input type="checkbox" checked={rights} disabled={saving} onChange={e=>setRights(e.target.checked)} />
                       {t('shop.rights','I hold the rights required to sell this asset.')}
@@ -297,7 +330,7 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
         <div className="flex-shrink-0 border-t border-[var(--studio-border)] bg-[var(--studio-surface)] px-4 sm:px-5 py-3 flex items-center justify-end">
           <button
             onClick={submitted ? () => onSaved(savedAsset) : handleSave}
-            disabled={saving || (publish && !submitted && (!selectedPrice || !rights || !name.trim() || name.length > 200 || loadingOptions))}
+            disabled={saving || (publish && !submitted && (!selectedPrice || !rights || !name.trim() || name.length > 200 || !creatorName.trim() || !description.trim() || !tags.trim() || (availableSubcategories.length > 0 && !subcategory) || loadingOptions))}
             className="studio-button studio-button-primary w-full sm:w-auto sm:min-w-[180px]"
           >
             {saving ? <Loader2 size={17} className="animate-spin" /> : <Check size={17} />}
