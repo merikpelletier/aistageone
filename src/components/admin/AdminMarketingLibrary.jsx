@@ -54,14 +54,15 @@ export default function AdminMarketingLibrary({section='media',speaker=null}){
  const isSpeaker=section==='speakers';
  useEffect(()=>{setVaultPage(0);},[search,form?.media_type]);
  const activeQuery=isSpeaker?speakers:media;
- const open=(row=null,speakerId='')=>{save.reset();setEditing(row);setForm(isSpeaker?keys(speakerDefaults,row):{...keys(mediaDefaults,row),spokesperson_id:row?.spokesperson_id||speaker?.id||speakerId,brand:row?.brand||speaker?.brand||'both'});setSelected(null);setFile(null);setFiles([]);setSource('vault');setSearch('');};
+ const open=(row=null,speakerId='',purpose='other',mediaType='image')=>{save.reset();setEditing(row);setForm(isSpeaker?keys(speakerDefaults,row):{...keys({...mediaDefaults,purpose,media_type:mediaType},row),spokesperson_id:row?.spokesperson_id||speaker?.id||speakerId,brand:row?.brand||speaker?.brand||'both'});setSelected(null);setFile(null);setFiles([]);setSource('vault');setSearch('');};
  const change=(k,v)=>setForm(f=>({...f,[k]:v}));
  const save=useMutation({mutationFn:async()=>{
   if(!admin)throw Error('Admin access only');
-  if(!isSpeaker&&!editing&&source==='file'&&files.length>1){
+  if(!isSpeaker&&!editing&&source==='file'&&files.length>0){
+   if(files.some(f=>!f.type.startsWith(form.media_type+'/')))throw Error(t('File required'));
    for(const file of files){
     if(!file.type.startsWith(form.media_type+'/'))throw Error(t('File required'));
-    const payload={...form,name:file.name.slice(0,200),spokesperson_id:form.spokesperson_id||null};
+    const payload={...form,name:files.length===1?form.name.trim():file.name.slice(0,200),spokesperson_id:form.spokesperson_id||null};
     let uploaded=null;
     if(form.media_type==='video'){
      const asset=await base44.integrations.Core.UploadFile({file,saveToVault:true});
@@ -74,7 +75,7 @@ export default function AdminMarketingLibrary({section='media',speaker=null}){
     }
     const {error}=await supabase.from('marketing_media').insert(payload);
     if(error){if(uploaded)await supabase.storage.from('marketing-private').remove([uploaded]);throw error;}
-    setFiles(old=>old.filter(f=>f!==file));
+    setFiles(old=>old.filter(f=>f!==file));setFile(null);await qc.invalidateQueries({queryKey:['marketing-media']});
    }
    return;
   }
@@ -109,16 +110,17 @@ export default function AdminMarketingLibrary({section='media',speaker=null}){
  const rows=(activeQuery.data||[]).filter(r=>(!speaker||r.spokesperson_id===speaker.id)&&(filter==='all'||(filter==='active'?!r.archived:r.archived))&&(brandFilter==='all'||r.brand===brandFilter||r.brand==='both')&&(isSpeaker||((langFilter==='all'||r.language===langFilter||r.language==='both')&&(typeFilter==='all'||r.media_type===typeFilter))));
  const select=(k,label,options,onChange)=> <label className="block text-xs text-white/70 space-y-1">{t(label)}<select style={{colorScheme:"dark",color:"#fff",backgroundColor:"#171717"}} className={field} value={form[k]} onChange={e=>onChange?onChange(e.target.value):change(k,e.target.value)}>{Object.entries(options).map(([v,l])=><option style={{color:"#fff",backgroundColor:"#171717"}} key={v} value={v}>{t(l)}</option>)}</select></label>;
  const input=(k,label,area=false)=><label className="block text-xs text-white/70 space-y-1">{t(label)}{area?<textarea className={field} rows={3} value={form[k]} onChange={e=>change(k,e.target.value)}/>:<input className={field} maxLength={200} required value={form[k]} onChange={e=>change(k,e.target.value)}/>}</label>;
- const valid=form&&form.name.trim()&&(isSpeaker||(form.authorized&&allowed[form.purpose]?.includes(form.media_type)&&(editing|| (source==='vault'?selected?.media_type===form.media_type:!!file&&file.type.startsWith(form.media_type+'/')))));
+ const valid=form&&form.name.trim()&&(isSpeaker||(form.authorized&&allowed[form.purpose]?.includes(form.media_type)&&(editing|| (source==='vault'?selected?.media_type===form.media_type:files.length>0&&files.every(f=>f.type.startsWith(form.media_type+'/'))))));
  const filterSelect=(value,onChange,options,label)=><select style={{colorScheme:"dark",color:"#fff",backgroundColor:"#171717"}} aria-label={t(label)} className={btn+' bg-neutral-950'} value={value} onChange={e=>onChange(e.target.value)}>{Object.entries(options).map(([v,l])=><option style={{color:"#fff",backgroundColor:"#171717"}} key={v} value={v}>{t(l)}</option>)}</select>;
  return <section className="space-y-4" data-marketing-library={section}>
-  <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-medium">{t(isSpeaker?'Spokespersons':'Media Library')}</h2><button className={primary} disabled={!!form} onClick={()=>{setSavedSpeaker(null);open();}}>{t(isSpeaker?'New spokesperson':'New media')}</button></div>
+  <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-medium">{t(isSpeaker?'Spokespersons':'Media Library')}{speaker&&' · '+speaker.name}</h2><button className={primary} disabled={!!form} onClick={()=>{setSavedSpeaker(null);open();}}>{t(isSpeaker?'New spokesperson':'New media')}</button></div>
+  {speaker&&<div className="flex flex-wrap gap-2">{[['portrait','image','Portrait'],['voice','audio','Reference'],['demo','video','Video'],['other','image','Wardrobe'],['other','image','Setting']].map(([purpose,type,label])=><button type="button" key={label} className={btn} disabled={!!form} onClick={()=>{open(null,speaker.id,purpose,type);if(label==='Wardrobe'||label==='Setting')change('description',t(label));}}>{t(label)} +</button>)}</div>}
   <div className="flex flex-wrap gap-2">{filterSelect(filter,setFilter,{all:'All',active:'Active',archived:'Archived'},'Status')}{filterSelect(brandFilter,setBrandFilter,{all:'All brands',...brands},'Brand')}{!isSpeaker&&filterSelect(langFilter,setLangFilter,{all:'All languages',...languages},'Language')}{!isSpeaker&&filterSelect(typeFilter,setTypeFilter,{all:'All types',...types},'Media type')}</div>
   {form&&<form className="border border-white/15 bg-neutral-950 p-4 space-y-3" onSubmit={e=>{e.preventDefault();if(valid&&!save.isPending)save.mutate();}}>
    <div className="grid gap-3 md:grid-cols-2">{input('name','Name')}{select('brand','Brand',brands)}
    {isSpeaker?<>{input('description','Description',true)}{input('appearance','Appearance',true)}{input('wardrobe','Wardrobe',true)}{input('setting','Setting',true)}</>:<>
    {select('language','Language',languages)}{select('purpose','Purpose',editing?Object.fromEntries(Object.entries(purposes).filter(([k])=>allowed[k].includes(form.media_type))):purposes,v=>{setForm(f=>({...f,purpose:v,media_type:allowed[v].includes(f.media_type)?f.media_type:allowed[v][0]}));setSelected(null);setFile(null);setFiles([]);})}
-   {editing?<label className="text-xs">{t('Media type')}<p>{t(types[form.media_type])}</p></label>:select('media_type','Media type',Object.fromEntries(Object.entries(types).filter(([k])=>allowed[form.purpose].includes(k))),v=>{change('media_type',v);setSelected(null);setFile(null);})}
+   {editing?<label className="text-xs">{t('Media type')}<p>{t(types[form.media_type])}</p></label>:select('media_type','Media type',Object.fromEntries(Object.entries(types).filter(([k])=>allowed[form.purpose].includes(k))),v=>{change('media_type',v);setSelected(null);setFile(null);setFiles([]);})}
    {!speaker&&select('spokesperson_id','Spokesperson',{'':'Unassigned',...Object.fromEntries(speakerRows.filter(s=>!s.archived||s.id===form.spokesperson_id).map(s=>[s.id,s.name]))})}{input('description','Description',true)}
    </>}
    <label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={form.archived} onChange={e=>change('archived',e.target.checked)}/>{t('Archived')}</label></div>
@@ -133,9 +135,10 @@ export default function AdminMarketingLibrary({section='media',speaker=null}){
    </div>}
    {!isSpeaker&&<label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={form.authorized} onChange={e=>change('authorized',e.target.checked)}/>{t('Authorized for promotion')}</label>}
    {save.error&&<p role="alert" className="text-red-300 text-sm">{save.error.message}</p>}
-   <div className="flex gap-2"><button className={primary} disabled={!valid||save.isPending}>{t(save.isPending?'Loading':'Save')}</button><button type="button" className={btn} disabled={save.isPending} onClick={()=>{setForm(null);setEditing(null);}}>{t('Cancel')}</button></div>
+   <div className="flex gap-2"><button className={primary} disabled={!valid||save.isPending}>{t(save.isPending?'Loading':'Save')}</button><button type="button" className={btn} disabled={save.isPending} onClick={()=>{setForm(null);setEditing(null);if(isSpeaker)setSavedSpeaker(null);}}>{t('Cancel')}</button></div>
   </form>}
-  {isSpeaker&&(editing||savedSpeaker)&&<div className="border border-white/15 p-3"><AdminMarketingLibrary key={(editing||savedSpeaker).id} section="media" speaker={editing||savedSpeaker}/></div>}
+  {isSpeaker&&form&&!editing&&<p className="text-sm text-white/70">{t('Save')} → {t('Media Library')}</p>}
+  {isSpeaker&&(editing||savedSpeaker)&&<div className="border border-white/15 p-3">{!editing&&<button type="button" className={btn} onClick={()=>setSavedSpeaker(null)}>{t('Cancel')}</button>}<AdminMarketingLibrary key={(editing||savedSpeaker).id} section="media" speaker={editing||savedSpeaker}/></div>}
   {(activeQuery.isPending||speakers.isPending||media.isPending)&&<p>{t('Loading')}</p>}
   {[speakers.error,media.error].filter(Boolean).map((e,i)=><p key={i} role="alert" className="text-red-300">{e.message}</p>)}
   <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{rows.map(r=><article key={r.id} className="border border-white/15 bg-neutral-950 p-3 space-y-2">
