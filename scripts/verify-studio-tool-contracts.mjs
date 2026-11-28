@@ -264,6 +264,9 @@ const inventoryReview = read('src/components/admin/AdminOloInventory.jsx');
 for (const marker of ["minmax(0,1.4fr)", "onClick={() => openEditor(asset)}", "Review asset", "Approve and publish", "status:'published'", "!editingAsset.rights_confirmed"]) requireMarker('Accessible asset review', inventoryReview, marker);
 const publicationForm = read('src/components/studio/SaveToVaultModal.jsx');
 for (const marker of ["submit_vault_asset_to_shop_complete", "p_subcategory_id:subcategory", "p_creator_name:creatorName", "p_tags:", "p_preview_ids:previewIds", "p_language:listingLanguage", "p_expected_credits:selectedPrice?.credits"]) requireMarker('Complete creator publication form', publicationForm, marker);
+for (const marker of ["shop.publishnow","publicationStatus","duplicate_asset"]) requireMarker('Direct asset publication', publicationForm, marker);
+for (const marker of ["asset_shop_report","sendReport"]) requireMarker('Asset reporting', read('src/pages/AssetDetail.jsx'), marker);
+requireMarker('Admin report handling', inventoryReview, "resolveReport");
 if (failures.length > 0) {
   console.error('Build blocked: Studio tool contracts failed:');
   for (const failure of failures) console.error(`- ${failure}`);

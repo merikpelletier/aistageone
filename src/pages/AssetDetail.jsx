@@ -84,6 +84,21 @@ export default function AssetDetail({ assetId: assetIdProp = null, embedded = fa
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [showFullDescription, setShowFullDescription] = useState(false);
   const [viewerIndex, setViewerIndex] = useState(null);
+  const [reportOpen,setReportOpen]=useState(false);
+  const [reportReason,setReportReason]=useState('');
+  const [reportBusy,setReportBusy]=useState(false);
+  const [reportMessage,setReportMessage]=useState('');
+  const sendReport=async()=>{
+    if(!user?.id || reportBusy || reportReason.trim().length<10)return;
+    setReportBusy(true);
+    try {
+      const {error}=await supabase.from('asset_shop_report').insert({asset_id:assetId,reporter_id:user.id,reason:reportReason.trim()});
+      if(error)throw error;
+      setReportMessage(t('shop.reportsent','Report received.'));
+      setReportOpen(false);setReportReason('');
+    } catch {setReportMessage(t('shop.reportfailed','Unable to report this asset, or already reported.'));}
+    finally {setReportBusy(false);}
+  };
   const assetId = assetIdProp || params.get('id');
 
   const { data: asset, isLoading, error } = useQuery({
@@ -165,6 +180,7 @@ export default function AssetDetail({ assetId: assetIdProp = null, embedded = fa
     setPurchaseError('');
     setShowFullDescription(false);
     setViewerIndex(null);
+    setReportOpen(false);setReportReason('');setReportMessage('');
   }, [assetId]);
 
   useEffect(() => {
@@ -351,6 +367,11 @@ export default function AssetDetail({ assetId: assetIdProp = null, embedded = fa
               <p className="text-xs font-black uppercase tracking-[0.24em] text-cyan-400">{aiPilot ? 'AI Pilot' : asset.is_product_placement ? t('catalog.placement', 'Product placement') : t('catalog.detail.productionAsset', 'Production asset')}</p>
               <h1 className="mt-3 text-4xl font-black leading-none sm:text-5xl">{asset.title}</h1>
               <div className="mt-5 h-1 w-14 bg-cyan-400" />
+              {asset.status==='published' && user?.id && user.id!==asset.owner_id && <div className="mt-4 space-y-2">
+                <Button variant="outline" size="sm" onClick={()=>setReportOpen(v=>!v)}>{t('shop.report','Report asset')}</Button>
+                {reportOpen && <div className="space-y-2"><textarea className="w-full rounded border border-white/20 bg-zinc-950 p-2 text-sm" rows={3} maxLength={1000} placeholder={t('shop.reportreason','Explain the issue (10–1000 characters)')} value={reportReason} onChange={e=>setReportReason(e.target.value)}/><Button size="sm" disabled={reportBusy||reportReason.trim().length<10} onClick={sendReport}>{t('shop.report','Report asset')}</Button></div>}
+                {reportMessage && <p role="status" className="text-xs">{reportMessage}</p>}
+              </div>}
 
               <div className="mt-5 space-y-1 text-sm font-bold text-zinc-400">
                 <p><span className="text-zinc-200">{t("catalog.detail.author", "Author:")}</span> {asset.creator_name || asset.placement_source_name || 'AISTAGE.ONE'}</p>

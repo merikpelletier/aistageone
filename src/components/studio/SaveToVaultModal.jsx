@@ -33,6 +33,7 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
   const [publishError, setPublishError] = useState('');
   const [savedAsset, setSavedAsset] = useState(null);
   const [submitted, setSubmitted] = useState(false);
+  const [publicationStatus, setPublicationStatus] = useState('');
   const [loadingOptions, setLoadingOptions] = useState(false);
   const selectedPrice = options.find(o => o.id === category);
   const language = getPlatformLanguage();
@@ -133,11 +134,11 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
         p_preview_ids:previewIds
       });
       if(error || !data?.ok) throw error || new Error('publication');
+      setPublicationStatus(data.status);
       setSubmitted(true);
     } catch(error) {
-      setPublishError(error?.message?.includes('seller_access_required')
-        ? t('shop.access','Active seller access is required.')
-        : t('shop.publisherror','Unable to submit. Check your seller access and asset eligibility.'));
+      const messages={seller_access_required:t('shop.access','Active seller access is required.'),duplicate_asset:t('shop.duplicate','This image is already listed in Assets Shop.'),invalid_listing_details:t('shop.invaliddetails','Complete the required details. Use 1–30 keywords, up to 80 characters each.'),subcategory_required:t('shop.invalidsubcategory','Select a valid subcategory.'),invalid_subcategory:t('shop.invalidsubcategory','Select a valid subcategory.'),preview_asset_ineligible:t('shop.invalidpreview','One or more images are not eligible for sale.'),vault_asset_ineligible:t('shop.invalidpreview','One or more images are not eligible for sale.'),price_changed:t('shop.pricechanged','The price changed. Reopen the form to review the current price.')};
+      setPublishError(messages[error?.message] || t('shop.publisherror','Unable to submit. Check your seller access and asset eligibility.'));
     } finally { setSaving(false); }
   };
 
@@ -237,7 +238,7 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
                     </label>
                   </>}
                   {publishError && <p role="alert" className="text-red-400 text-sm">{publishError}</p>}
-                  {submitted && <p role="status" className="text-sm text-[var(--studio-accent)]">{t('shop.submitted','Submitted for review. Your Vault asset is preserved.')}</p>}
+                  {submitted && <p role="status" className="text-sm text-[var(--studio-accent)]">{publicationStatus==='published' ? t('shop.published','Published in Assets Shop. Your Vault asset is preserved.') : t('shop.alreadyreview','This listing already exists and was not republished.')}</p>}
                 </div>
               )}
               {/* Folder picker */}
@@ -334,7 +335,7 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
             className="studio-button studio-button-primary w-full sm:w-auto sm:min-w-[180px]"
           >
             {saving ? <Loader2 size={17} className="animate-spin" /> : <Check size={17} />}
-            {saving ? 'Saving…' : submitted ? t('shop.saveonly','Save to Vault only') : publish ? t('shop.submit','Submit for review') : 'Save to Vault'}
+            {saving ? 'Saving…' : submitted ? t('shop.done','Done') : publish ? t('shop.publishnow','Publish now') : 'Save to Vault'}
           </button>
         </div>
       </div>

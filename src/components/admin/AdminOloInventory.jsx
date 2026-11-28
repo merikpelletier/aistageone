@@ -106,6 +106,8 @@ export default function AdminOloInventory() {
   const [showTaxonomyManager, setShowTaxonomyManager] = useState(false);
   const [showPricing, setShowPricing] = useState(false);
   const [showCommerce, setShowCommerce] = useState(false);
+  const reports=useQuery({queryKey:['admin-asset-shop-reports'],queryFn:async()=>{const {data,error}=await supabase.from('asset_shop_report').select('*').eq('status','open').order('created_at',{ascending:false});if(error)throw error;return data||[];}});
+  const resolveReport=useMutation({mutationFn:async id=>{const {error}=await supabase.from('asset_shop_report').update({status:'resolved'}).eq('id',id);if(error)throw error;},onSuccess:()=>queryClient.invalidateQueries({queryKey:['admin-asset-shop-reports']}),onError:e=>setErrorMessage(e.message)});
   const [priceDrafts, setPriceDrafts] = useState({});
   const [pricingNotice, setPricingNotice] = useState('');
   const dictionary = useQuery({queryKey:['translationDictionary'], queryFn:fetchTranslationDictionary});
@@ -304,6 +306,11 @@ export default function AdminOloInventory() {
       </div>
 
       {showCommerce && <AdminAssetCommerce />}
+      <section className="mb-4 rounded-xl border border-white/10 p-3">
+        <h3 className="font-bold">{t('shop.reports')} ({reports.data?.length||0})</h3>
+        {reports.error && <p role="alert">{reports.error.message}</p>}
+        {(reports.data||[]).map(report=>{const item=assets.find(asset=>asset.id===report.asset_id);return <div key={report.id} className="flex flex-wrap items-center gap-2 border-t border-white/10 py-2 text-sm"><div className="min-w-0 flex-1 break-words"><strong>{item?.title||report.asset_id}</strong><p>{report.reason}</p></div>{item&&<Button size="sm" variant="outline" onClick={()=>openEditor(item)}>{t('Review asset')}</Button>}<Button size="sm" variant="outline" disabled={resolveReport.isPending} onClick={()=>resolveReport.mutate(report.id)}>{t('shop.resolve')}</Button></div>;})}
+      </section>
       {showPricing && <section data-standard-asset-pricing className="mb-5 rounded-xl border border-white/10 bg-zinc-950 p-4 space-y-3">
         <h3 className="font-bold">{t('Standard asset pricing')}</h3><p className="text-xs text-zinc-400">{t('Pricing applies to commercial assets only')}</p>
         {prices.isLoading && <Loader2 className="animate-spin" />}
