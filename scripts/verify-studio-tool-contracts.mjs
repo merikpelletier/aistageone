@@ -260,6 +260,8 @@ const costumeWorkspace = read('src/components/CostumeWorkspace.jsx');
 for (const marker of ["<ActorCostumeTemplates", "four full-body views", "replace_preset:true", "useAiModelOptions", "useAiPriceQuote", "model_key:effectiveModel", "assetCategory=\"costume\"", "SaveToVaultModal"]) requireMarker('Independent costume workflow', costumeWorkspace, marker);
 requireMarker('Vault independent costume category', read('src/components/studio/SaveToVaultModal.jsx'), "asset_category: assetCategory");
 requireMarker('Admin costume templates', read('src/pages/Admin.jsx'), '<ActorCostumeTemplates admin />');
+const inventoryReview = read('src/components/admin/AdminOloInventory.jsx');
+for (const marker of ["minmax(0,1.4fr)", "onClick={() => openEditor(asset)}", "Review asset", "Approve and publish", "status:'published'", "!editingAsset.rights_confirmed"]) requireMarker('Accessible asset review', inventoryReview, marker);
 if (failures.length > 0) {
   console.error('Build blocked: Studio tool contracts failed:');
   for (const failure of failures) console.error(`- ${failure}`);

@@ -352,8 +352,8 @@ export default function AdminOloInventory() {
       ) : filteredAssets.length === 0 ? (
         <div className="rounded-xl border border-dashed border-white/15 py-20 text-center text-zinc-500">Aucun actif ne correspond aux filtres.</div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-white/10">
-          <div className="hidden grid-cols-[72px_minmax(220px,1.4fr)_minmax(140px,.8fr)_130px_120px_120px] gap-4 bg-zinc-900 px-4 py-3 text-xs font-black uppercase tracking-wider text-zinc-500 lg:grid">
+        <div className="min-w-0 rounded-xl border border-white/10">
+          <div className="hidden grid-cols-[64px_minmax(0,1.4fr)_minmax(0,.8fr)_minmax(0,.6fr)_minmax(0,.65fr)_minmax(0,.85fr)] gap-4 bg-zinc-900 px-4 py-3 text-xs font-black uppercase tracking-wider text-zinc-500 lg:grid">
             <span>Aperçu</span><span>Actif</span><span>Catégorie</span><span>Prix</span><span>État</span><span>Actions</span>
           </div>
           <div className="divide-y divide-white/10">
@@ -361,13 +361,13 @@ export default function AdminOloInventory() {
               const category = categoryMap.get(asset.category_id);
               const image = asset.featured_image || asset.preview_images?.[0];
               return (
-                <div key={asset.id} className="grid gap-4 bg-zinc-950 p-4 transition hover:bg-zinc-900/80 lg:grid-cols-[72px_minmax(220px,1.4fr)_minmax(140px,.8fr)_130px_120px_120px] lg:items-center">
+                <div key={asset.id} className="grid gap-4 bg-zinc-950 p-4 transition hover:bg-zinc-900/80 lg:grid-cols-[64px_minmax(0,1.4fr)_minmax(0,.8fr)_minmax(0,.6fr)_minmax(0,.65fr)_minmax(0,.85fr)] lg:items-center">
                   <div className="h-16 w-16 overflow-hidden rounded-lg border border-white/10 bg-zinc-900">
                     {image ? <img src={image} alt="" className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center"><Boxes size={22} className="text-zinc-700" /></div>}
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <h3 className="truncate font-bold">{asset.title}</h3>
+                      <button type="button" onClick={() => openEditor(asset)} className="min-w-0 truncate text-left font-bold hover:underline focus-visible:underline">{asset.title}</button>
                       {asset.is_featured && <Star size={14} className="shrink-0 fill-amber-300 text-amber-300" />}
                     </div>
                     <p className="mt-1 truncate text-sm text-zinc-500">{asset.creator_name || 'Créateur non indiqué'}</p>
@@ -382,8 +382,8 @@ export default function AdminOloInventory() {
                   </div>
                   <div className="text-sm font-bold text-cyan-200">{displayPrice(asset)}</div>
                   <div><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${STATUS_STYLES[asset.status] || STATUS_STYLES.draft}`}>{STATUS_LABELS[asset.status] || asset.status}</span></div>
-                  <div className="flex items-center gap-1">
-                    <Button variant="ghost" size="icon" onClick={() => openEditor(asset)} className="text-zinc-300 hover:text-white"><Edit2 size={17} /></Button>
+                  <div className="flex min-w-0 flex-wrap items-center gap-1">
+                    <Button variant="outline" size="sm" onClick={() => openEditor(asset)} className="h-auto min-h-8 max-w-full whitespace-normal px-2 text-xs text-zinc-200 hover:text-white"><Edit2 size={14} className="mr-1 shrink-0" />{t(asset.status === 'review' ? 'Review asset' : 'Edit asset')}</Button>
                     {asset.status !== 'archived' && <Button variant="ghost" size="icon" onClick={() => archiveMutation.mutate(asset)} disabled={archiveMutation.isPending} className="text-zinc-500 hover:text-amber-300"><Archive size={17} /></Button>}
                   </div>
                 </div>
@@ -451,8 +451,9 @@ export default function AdminOloInventory() {
               </section>
 
               {errorMessage && <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">{errorMessage}</div>}
-              <div className="flex justify-end gap-3 border-t border-white/10 pt-5">
+              <div className="flex flex-wrap justify-end gap-3 border-t border-white/10 pt-5">
                 <Button variant="outline" onClick={() => setEditingAsset(null)} className="border-white/20">Annuler</Button>
+                {editingAsset.id && editingAsset.status === 'review' && <Button onClick={() => saveMutation.mutate({...editingAsset,status:'published'})} disabled={saveMutation.isPending || !editingAsset.rights_confirmed} className="bg-emerald-400 font-bold text-black hover:bg-emerald-300"><CheckCircle2 size={16} className="mr-2"/>{t('Approve and publish')}</Button>}
                 <Button onClick={() => saveMutation.mutate(editingAsset)} disabled={saveMutation.isPending} className="bg-cyan-400 font-black text-black hover:bg-cyan-300">
                   {saveMutation.isPending && <Loader2 size={16} className="mr-2 animate-spin" />} Enregistrer
                 </Button>
