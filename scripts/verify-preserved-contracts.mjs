@@ -155,3 +155,6 @@ for(const marker of ['starts_on,ends_on','public.is_admin()'])if(!directorSchedu
 const marketingProduction=readFileSync(new URL('../src/lib/marketingProduction.js',import.meta.url),'utf8');
 const marketingRenderer=readFileSync(new URL('../src/lib/marketingVideoRenderer.js',import.meta.url),'utf8');
 for(const [source,marker] of [[marketingDirector,'produceMarketingDraft(draft'],[publishingStudio,'produceMarketingDraft(row'],[marketingProduction,"base44.functions.invoke('generateSpeech'"],[marketingProduction,"action:'options'"],[marketingProduction,".eq('authorized',true)"],[marketingProduction,".eq('updated_at',draft.updated_at)"],[marketingRenderer,'new MediaRecorder'],[marketingRenderer,'song.loop=true'],[marketingRenderer,'voice?.pause()'],[marketingRenderer,'s.el.play()']])if(!source.includes(marker))throw new Error('Marketing production contract missing: '+marker);
+
+// Spokesperson assets remain scoped, multi-file and accessible beyond one page.
+for(const marker of ["speaker={editing||savedSpeaker}","r.spokesperson_id===speaker.id",'type="file" multiple',"files.every(f=>f.type.startsWith(form.media_type+'/'))",'.range(vaultPage*100,vaultPage*100+99)',"offset+=data.length","['voice','audio','Reference']"])if(!marketingLibrary.includes(marker))throw new Error('Spokesperson media contract missing: '+marker);
