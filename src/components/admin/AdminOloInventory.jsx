@@ -22,6 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { fetchTranslationDictionary, translationLookup, translatedLabel, getPlatformLanguage } from '@/lib/translationDictionary';
+import AdminAssetCommerce from '@/components/admin/AdminAssetCommerce';
 import AdminOloTaxonomyManager from '@/components/admin/AdminOloTaxonomyManager';
 
 const EMPTY_ASSET = {
@@ -104,6 +105,7 @@ export default function AdminOloInventory() {
   const [uploadingImage, setUploadingImage] = useState(null);
   const [showTaxonomyManager, setShowTaxonomyManager] = useState(false);
   const [showPricing, setShowPricing] = useState(false);
+  const [showCommerce, setShowCommerce] = useState(false);
   const [priceDrafts, setPriceDrafts] = useState({});
   const [pricingNotice, setPricingNotice] = useState('');
   const dictionary = useQuery({queryKey:['translationDictionary'], queryFn:fetchTranslationDictionary});
@@ -290,6 +292,7 @@ export default function AdminOloInventory() {
           <p className="mt-2 max-w-2xl text-sm text-zinc-400">Gérez les actifs visibles dans OLOSHOP, leur classement, leur prix et leur état de publication.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setShowCommerce(v=>!v)}>{t("assetshop.commerce")}</Button>
           <Button variant="outline" onClick={() => setShowPricing(v=>!v)} className="border-cyan-400/30 bg-cyan-400/10 font-black text-cyan-100">{t('Standard asset pricing')}</Button>
           <Button variant="outline" onClick={() => setShowTaxonomyManager(true)} className="border-cyan-400/30 bg-cyan-400/10 font-black text-cyan-100 hover:bg-cyan-400/20">
             <FolderTree size={17} className="mr-2" /> Catégories
@@ -300,6 +303,7 @@ export default function AdminOloInventory() {
         </div>
       </div>
 
+      {showCommerce && <AdminAssetCommerce />}
       {showPricing && <section data-standard-asset-pricing className="mb-5 rounded-xl border border-white/10 bg-zinc-950 p-4 space-y-3">
         <h3 className="font-bold">{t('Standard asset pricing')}</h3><p className="text-xs text-zinc-400">{t('Pricing applies to commercial assets only')}</p>
         {prices.isLoading && <Loader2 className="animate-spin" />}
