@@ -67,6 +67,7 @@ import Admin3DLibrary from '@/components/admin/Admin3DLibrary';
 import AdminPrelaunch from '@/components/admin/AdminPrelaunch';
 import AdminSetDesignerImages from '@/components/admin/AdminSetDesignerImages';
 import ActorCostumeTemplates from '@/components/ActorCostumeTemplates';
+import ActorAccessoryTemplates from '@/components/ActorAccessoryTemplates';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import AdminAnalytics from '@/components/admin/AdminAnalytics';
 import AdminMarketing from '@/components/admin/AdminMarketing';
@@ -138,6 +139,7 @@ const groups = [
       ['pages-tools', 'Pages & Tools', MonitorCog, <AdminPagesTools />],
       ['set-designer-images', 'Set Designer Images', ImagePlus, <AdminSetDesignerImages />],
       ['actor-costume-templates', 'Costume templates', ImagePlus, <ActorCostumeTemplates admin />],
+      ['actor-accessory-templates', 'Accessory templates', ImagePlus, <ActorAccessoryTemplates admin />],
       ['style-references', 'Style References', Palette, <AdminStyleReferences />],
       ['ai-pilots', 'AI Pilots', Presentation, <AdminAIPilots />],
       ['prompt-library', 'Prompt Library', Library, <AdminPromptLibrary />],
@@ -216,7 +218,7 @@ function Navigation({ activeTab, onSelect }) {
                         className={`w-full min-h-11 flex items-center gap-3 px-3 py-2.5 text-left transition-colors ${active ? 'bg-white text-black' : 'text-white/75 hover:text-white hover:bg-white/[0.06]'}`}
                       >
                         <Icon size={16} className="flex-shrink-0" />
-                        <span className="text-sm truncate">{value === "actor-costume-templates" ? t("actor.costume.admin", label) : label}</span>
+                        <span className="text-sm truncate">{value === "actor-costume-templates" ? t("actor.costume.admin", label) : value === "actor-accessory-templates" ? t("actor.accessory.admin",label) : label}</span>
                       </button>
                     );
                   })}
@@ -290,7 +292,7 @@ export default function Admin() {
           </Link>
           <div className="min-w-0">
             <div className="text-[10px] uppercase tracking-[0.2em] text-white/40 truncate">{activeEntry.group}</div>
-            <h1 className="text-base md:text-lg font-light tracking-wide truncate">{activeTab === 'actor-costume-templates' ? t('actor.costume.admin', activeLabel) : activeLabel}</h1>
+            <h1 className="text-base md:text-lg font-light tracking-wide truncate">{activeTab === 'actor-costume-templates' ? t('actor.costume.admin', activeLabel) : activeTab === 'actor-accessory-templates' ? t('actor.accessory.admin',activeLabel) : activeLabel}</h1>
           </div>
         </div>
 

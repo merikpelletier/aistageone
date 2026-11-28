@@ -267,6 +267,10 @@ for (const marker of ["submit_vault_asset_to_shop_complete", "p_subcategory_id:s
 for (const marker of ["shop.publishnow","publicationStatus","duplicate_asset"]) requireMarker('Direct asset publication', publicationForm, marker);
 for (const marker of ["asset_shop_report","sendReport"]) requireMarker('Asset reporting', read('src/pages/AssetDetail.jsx'), marker);
 requireMarker('Admin report handling', inventoryReview, "resolveReport");
+for(const marker of ["<AccessoryWorkspace","setCreationMode('accessory')","accessoryRefs"]) requireMarker('Independent accessory mode',actorEditor,marker);
+for(const marker of ["actor_accessory_templates","selectedZone","Core.UploadFile","if (!admin"]) requireMarker('Accessory template slots',read('src/components/ActorAccessoryTemplates.jsx'),marker);
+for(const marker of ["useAiModelOptions","useAiPriceQuote","replace_preset:true","assetCategory=\"accessories\"","<ActorAccessoryTemplates"]) requireMarker('Accessory generation and vault',read('src/components/AccessoryWorkspace.jsx'),marker);
+requireMarker('Admin accessory templates',read('src/pages/Admin.jsx'),'<ActorAccessoryTemplates admin />');
 if (failures.length > 0) {
   console.error('Build blocked: Studio tool contracts failed:');
   for (const failure of failures) console.error(`- ${failure}`);
