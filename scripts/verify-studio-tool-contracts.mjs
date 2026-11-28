@@ -250,6 +250,12 @@ const modelPolicy=read('supabase/functions/_shared/modelControlPolicy.ts');
 requireMarker('Blocked model policy',modelPolicy,"BLOCKED_MODEL='bytedance/seedream-4.5'");
 requireMarker('No automatic replacement',read('supabase/functions/_shared/modelControlRuntime.ts'),'if(context.failed)');
 requireMarker('Chosen model validation',read('supabase/functions/_shared/modelControlRuntime.ts'),'validateChoice(choice,model)');
+// Actor costume templates: shared slots and admin-only upload interface.
+const costume = read('src/components/ActorCostumeTemplates.jsx');
+for (const marker of ["key: 'male'", "key: 'female'", "key: 'neutral'", "from('actor_costume_templates')", "Core.UploadFile", "if (!admin", "useStudioTranslation", "disabled={!url"]) requireMarker('Actor costume templates', costume, marker);
+const actorEditor = read('src/components/CharacterSheetEditor.jsx');
+for (const marker of ["<ActorCostumeTemplates", "setSourceSheet(asset)", "DEFAULT_ACTOR_SHEET_PATH", "generateCharacterSheet", "SaveToVaultModal"]) requireMarker('Actor preserved workflow', actorEditor, marker);
+requireMarker('Admin costume templates', read('src/pages/Admin.jsx'), '<ActorCostumeTemplates admin />');
 if (failures.length > 0) {
   console.error('Build blocked: Studio tool contracts failed:');
   for (const failure of failures) console.error(`- ${failure}`);

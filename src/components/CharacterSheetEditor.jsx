@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { base44 } from '@/api/base44Client';
 import { supabase } from '@/api/supabaseClient';
 import VaultDrawer from '@/components/VaultDrawer';
+import ActorCostumeTemplates from '@/components/ActorCostumeTemplates';
 import SaveToVaultModal from '@/components/studio/SaveToVaultModal';
 import { useAiPriceQuote } from '@/hooks/useAiPriceQuote';
 import { useAiModelOptions } from '@/hooks/useAiModelOptions';
@@ -847,6 +848,13 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
                 </div>
               </div>
             </section>
+
+            <ActorCostumeTemplates selectedUrl={sourceSheet?.url} disabled={generating || saving} onSelect={(asset) => {
+              setGenerationHistory(history => [...history, { sourceSheet, generatedSheet, sourceMode, transformationPrompt }]);
+              setSourceSheet(asset);
+              setSourceMode('sheet');
+              setGeneratedSheet(null);
+            }} />
 
             <section className="rounded-[28px] border border-white/10 bg-[#121214] p-5 sm:p-7">
               <StepTitle number="3" title="Character design" description="Combine multiple references into one character look" />
