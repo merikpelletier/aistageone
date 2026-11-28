@@ -79,6 +79,8 @@ export default function AssetDetail({ assetId: assetIdProp = null, embedded = fa
   const [vaultError, setVaultError] = useState('');
   const [acquiringPilot, setAcquiringPilot] = useState(false);
   const [pilotError, setPilotError] = useState('');
+  const [purchasing, setPurchasing] = useState(false);
+  const [purchaseError, setPurchaseError] = useState('');
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [showFullDescription, setShowFullDescription] = useState(false);
   const [viewerIndex, setViewerIndex] = useState(null);
@@ -98,6 +100,24 @@ export default function AssetDetail({ assetId: assetIdProp = null, embedded = fa
     enabled: Boolean(assetId),
   });
 
+  const { data: standardPrice, isLoading: priceLoading, error: priceError } = useQuery({
+    queryKey: ['asset-standard-price', asset?.category_id],
+    queryFn: async () => {
+      const {data,error}=await supabase.from('asset_standard_price').select('credits').eq('category_id',asset.category_id).maybeSingle();
+      if(error) throw error;
+      return data;
+    },
+    enabled: Boolean(asset?.category_id && !asset.is_digital_download && !asset.is_product_placement),
+  });
+  const { data: ownedLicense, isLoading: licenseLoading, error: licenseError } = useQuery({
+    queryKey: ['standard-asset-license',user?.id,assetId],
+    queryFn: async () => {
+      const {data,error}=await supabase.from('asset_license').select('id,expiration_date').eq('asset_id',assetId).eq('buyer_id',user.id).eq('status','active');
+      if(error) throw error;
+      return data?.find(l=>!l.expiration_date||new Date(l.expiration_date)>new Date())||null;
+    },
+    enabled: Boolean(user?.id && assetId && standardPrice?.credits),
+  });
   const { data: aiPilot, isLoading: pilotLoading } = useQuery({
     queryKey: ['catalog-ai-pilot', assetId],
     queryFn: async () => {
@@ -142,6 +162,7 @@ export default function AssetDetail({ assetId: assetIdProp = null, embedded = fa
   useEffect(() => {
     setActiveImageIndex(0);
     setPilotError('');
+    setPurchaseError('');
     setShowFullDescription(false);
     setViewerIndex(null);
   }, [assetId]);
@@ -207,6 +228,23 @@ export default function AssetDetail({ assetId: assetIdProp = null, embedded = fa
     } finally {
       setAddingToVault(false);
     }
+  };
+
+  const purchaseAsset = async () => {
+    if(!user?.id){window.location.assign(`/Login?returnTo=${encodeURIComponent(window.location.href)}`);return;}
+    if(!standardPrice?.credits||purchasing||ownedLicense||asset.owner_id===user.id||licenseError) return;
+    setPurchasing(true);
+    setPurchaseError('');
+    try {
+      const {data,error}=await supabase.rpc('purchase_standard_asset',{p_asset_id:asset.id,p_expected_credits:standardPrice.credits});
+      if(error) throw error;
+      if(!data?.ok) throw new Error('asset_unavailable');
+      await Promise.all([queryClient.invalidateQueries({queryKey:['standard-asset-license',user.id,assetId]}),queryClient.invalidateQueries({queryKey:['user-token-balance']}),queryClient.invalidateQueries({queryKey:['tokenBalance']}),queryClient.invalidateQueries({queryKey:['asset-credit-sales']})]);
+    } catch(error){
+      const messages={insufficient_credits:t('catalog.purchase.insufficient','Insufficient credits.'),price_changed:t('catalog.purchase.changed','The price changed. Please review it.'),asset_unavailable:t('catalog.purchase.unavailable','This asset is not available for purchase.')};
+      setPurchaseError(messages[error?.message]||t('catalog.purchase.failed','Purchase could not be completed.'));
+      if(error?.message==='price_changed') await queryClient.invalidateQueries({queryKey:['asset-standard-price',asset.category_id]});
+    } finally {setPurchasing(false);}
   };
 
   const acquireAiPilot = async () => {
@@ -359,8 +397,16 @@ export default function AssetDetail({ assetId: assetIdProp = null, embedded = fa
                   {asset.placement_product_url && <a href={asset.placement_product_url} target="_blank" rel="noreferrer" className="block text-center text-sm font-bold text-cyan-300 underline underline-offset-4">{t("catalog.detail.visitBrand", "Visit brand / product website")}</a>}
                   {vaultError && <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm font-bold text-red-200">{vaultError}</div>}
                 </div>
+              ) : standardPrice?.credits && !asset.is_digital_download && !asset.is_product_placement ? (
+                <div className="mt-6 space-y-3" data-standard-asset-purchase>
+                  <div className="text-2xl font-black text-cyan-300">{standardPrice.credits} {t('catalog.purchase.credits','credits')}</div>
+                  <Button type="button" onClick={purchaseAsset} disabled={purchasing||licenseLoading||Boolean(licenseError)||Boolean(ownedLicense)||asset.owner_id===user?.id||asset.status!=='published'||!asset.rights_confirmed} className="h-12 w-full bg-cyan-400 font-black text-black hover:bg-cyan-300">
+                    {ownedLicense||asset.owner_id===user?.id?t('catalog.purchase.owned','LICENSE OWNED'):purchasing?t('catalog.purchase.processing','PURCHASING…'):t('catalog.purchase.buy','BUY WITH CREDITS')}
+                  </Button>
+                  {(purchaseError||licenseError)&&<p role="alert" className="text-sm text-red-300">{purchaseError||t('catalog.purchase.failed','Purchase could not be completed.')}</p>}
+                </div>
               ) : (
-                <Button disabled className="mt-6 h-12 w-full bg-zinc-800 font-black tracking-wider text-zinc-400 disabled:opacity-100">{t("catalog.detail.purchaseSoon", "PURCHASE COMING NEXT")}</Button>
+                <Button disabled className="mt-6 h-12 w-full bg-zinc-800 font-black tracking-wider text-zinc-400 disabled:opacity-100">{priceLoading?t('catalog.detail.loading','LOADING…'):priceError?t('catalog.purchase.failed','Purchase could not be completed.'):t("catalog.detail.purchaseSoon", "PURCHASE COMING NEXT")}</Button>
               )}
             </div>
           </aside>
