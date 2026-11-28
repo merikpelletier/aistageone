@@ -158,3 +158,5 @@ for(const [source,marker] of [[marketingDirector,'produceMarketingDraft(draft'],
 
 // Spokesperson assets remain scoped, multi-file and accessible beyond one page.
 for(const marker of ["speaker={editing||savedSpeaker}","r.spokesperson_id===speaker.id",'type="file" multiple',"files.every(f=>f.type.startsWith(form.media_type+'/'))",'.range(vaultPage*100,vaultPage*100+99)',"offset+=data.length","['voice','audio','Reference']"])if(!marketingLibrary.includes(marker))throw new Error('Spokesperson media contract missing: '+marker);
+
+for(const marker of ['data-speaker-create-assets','speakerAssetGroups.map','for(const item of pendingAssets)','spokesperson_id:saved.id',"['voice','audio','French voice','fr']","['voice','audio','English voice','en']"])if(!marketingLibrary.includes(marker))throw new Error('Spokesperson creation import missing: '+marker);
