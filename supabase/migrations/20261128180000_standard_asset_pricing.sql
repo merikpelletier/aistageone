@@ -6,8 +6,8 @@ create table public.asset_standard_price (
 );
 alter table public.asset_standard_price enable row level security;
 revoke all on public.asset_standard_price from public,anon,authenticated;
-grant select to anon,authenticated;
-grant insert,update,delete to authenticated;
+grant select on public.asset_standard_price to anon,authenticated;
+grant insert,update,delete on public.asset_standard_price to authenticated;
 create policy standard_price_read on public.asset_standard_price for select to anon,authenticated using (true);
 create policy standard_price_admin on public.asset_standard_price for all to authenticated using (public.is_admin()) with check (public.is_admin());
 insert into public.asset_standard_price(category_id,credits)
