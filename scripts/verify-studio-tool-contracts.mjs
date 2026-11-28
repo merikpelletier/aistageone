@@ -274,6 +274,9 @@ requireMarker('Admin accessory templates',read('src/pages/Admin.jsx'),'<ActorAcc
 const accessorySlotsSource = read('src/components/ActorAccessoryTemplates.jsx');
 for (const marker of ["NEUTRAL_ONLY = new Set(['neck', 'arms', 'waist', 'legs'])", "accessorySlotsForZone(selectedZone)", "slots.map", "actor.accessory.feet.flat", "actor.accessory.feet.mid", "actor.accessory.feet.high"]) requireMarker('Zone-specific accessory slots', accessorySlotsSource, marker);
 for(const marker of ["IMAGE 1 IS THE EXACT OUTPUT COMPOSITION", "Every source view must appear exactly once", "use empty matching background above and below", "Additional images are accessory design references only"]) requireMarker('Accessory layout preservation',read('src/components/AccessoryWorkspace.jsx'),marker);
+const accessoryCanvasSource=read('src/lib/accessoryCanvas.mjs');
+for(const marker of ["fitAccessoryCanvas","accessoryCropRect"]) requireMarker('Accessory canvas geometry',accessoryCanvasSource,marker);
+for(const marker of ["prepareAccessoryBase(base.url,ratio)","reference_sheet_url:prepared.url","cropAccessoryResult(data.file_url,prepared.layout)","saveToVault:false"]) requireMarker('Accessory canvas pipeline',read('src/components/AccessoryWorkspace.jsx'),marker);
 if (failures.length > 0) {
   console.error('Build blocked: Studio tool contracts failed:');
   for (const failure of failures) console.error(`- ${failure}`);

@@ -9,6 +9,47 @@ import { useAiPriceQuote } from '@/hooks/useAiPriceQuote';
 import ActorAccessoryTemplates, { ACCESSORY_ZONES } from '@/components/ActorAccessoryTemplates';
 import SaveToVaultModal from '@/components/studio/SaveToVaultModal';
 
+import { fitAccessoryCanvas, accessoryCropRect } from '@/lib/accessoryCanvas.mjs';
+
+async function loadAccessoryImage(url) {
+  const image=new Image();
+  image.crossOrigin='anonymous';
+  await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error('Unable to read accessory image'));image.src=url;});
+  return image;
+}
+function accessoryCanvas(width,height) {
+  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+  const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Canvas unavailable');return {canvas,ctx};
+}
+async function uploadAccessoryCanvas(canvas,name) {
+  const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Image encoding failed')),'image/png'));
+  const {file_url}=await base44.integrations.Core.UploadFile({file:new File([blob],name,{type:'image/png'}),saveToVault:false});
+  if(!file_url)throw new Error('Image upload failed');return file_url;
+}
+async function prepareAccessoryBase(url,ratio) {
+  const img=await loadAccessoryImage(url);
+  const layout=fitAccessoryCanvas(img.naturalWidth,img.naturalHeight,ratio);
+  if(layout.canvasWidth===layout.width && layout.canvasHeight===layout.height)return {url,layout};
+  const {canvas,ctx}=accessoryCanvas(layout.canvasWidth,layout.canvasHeight);
+  // Extend only the edge pixels into the new margins, matching the original background.
+  if(layout.y>0)ctx.drawImage(img,0,0,layout.width,1,layout.x,0,layout.width,layout.y);
+  const bottom=layout.canvasHeight-layout.y-layout.height;
+  if(bottom>0)ctx.drawImage(img,0,layout.height-1,layout.width,1,layout.x,layout.y+layout.height,layout.width,bottom);
+  if(layout.x>0)ctx.drawImage(img,0,0,1,layout.height,0,0,layout.x,layout.canvasHeight);
+  const right=layout.canvasWidth-layout.x-layout.width;
+  if(right>0)ctx.drawImage(img,layout.width-1,0,1,layout.height,layout.x+layout.width,0,right,layout.canvasHeight);
+  ctx.drawImage(img,layout.x,layout.y);
+  return {url:await uploadAccessoryCanvas(canvas,'accessory-generation-base.png'),layout};
+}
+async function cropAccessoryResult(url,layout) {
+  if(layout.canvasWidth===layout.width && layout.canvasHeight===layout.height)return url;
+  const img=await loadAccessoryImage(url);
+  const rect=accessoryCropRect(layout,img.naturalWidth,img.naturalHeight);
+  const {canvas,ctx}=accessoryCanvas(rect.width,rect.height);
+  ctx.drawImage(img,rect.x,rect.y,rect.width,rect.height,0,0,rect.width,rect.height);
+  return uploadAccessoryCanvas(canvas,'accessory-result.png');
+}
+
 export default function AccessoryWorkspace({ active, userEmail, references, setReferences, onPick, onBusy }) {
   const t = useStudioTranslation();
   const qc = useQueryClient();
@@ -64,9 +105,14 @@ export default function AccessoryWorkspace({ active, userEmail, references, setR
     if (!base || !effectiveModel || busy || (!description.trim() && !references.length)) return;
     setGenerating(true);
     try {
-      const { data } = await base44.functions.invoke('generateCharacterSheet', { ...input, source_mode:'sheet', prompt_override:prompt, replace_preset:true, model_key:effectiveModel });
+      const prepared=await prepareAccessoryBase(base.url,ratio);
+      const layoutPrompt=prompt+' The input already has the requested canvas ratio. Any added outer margins are background only; keep the mannequin views inside their existing central region and never fill the margins with new views.';
+      const { data } = await base44.functions.invoke('generateCharacterSheet', { ...input, image_urls:[prepared.url,...refUrls], reference_sheet_url:prepared.url, prompt:layoutPrompt, source_mode:'sheet', prompt_override:layoutPrompt, replace_preset:true, model_key:effectiveModel });
       if (!data?.file_url) throw new Error(data?.error || t('actor.accessory.generate_error','Accessory generation failed'));
+      // Retain the paid output if post-processing fails, so it is never lost.
       setResult(data.file_url);
+      const cropped=await cropAccessoryResult(data.file_url,prepared.layout);
+      setResult(cropped);
     } catch (error) { toast.error(error.message || t('actor.accessory.generate_error','Accessory generation failed')); }
     finally { setGenerating(false); }
   };
