@@ -273,6 +273,7 @@ for(const marker of ["useAiModelOptions","useAiPriceQuote","replace_preset:true"
 requireMarker('Admin accessory templates',read('src/pages/Admin.jsx'),'<ActorAccessoryTemplates admin />');
 const accessorySlotsSource = read('src/components/ActorAccessoryTemplates.jsx');
 for (const marker of ["NEUTRAL_ONLY = new Set(['neck', 'arms', 'waist', 'legs'])", "accessorySlotsForZone(selectedZone)", "slots.map", "actor.accessory.feet.flat", "actor.accessory.feet.mid", "actor.accessory.feet.high"]) requireMarker('Zone-specific accessory slots', accessorySlotsSource, marker);
+for(const marker of ["IMAGE 1 IS THE EXACT OUTPUT COMPOSITION", "Every source view must appear exactly once", "use empty matching background above and below", "Additional images are accessory design references only"]) requireMarker('Accessory layout preservation',read('src/components/AccessoryWorkspace.jsx'),marker);
 if (failures.length > 0) {
   console.error('Build blocked: Studio tool contracts failed:');
   for (const failure of failures) console.error(`- ${failure}`);
