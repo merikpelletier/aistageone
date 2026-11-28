@@ -271,6 +271,8 @@ for(const marker of ["<AccessoryWorkspace","setCreationMode('accessory')","acces
 for(const marker of ["actor_accessory_templates","selectedZone","Core.UploadFile","if (!admin"]) requireMarker('Accessory template slots',read('src/components/ActorAccessoryTemplates.jsx'),marker);
 for(const marker of ["useAiModelOptions","useAiPriceQuote","replace_preset:true","assetCategory=\"accessories\"","<ActorAccessoryTemplates"]) requireMarker('Accessory generation and vault',read('src/components/AccessoryWorkspace.jsx'),marker);
 requireMarker('Admin accessory templates',read('src/pages/Admin.jsx'),'<ActorAccessoryTemplates admin />');
+const accessorySlotsSource = read('src/components/ActorAccessoryTemplates.jsx');
+for (const marker of ["NEUTRAL_ONLY = new Set(['neck', 'arms', 'waist', 'legs'])", "accessorySlotsForZone(selectedZone)", "slots.map", "actor.accessory.feet.flat", "actor.accessory.feet.mid", "actor.accessory.feet.high"]) requireMarker('Zone-specific accessory slots', accessorySlotsSource, marker);
 if (failures.length > 0) {
   console.error('Build blocked: Studio tool contracts failed:');
   for (const failure of failures) console.error(`- ${failure}`);

@@ -7,6 +7,14 @@ import { base44 } from '@/api/base44Client';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 
 const SLOTS = [{ key: 'male', label: 'Male' }, { key: 'female', label: 'Female' }, { key: 'neutral', label: 'Neutral' }];
+// Keep persisted keys unchanged: existing uploads must remain attached to their slots.
+const FOOT_SLOTS = [
+  { key: 'male', label: 'Flat', translationKey: 'actor.accessory.feet.flat' },
+  { key: 'female', label: 'Mid heel', translationKey: 'actor.accessory.feet.mid' },
+  { key: 'neutral', label: 'High heel', translationKey: 'actor.accessory.feet.high' },
+];
+const NEUTRAL_ONLY = new Set(['neck', 'arms', 'waist', 'legs']);
+export const accessorySlotsForZone = zone => zone === 'feet' ? FOOT_SLOTS : NEUTRAL_ONLY.has(zone) ? SLOTS.filter(slot => slot.key === 'neutral') : SLOTS;
 export const ACCESSORY_ZONES = [{"key":"head","label":"Head","types":[{"key":"hair","label":"Hair"},{"key":"hats","label":"Hats"},{"key":"headbands","label":"Headbands & crowns"},{"key":"glasses","label":"Glasses"},{"key":"masks","label":"Masks"},{"key":"earrings","label":"Earrings"},{"key":"headgear","label":"Helmets & headphones"},{"key":"other","label":"Other"}]},{"key":"neck","label":"Neck","types":[{"key":"necklace","label":"Necklaces"},{"key":"scarf","label":"Scarves"},{"key":"other","label":"Other"}]},{"key":"torso","label":"Torso","types":[{"key":"brooch","label":"Brooches"},{"key":"harness","label":"Harnesses"},{"key":"other","label":"Other"}]},{"key":"arms","label":"Arms & hands","types":[{"key":"gloves","label":"Gloves"},{"key":"bracelet","label":"Bracelets"},{"key":"ring","label":"Rings"},{"key":"other","label":"Other"}]},{"key":"waist","label":"Waist","types":[{"key":"belt","label":"Belts"},{"key":"bag","label":"Bags"},{"key":"other","label":"Other"}]},{"key":"legs","label":"Legs","types":[{"key":"legwear","label":"Leg accessories"},{"key":"other","label":"Other"}]},{"key":"feet","label":"Feet","types":[{"key":"footwear","label":"Footwear"},{"key":"other","label":"Other"}]}];
 const QUERY_KEY = ['actor-accessory-templates'];
 
@@ -16,6 +24,7 @@ export default function ActorAccessoryTemplates({ admin = false, zone = 'head', 
   const [busy, setBusy] = useState(null);
   const [adminZone,setAdminZone]=useState('head');
   const selectedZone=admin?adminZone:zone;
+  const slots=accessorySlotsForZone(selectedZone);
   const { data: rows = [], isLoading, error } = useQuery({
     queryKey: [...QUERY_KEY,selectedZone],
     queryFn: async () => {
@@ -52,10 +61,10 @@ export default function ActorAccessoryTemplates({ admin = false, zone = 'head', 
       {!admin && <p className="mt-1 text-xs text-white/55">{t('actor.accessory.select', 'Choose an accessory base')}</p>}
       {isLoading && <p className="mt-2 text-xs text-white/50">{t('actor.costume.loading', 'Loading…')}</p>}
       {error && <p role="alert" className="mt-2 text-xs text-red-300">{t('actor.costume.error', 'Unable to load templates')}</p>}
-      <div className="mt-3 grid grid-cols-3 gap-2">
-        {SLOTS.map(({ key, label }) => {
+      <div className={slots.length === 1 ? "mt-3 grid grid-cols-1 gap-2 max-w-xl" : "mt-3 grid grid-cols-3 gap-2"}>
+        {slots.map(({ key, label, translationKey }) => {
           const url = rows.find(row => row.template_key === key)?.image_url;
-          const title = t('actor.costume.' + key, label);
+          const title = t(translationKey || 'actor.costume.' + key, label);
           const selected = Boolean(url && selectedUrl === url);
           const image = url ? <img src={url} alt={title} className="h-full w-full object-contain" /> : <div className="flex h-full flex-col items-center justify-center gap-1 p-2 text-center text-xs text-white/40"><ImagePlus size={22} />{t('actor.costume.empty', 'Image not configured')}</div>;
           return <article key={key} className={'min-w-0 overflow-hidden rounded-lg border bg-black/40 ' + (selected ? 'border-cyan-300' : 'border-white/10')}>
