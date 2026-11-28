@@ -160,3 +160,9 @@ for(const [source,marker] of [[marketingDirector,'produceMarketingDraft(draft'],
 for(const marker of ["speaker={editing||savedSpeaker}","r.spokesperson_id===speaker.id",'type="file" multiple',"files.every(f=>f.type.startsWith(form.media_type+'/'))",'.range(vaultPage*100,vaultPage*100+99)',"offset+=data.length","['voice','audio','Reference']"])if(!marketingLibrary.includes(marker))throw new Error('Spokesperson media contract missing: '+marker);
 
 for(const marker of ['data-speaker-create-assets','speakerAssetGroups.map','for(const item of pendingAssets)','spokesperson_id:saved.id',"['voice','audio','French voice','fr']","['voice','audio','English voice','en']"])if(!marketingLibrary.includes(marker))throw new Error('Spokesperson creation import missing: '+marker);
+
+const standardPricing=readFileSync(new URL('../supabase/migrations/20261128180000_standard_asset_pricing.sql',import.meta.url),'utf8');
+const inventoryPricing=readFileSync(new URL('../src/components/admin/AdminOloInventory.jsx',import.meta.url),'utf8');
+for(const marker of ['check (credits > 0)','is_free_reference','is_digital_download','is_product_placement','Free creation tools are reserved for administrators','public.is_admin()','asset_standard_price_guard'])if(!standardPricing.includes(marker))throw new Error('Standard asset pricing contract missing: '+marker);
+for(const marker of ['data-standard-asset-pricing','admin_set_asset_standard_price','disabled={lockedPrice !== null}','fetchTranslationDictionary'])if(!inventoryPricing.includes(marker))throw new Error('Asset pricing interface contract missing: '+marker);
+console.log('Standard asset pricing contract passed.');
