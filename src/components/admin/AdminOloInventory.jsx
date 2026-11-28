@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { fetchTranslationDictionary, translationLookup, translatedLabel, getPlatformLanguage } from '@/lib/translationDictionary';
 import AdminOloTaxonomyManager from '@/components/admin/AdminOloTaxonomyManager';
 
 const EMPTY_ASSET = {
@@ -102,6 +103,15 @@ export default function AdminOloInventory() {
   const [errorMessage, setErrorMessage] = useState('');
   const [uploadingImage, setUploadingImage] = useState(null);
   const [showTaxonomyManager, setShowTaxonomyManager] = useState(false);
+  const [showPricing, setShowPricing] = useState(false);
+  const [priceDrafts, setPriceDrafts] = useState({});
+  const [pricingNotice, setPricingNotice] = useState('');
+  const dictionary = useQuery({queryKey:['translationDictionary'], queryFn:fetchTranslationDictionary});
+  const lang = getPlatformLanguage();
+  const t = key => translatedLabel(translationLookup(dictionary.data), 'ui', key, lang);
+  const prices = useQuery({queryKey:['admin-asset-standard-prices'], queryFn:async()=>{const {data,error}=await supabase.from('asset_standard_price').select('category_id,credits');if(error)throw error;return data||[];}});
+  const priceMap = new Map((prices.data||[]).map(p=>[p.category_id,p.credits]));
+  const priceMutation = useMutation({mutationFn:async({id,value})=>{const amount=Number(value);if(!Number.isSafeInteger(amount)||amount<=0)throw new Error('Positive credit price required');const {error}=await supabase.rpc('admin_set_asset_standard_price',{p_category_id:id,p_credits:amount});if(error)throw error;},onSuccess:async()=>{setPricingNotice('Price updated');await Promise.all(['admin-asset-standard-prices','admin-olo-inventory','olo-catalog-assets'].map(key=>queryClient.invalidateQueries({queryKey:[key]})));},onError:error=>setPricingNotice(error.message)});
 
   const { data: assets = [], isLoading, error } = useQuery({
     queryKey: ['admin-olo-inventory'],
@@ -214,6 +224,8 @@ export default function AdminOloInventory() {
   }, [assets, categoryFilter, search, statusFilter]);
 
   const categoryMap = useMemo(() => new Map(categories.map((item) => [item.id, item])), [categories]);
+  const selectedCategory = categoryMap.get(editingAsset?.category_id);
+  const lockedPrice = editingAsset?.is_digital_download || editingAsset?.is_product_placement ? null : selectedCategory?.is_free_reference ? 0 : priceMap.get(editingAsset?.category_id) ?? null;
   const availableSubcategories = subcategories.filter((item) => !editingAsset?.category_id || item.category_id === editingAsset.category_id);
   const publishedCount = assets.filter((asset) => asset.status === 'published').length;
   const reviewCount = assets.filter((asset) => asset.status === 'review').length;
@@ -278,6 +290,7 @@ export default function AdminOloInventory() {
           <p className="mt-2 max-w-2xl text-sm text-zinc-400">Gérez les actifs visibles dans OLOSHOP, leur classement, leur prix et leur état de publication.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setShowPricing(v=>!v)} className="border-cyan-400/30 bg-cyan-400/10 font-black text-cyan-100">{t('Standard asset pricing')}</Button>
           <Button variant="outline" onClick={() => setShowTaxonomyManager(true)} className="border-cyan-400/30 bg-cyan-400/10 font-black text-cyan-100 hover:bg-cyan-400/20">
             <FolderTree size={17} className="mr-2" /> Catégories
           </Button>
@@ -287,6 +300,19 @@ export default function AdminOloInventory() {
         </div>
       </div>
 
+      {showPricing && <section data-standard-asset-pricing className="mb-5 rounded-xl border border-white/10 bg-zinc-950 p-4 space-y-3">
+        <h3 className="font-bold">{t('Standard asset pricing')}</h3><p className="text-xs text-zinc-400">{t('Pricing applies to commercial assets only')}</p>
+        {prices.isLoading && <Loader2 className="animate-spin" />}
+        {prices.error && <p role="alert">{prices.error.message}</p>}
+        {categories.filter(c=>priceMap.has(c.id)&&!c.is_free_reference).map(c=><div key={c.id} className="flex flex-wrap items-center gap-3 border-t border-white/10 py-2">
+          <span className="flex-1 min-w-32">{lang==='fr'?c.label_fr:c.label_en}</span>
+          <Input aria-label={lang==='fr'?c.label_fr:c.label_en} className="w-28 bg-zinc-900" type="number" min="1" step="1" value={priceDrafts[c.id]??priceMap.get(c.id)} onChange={e=>setPriceDrafts(v=>({...v,[c.id]:e.target.value}))}/>
+          <span className="text-xs">{t('Credits')}</span>
+          <Button disabled={priceMutation.isPending||!Number.isSafeInteger(Number(priceDrafts[c.id]??priceMap.get(c.id)))||Number(priceDrafts[c.id]??priceMap.get(c.id))<=0} onClick={()=>{setPricingNotice('');priceMutation.mutate({id:c.id,value:priceDrafts[c.id]??priceMap.get(c.id)});}}>{t('Save price')}</Button>
+        </div>)}
+        {categories.filter(c=>c.is_free_reference).map(c=><div key={c.id} className="flex items-center justify-between border-t border-white/10 py-2"><span>{lang==='fr'?c.label_fr:c.label_en}</span><span>{t('Free creation tools')} · 0 {t('Credits')}</span></div>)}
+        {pricingNotice && <p role="status">{t(pricingNotice)}</p>}
+      </section>}
       <div className="mb-7 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard icon={Boxes} label="Actifs" value={assets.length} tone="text-cyan-300" />
         <StatCard icon={CheckCircle2} label="Publiés" value={publishedCount} tone="text-emerald-300" />
@@ -404,12 +430,12 @@ export default function AdminOloInventory() {
               </section>
 
               <section className="grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-2 lg:grid-cols-3">
-                <div><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">Crédits généraux</label><Input type="number" min="0" value={editingAsset.credit_cost ?? ''} onChange={(event) => setEditingAsset({ ...editingAsset, credit_cost: event.target.value })} className="border-white/10 bg-zinc-900" /></div>
+                <div><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">Crédits généraux</label><Input type="number" min="0" disabled={lockedPrice !== null} value={lockedPrice ?? editingAsset.credit_cost ?? ''} onChange={(event) => setEditingAsset({ ...editingAsset, credit_cost: event.target.value })} className="border-white/10 bg-zinc-900" /></div>
                 <div><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">Prix téléchargement ($)</label><Input type="number" min="0" step="0.01" value={editingAsset.download_price ?? ''} onChange={(event) => setEditingAsset({ ...editingAsset, download_price: event.target.value })} className="border-white/10 bg-zinc-900" /></div>
                 <div><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">Niveau requis</label><Input value={editingAsset.required_tier || ''} onChange={(event) => setEditingAsset({ ...editingAsset, required_tier: event.target.value })} className="border-white/10 bg-zinc-900" /></div>
-                <div><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">Crédits influenceur</label><Input type="number" min="0" value={editingAsset.credit_cost_influencer ?? ''} onChange={(event) => setEditingAsset({ ...editingAsset, credit_cost_influencer: event.target.value })} className="border-white/10 bg-zinc-900" /></div>
-                <div><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">Crédits production</label><Input type="number" min="0" value={editingAsset.credit_cost_production ?? ''} onChange={(event) => setEditingAsset({ ...editingAsset, credit_cost_production: event.target.value })} className="border-white/10 bg-zinc-900" /></div>
-                <div><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">Crédits marques</label><Input type="number" min="0" value={editingAsset.credit_cost_brands ?? ''} onChange={(event) => setEditingAsset({ ...editingAsset, credit_cost_brands: event.target.value })} className="border-white/10 bg-zinc-900" /></div>
+                <div><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">Crédits influenceur</label><Input type="number" min="0" disabled={lockedPrice !== null} value={lockedPrice ?? editingAsset.credit_cost_influencer ?? ''} onChange={(event) => setEditingAsset({ ...editingAsset, credit_cost_influencer: event.target.value })} className="border-white/10 bg-zinc-900" /></div>
+                <div><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">Crédits production</label><Input type="number" min="0" disabled={lockedPrice !== null} value={lockedPrice ?? editingAsset.credit_cost_production ?? ''} onChange={(event) => setEditingAsset({ ...editingAsset, credit_cost_production: event.target.value })} className="border-white/10 bg-zinc-900" /></div>
+                <div><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">Crédits marques</label><Input type="number" min="0" disabled={lockedPrice !== null} value={lockedPrice ?? editingAsset.credit_cost_brands ?? ''} onChange={(event) => setEditingAsset({ ...editingAsset, credit_cost_brands: event.target.value })} className="border-white/10 bg-zinc-900" /></div>
               </section>
 
               <section className="grid gap-4 border-t border-white/10 pt-5 md:grid-cols-2">
