@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { base44 } from '@/api/base44Client';
+import { base44, supabase } from '@/api/base44Client';
+import { useStudioTranslation } from '@/lib/useStudioTranslation';
+import { getPlatformLanguage } from '@/lib/translationDictionary';
 import { X, Folder, FolderPlus, Check, ExternalLink, Loader2, Volume2 } from 'lucide-react';
 
 const FOLDER_COLORS = [
@@ -14,6 +16,36 @@ const FOLDER_COLORS = [
 ];
 
 export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'image', suggestedName, onSaved, onClose }) {
+  const t = useStudioTranslation();
+  const [publish, setPublish] = useState(false);
+  const [options, setOptions] = useState([]);
+  const [category, setCategory] = useState('');
+  const [description, setDescription] = useState('');
+  const [rights, setRights] = useState(false);
+  const [publishError, setPublishError] = useState('');
+  const [savedAsset, setSavedAsset] = useState(null);
+  const [submitted, setSubmitted] = useState(false);
+  const [loadingOptions, setLoadingOptions] = useState(false);
+  const selectedPrice = options.find(o => o.id === category);
+  const language = getPlatformLanguage();
+  useEffect(() => {
+    if (!publish) return;
+    let active = true;
+    setLoadingOptions(true);
+    Promise.all([
+      supabase.from('asset_standard_price').select('category_id,credits'),
+      supabase.from('asset_category').select('id,label_en,label_fr,display_order').eq('is_active',true).eq('is_free_reference',false).order('display_order')
+    ]).then(([prices,categories]) => {
+      if (!active) return;
+      if (prices.error || categories.error) throw new Error('categories');
+      setOptions((categories.data || []).flatMap(c => {
+        const p = (prices.data || []).find(p => p.category_id === c.id && p.credits > 0);
+        return p ? [{...c, credits:p.credits}] : [];
+      }));
+    }).catch(() => { if(active) setPublishError(t('shop.publisherror','Unable to submit. Check your seller access and asset eligibility.')); })
+      .finally(() => { if(active) setLoadingOptions(false); });
+    return () => { active = false; };
+  }, [publish]);
   const [folders, setFolders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedFolderId, setSelectedFolderId] = useState(null); // null = Unfiled
@@ -53,7 +85,7 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
 
   const handleSave = async () => {
     setSaving(true);
-    const saved = await base44.entities.VaultAsset.create({
+    const saved = savedAsset || await base44.entities.VaultAsset.create({
       user_email: userEmail,
       name: name.trim() || defaultName,
       url: imageUrl,
@@ -61,10 +93,31 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
       asset_category: 'reference',
       folder_id: selectedFolderId || null,
     }).catch(() => null);
-    setSaving(false);
-    if (saved) {
-      onSaved(saved);
+    if (!saved) {
+      setSaving(false);
+      if (publish) setPublishError(t('shop.publisherror','Unable to submit. Check your seller access and asset eligibility.'));
+      return;
     }
+    if (!publish) {
+      setSaving(false);
+      onSaved(saved);
+      return;
+    }
+    setSavedAsset(saved);
+    setPublishError('');
+    try {
+      const { data, error } = await supabase.rpc('submit_vault_asset_to_shop', {
+        p_vault_id:saved.id, p_category_id:category, p_subcategory_id:null,
+        p_title:name.trim(), p_description:description, p_language:language,
+        p_rights:rights, p_expected_credits:selectedPrice?.credits
+      });
+      if(error || !data?.ok) throw error || new Error('publication');
+      setSubmitted(true);
+    } catch(error) {
+      setPublishError(error?.message?.includes('seller_access_required')
+        ? t('shop.access','Active seller access is required.')
+        : t('shop.publisherror','Unable to submit. Check your seller access and asset eligibility.'));
+    } finally { setSaving(false); }
   };
 
   const folderButtonClass = (selected) => (
@@ -131,6 +184,29 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
                 />
               </div>
 
+              {mediaType === 'image' && (
+                <div className="studio-panel-secondary p-3 space-y-3">
+                  <label className="flex items-center gap-2 text-sm font-semibold">
+                    <input type="checkbox" checked={publish} disabled={saving || submitted} onChange={e => {setPublish(e.target.checked);setPublishError('');}} />
+                    {t('shop.publish','Publish to Assets Shop')}
+                  </label>
+                  {publish && !submitted && <>
+                    <label className="block text-xs">{t('shop.category','Category')}</label>
+                    <select className="studio-input w-full p-2" value={category} disabled={loadingOptions || saving} onChange={e=>setCategory(e.target.value)}>
+                      <option value="">{loadingOptions ? '…' : '—'}</option>
+                      {options.map(o=><option key={o.id} value={o.id}>{language==='fr' ? o.label_fr || o.label_en : o.label_en || o.label_fr} — {o.credits} {t('shop.credit','credits')}</option>)}
+                    </select>
+                    <label className="block text-xs">{t('shop.description','Description')}</label>
+                    <textarea className="studio-input w-full p-2" value={description} maxLength={10000} disabled={saving} onChange={e=>setDescription(e.target.value)} />
+                    <label className="flex items-start gap-2 text-xs">
+                      <input type="checkbox" checked={rights} disabled={saving} onChange={e=>setRights(e.target.checked)} />
+                      {t('shop.rights','I hold the rights required to sell this asset.')}
+                    </label>
+                  </>}
+                  {publishError && <p role="alert" className="text-red-400 text-sm">{publishError}</p>}
+                  {submitted && <p role="status" className="text-sm text-[var(--studio-accent)]">{t('shop.submitted','Submitted for review. Your Vault asset is preserved.')}</p>}
+                </div>
+              )}
               {/* Folder picker */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-3">
@@ -220,12 +296,12 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
         {/* Footer */}
         <div className="flex-shrink-0 border-t border-[var(--studio-border)] bg-[var(--studio-surface)] px-4 sm:px-5 py-3 flex items-center justify-end">
           <button
-            onClick={handleSave}
-            disabled={saving}
+            onClick={submitted ? () => onSaved(savedAsset) : handleSave}
+            disabled={saving || (publish && !submitted && (!selectedPrice || !rights || !name.trim() || name.length > 200 || loadingOptions))}
             className="studio-button studio-button-primary w-full sm:w-auto sm:min-w-[180px]"
           >
             {saving ? <Loader2 size={17} className="animate-spin" /> : <Check size={17} />}
-            {saving ? 'Saving…' : 'Save to Vault'}
+            {saving ? 'Saving…' : submitted ? t('shop.saveonly','Save to Vault only') : publish ? t('shop.submit','Submit for review') : 'Save to Vault'}
           </button>
         </div>
       </div>
