@@ -15,7 +15,7 @@ const FOLDER_COLORS = [
   { key: 'pink', dot: 'bg-pink-500', ring: 'ring-pink-500' },
 ];
 
-export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'image', suggestedName, onSaved, onClose }) {
+export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'image', suggestedName, assetCategory = 'reference', onSaved, onClose }) {
   const t = useStudioTranslation();
   const [publish, setPublish] = useState(false);
   const [options, setOptions] = useState([]);
@@ -90,7 +90,7 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
       name: name.trim() || defaultName,
       url: imageUrl,
       media_type: mediaType,
-      asset_category: 'reference',
+      asset_category: assetCategory,
       folder_id: selectedFolderId || null,
     }).catch(() => null);
     if (!saved) {

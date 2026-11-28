@@ -10,7 +10,8 @@ import { toast } from 'sonner';
 import { base44 } from '@/api/base44Client';
 import { supabase } from '@/api/supabaseClient';
 import VaultDrawer from '@/components/VaultDrawer';
-import ActorCostumeTemplates from '@/components/ActorCostumeTemplates';
+import CostumeWorkspace from '@/components/CostumeWorkspace';
+import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import SaveToVaultModal from '@/components/studio/SaveToVaultModal';
 import { useAiPriceQuote } from '@/hooks/useAiPriceQuote';
 import { useAiModelOptions } from '@/hooks/useAiModelOptions';
@@ -323,6 +324,11 @@ function StepTitle({ number, title, description }) {
 }
 
 export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpenBackgroundGroup, embedded = false, inlineWorkspace = false }) {
+  const t = useStudioTranslation();
+  const [creationMode, setCreationMode] = useState(sheet ? 'actor' : null);
+  const [costumeBusy, setCostumeBusy] = useState(false);
+  const [costumePicker, setCostumePicker] = useState(null);
+  const [costumeRefs, setCostumeRefs] = useState([]);
   const queryClient = useQueryClient();
   const initial = useMemo(() => parseSavedDesign(sheet), [sheet]);
   const [name, setName] = useState(sheet?.character_name || '');
@@ -778,10 +784,11 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
         <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-300 text-black"><UserRound size={22} /></div>
-            <div><p className="text-[10px] font-black uppercase tracking-[0.28em] text-amber-300">Actor studio</p><h2 className="text-xl font-black sm:text-2xl">Design a complete character</h2></div>
+            <div><p className="text-[10px] font-black uppercase tracking-[0.28em] text-amber-300">Actor studio</p><h2 className="text-xl font-black sm:text-2xl">{creationMode === 'actor' ? 'Design a complete character' : creationMode === 'costume' ? t('actor.mode.costume_title','Design a costume') : t('actor.mode.choose','Choose your creation mode')}</h2></div>
           </div>
           <div className="flex items-center gap-2">
-            {onOpenBackgroundGroup && <button type="button" onClick={onOpenBackgroundGroup}
+            {creationMode && <button type="button" onClick={() => setCreationMode(null)} disabled={generating || saving || uploading || costumeBusy || showSaveVault} className="flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-xs font-bold disabled:opacity-40"><ArrowLeft size={15} />{t('actor.mode.back','Creation modes')}</button>}
+            {onOpenBackgroundGroup && creationMode !== 'costume' && <button type="button" onClick={onOpenBackgroundGroup}
               className="border border-cyan-300/60 bg-cyan-300/15 px-4 py-2.5 text-xs font-black text-cyan-200 hover:bg-cyan-300/25">
               BACKGROUND GROUP · 6 ACTORS
             </button>}
@@ -790,7 +797,14 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto">
+      {!creationMode && <div className="flex flex-1 items-start justify-center overflow-y-auto p-5 sm:p-8"><div className="grid w-full max-w-3xl gap-4 sm:grid-cols-2">
+        <button type="button" onClick={() => setCreationMode('actor')} className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-2xl border border-white/15 bg-[#121214] p-6 hover:border-cyan-300"><UserRound size={36} /><span className="text-xl font-bold">{t('actor.mode.actor','Actor')}</span><span className="text-sm text-white/55">{t('actor.mode.actor_desc','Create a character')}</span></button>
+        <button type="button" onClick={() => setCreationMode('costume')} className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-2xl border border-white/15 bg-[#121214] p-6 hover:border-cyan-300"><Shirt size={36} /><span className="text-xl font-bold">{t('actor.costume.title','Costume')}</span><span className="text-sm text-white/55">{t('actor.mode.costume_desc','Create a reusable costume')}</span></button>
+      </div></div>}
+      <div className={creationMode === 'costume' ? 'flex min-h-0 flex-1 flex-col overflow-y-auto' : 'hidden'}>
+        <CostumeWorkspace active={creationMode === 'costume'} userEmail={userEmail} references={costumeRefs} setReferences={setCostumeRefs} onPick={source => setCostumePicker({purpose:'costume',label:'costume',source})} onBusy={setCostumeBusy} />
+      </div>
+      <div className={creationMode === 'actor' ? 'flex-1 overflow-y-auto' : 'hidden'}>
         <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 pb-32 lg:grid-cols-[340px_minmax(0,1fr)] lg:px-7">
           <aside className="lg:sticky lg:top-6 lg:h-fit">
             <div className="overflow-hidden rounded-[28px] border border-white/10 bg-[#121214] shadow-2xl">
@@ -848,13 +862,6 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
                 </div>
               </div>
             </section>
-
-            <ActorCostumeTemplates selectedUrl={sourceSheet?.url} disabled={generating || saving} onSelect={(asset) => {
-              setGenerationHistory(history => [...history, { sourceSheet, generatedSheet, sourceMode, transformationPrompt }]);
-              setSourceSheet(asset);
-              setSourceMode('sheet');
-              setGeneratedSheet(null);
-            }} />
 
             <section className="rounded-[28px] border border-white/10 bg-[#121214] p-5 sm:p-7">
               <StepTitle number="3" title="Character design" description="Combine multiple references into one character look" />
@@ -968,15 +975,18 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
         </div>
       </div>
 
-      <footer className="absolute inset-x-0 bottom-0 border-t border-white/10 bg-black/90 px-4 py-4 backdrop-blur-xl sm:px-7">
+      {creationMode === 'actor' && <footer className="absolute inset-x-0 bottom-0 border-t border-white/10 bg-black/90 px-4 py-4 backdrop-blur-xl sm:px-7">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
           <p className="hidden text-sm text-white/45 sm:block">Choose the Vault folder when you save. Actor stays open after saving.</p>
           <button type="button" onClick={save} disabled={saving || !name.trim() || !preview} className="ml-auto flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-300 to-yellow-400 px-6 py-3.5 font-black text-black disabled:cursor-not-allowed disabled:opacity-35">
             {saving ? <Loader2 size={18} className="animate-spin" /> : <Bookmark size={18} />}{saving ? 'Preparing...' : 'Save character to Vault'}<ArrowRight size={17} />
           </button>
         </div>
-      </footer>
+      </footer>}
 
+      <AnimatePresence>{costumePicker && creationMode === 'costume' && (
+        <AssetPicker picker={costumePicker} onClose={() => setCostumePicker(null)} onSelect={asset => { setCostumeRefs(current => current.some(item => item.url === asset.url) ? current : [...current, asset]); setCostumePicker(null); }} vaultAssets={vaultAssets} catalogAssets={catalogAssets} categories={categories} subcategories={subcategories} userEmail={userEmail} loadingCatalog={loadingCatalog} catalogError={catalogError} onManageVault={() => {setCostumePicker(null);setVaultOpen(true);}} embedded={embedded} />
+      )}</AnimatePresence>
       <AnimatePresence>{picker && (
         <AssetPicker
           picker={picker} onClose={() => setPicker(null)} onSelect={selectAsset}

@@ -254,7 +254,11 @@ requireMarker('Chosen model validation',read('supabase/functions/_shared/modelCo
 const costume = read('src/components/ActorCostumeTemplates.jsx');
 for (const marker of ["key: 'male'", "key: 'female'", "key: 'neutral'", "from('actor_costume_templates')", "Core.UploadFile", "if (!admin", "useStudioTranslation", "disabled={!url"]) requireMarker('Actor costume templates', costume, marker);
 const actorEditor = read('src/components/CharacterSheetEditor.jsx');
-for (const marker of ["<ActorCostumeTemplates", "setSourceSheet(asset)", "DEFAULT_ACTOR_SHEET_PATH", "generateCharacterSheet", "SaveToVaultModal"]) requireMarker('Actor preserved workflow', actorEditor, marker);
+for (const marker of ["<CostumeWorkspace", "setSourceSheet(asset)", "DEFAULT_ACTOR_SHEET_PATH", "generateCharacterSheet", "SaveToVaultModal", "setCreationMode('actor')", "setCreationMode('costume')"]) requireMarker('Actor preserved workflow', actorEditor, marker);
+forbidMarker('Actor independent mode', actorEditor, '<ActorCostumeTemplates');
+const costumeWorkspace = read('src/components/CostumeWorkspace.jsx');
+for (const marker of ["<ActorCostumeTemplates", "four full-body views", "replace_preset:true", "useAiModelOptions", "useAiPriceQuote", "model_key:effectiveModel", "assetCategory=\"costume\"", "SaveToVaultModal"]) requireMarker('Independent costume workflow', costumeWorkspace, marker);
+requireMarker('Vault independent costume category', read('src/components/studio/SaveToVaultModal.jsx'), "asset_category: assetCategory");
 requireMarker('Admin costume templates', read('src/pages/Admin.jsx'), '<ActorCostumeTemplates admin />');
 if (failures.length > 0) {
   console.error('Build blocked: Studio tool contracts failed:');
