@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useAssetPublicationTaxonomy, catalogLabel } from '@/hooks/useAssetPublicationTaxonomy';
 import { base44, supabase } from '@/api/base44Client';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
@@ -15,12 +16,13 @@ const FOLDER_COLORS = [
   { key: 'pink', dot: 'bg-pink-500', ring: 'ring-pink-500' },
 ];
 
-export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'image', suggestedName, assetCategory = 'reference', onSaved, onClose }) {
+export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'image', suggestedName, assetCategory = 'reference', initialSubcategoryId = '', onSaved, onClose }) {
   const t = useStudioTranslation();
   const [publish, setPublish] = useState(false);
-  const [options, setOptions] = useState([]);
+  const taxonomy=useAssetPublicationTaxonomy(publish);
+  const options=(taxonomy.data?.categories||[]).flatMap(c=>{const price=taxonomy.data?.prices.find(p=>p.category_id===c.id&&p.credits>0);return price?[{...c,credits:price.credits}]:[];});
   const [category, setCategory] = useState('');
-  const [subcategories, setSubcategories] = useState([]);
+  const subcategories=taxonomy.data?.subcategories||[];
   const [subcategory, setSubcategory] = useState('');
   const [creatorName, setCreatorName] = useState('');
   const [tags, setTags] = useState('');
@@ -34,22 +36,17 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
   const [savedAsset, setSavedAsset] = useState(null);
   const [submitted, setSubmitted] = useState(false);
   const [publicationStatus, setPublicationStatus] = useState('');
-  const [loadingOptions, setLoadingOptions] = useState(false);
+  const loadingOptions=taxonomy.isLoading;
+  const taxonomyError=taxonomy.isError;
+  useEffect(()=>{if(!publish||!taxonomy.isSuccess)return;const match=options.find(o=>o.id===category);if(!match){const preferred=options.find(o=>o.key===assetCategory);setCategory(preferred?.id||'');setSubcategory(subcategories.some(item=>item.id===initialSubcategoryId&&item.category_id===preferred?.id)?initialSubcategoryId:'');}else if(subcategory&&!availableSubcategories.some(item=>item.id===subcategory)){setSubcategory('');}},[publish,taxonomy.data,category,subcategory,assetCategory,initialSubcategoryId]);
   const selectedPrice = options.find(o => o.id === category);
   const language = getPlatformLanguage();
   useEffect(() => {
     if (!publish) return;
     let active = true;
-    setLoadingOptions(true);
-    Promise.all([
-      supabase.from('asset_standard_price').select('category_id,credits'),
-      supabase.from('asset_category').select('id,label_en,label_fr,display_order').eq('is_active',true).eq('is_free_reference',false).order('display_order'),
-      supabase.from('asset_subcategory').select('id,category_id,label_en,label_fr').eq('is_active',true).order('display_order'),
-      supabase.auth.getUser()
-    ]).then(async ([prices,categories,subs,auth]) => {
+    supabase.auth.getUser().then(async auth => {
       if (!active) return;
-      if (prices.error || categories.error || subs.error || auth.error || !auth.data?.user) throw new Error('categories');
-      setSubcategories(subs.data || []);
+      if (auth.error || !auth.data?.user) throw new Error('categories');
       const uid = auth.data.user.id;
       const [profile, previews] = await Promise.all([
         supabase.from('member_profile').select('display_name').eq('auth_user_id',uid).limit(1).maybeSingle(),
@@ -58,12 +55,7 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
       if (!active) return;
       if (profile.data?.display_name) setCreatorName(current => current || profile.data.display_name);
       if (!previews.error) setPreviewChoices((previews.data || []).filter(item => item.url !== imageUrl));
-      setOptions((categories.data || []).flatMap(c => {
-        const p = (prices.data || []).find(p => p.category_id === c.id && p.credits > 0);
-        return p ? [{...c, credits:p.credits}] : [];
-      }));
-    }).catch(() => { if(active) setPublishError(t('shop.publisherror','Unable to submit. Check your seller access and asset eligibility.')); })
-      .finally(() => { if(active) setLoadingOptions(false); });
+    }).catch(() => { if(active) setPublishError(t('shop.publisherror','Unable to submit. Check your seller access and asset eligibility.')); });
     return () => { active = false; };
   }, [publish]);
   const [folders, setFolders] = useState([]);
@@ -214,17 +206,17 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
                   </label>
                   {publish && !submitted && <>
                     <label className="block text-xs">{t('shop.category','Category')}</label>
-                    <select className="studio-input w-full p-2" value={category} disabled={loadingOptions || saving} onChange={e=>{setCategory(e.target.value);setSubcategory('');}}>
-                      <option value="">{loadingOptions ? '…' : '—'}</option>
-                      {options.map(o=><option key={o.id} value={o.id}>{language==='fr' ? o.label_fr || o.label_en : o.label_en || o.label_fr} — {o.credits} {t('shop.credit','credits')}</option>)}
+                    <select style={{colorScheme:"dark",backgroundColor:"#15181c",color:"#f4f4f5"}} className="studio-input w-full p-2" value={category} disabled={loadingOptions || taxonomyError || saving} onChange={e=>{setCategory(e.target.value);setSubcategory('');}}>
+                      <option style={{backgroundColor:"#15181c",color:"#f4f4f5"}} value="">{loadingOptions ? '…' : '—'}</option>
+                      {options.map(o=><option style={{backgroundColor:"#15181c",color:"#f4f4f5"}} key={o.id} value={o.id}>{catalogLabel(o,language)} — {o.credits} {t('shop.credit','credits')}</option>)}
                     </select>
                     {availableSubcategories.length > 0 && <label className="block text-xs">{t('shop.subcategory','Subcategory')}
-                      <select className="studio-input mt-1 w-full p-2" value={subcategory} disabled={saving} onChange={e=>setSubcategory(e.target.value)}>
-                        <option value="">{t('shop.selectsubcategory','Choose a subcategory')}</option>
-                        {availableSubcategories.map(item=><option key={item.id} value={item.id}>{language==='fr' ? item.label_fr || item.label_en : item.label_en || item.label_fr}</option>)}
+                      <select style={{colorScheme:"dark",backgroundColor:"#15181c",color:"#f4f4f5"}} className="studio-input mt-1 w-full p-2" value={subcategory} disabled={saving} onChange={e=>setSubcategory(e.target.value)}>
+                        <option style={{backgroundColor:"#15181c",color:"#f4f4f5"}} value="">{t('shop.selectsubcategory','Choose a subcategory')}</option>
+                        {availableSubcategories.map(item=><option style={{backgroundColor:"#15181c",color:"#f4f4f5"}} key={item.id} value={item.id}>{catalogLabel(item,language)}</option>)}
                       </select></label>}
                     <label className="block text-xs">{t('shop.creatorname','Public creator name')}<input className="studio-input mt-1 w-full p-2" value={creatorName} maxLength={200} disabled={saving} onChange={e=>setCreatorName(e.target.value)} /></label>
-                    <label className="block text-xs">{t('shop.original_language','Original language')}<select className="studio-input mt-1 w-full p-2" value={listingLanguage} disabled={saving} onChange={e=>setListingLanguage(e.target.value)}><option value="fr">{t('French','French')}</option><option value="en">{t('English','English')}</option></select></label>
+                    <label className="block text-xs">{t('shop.original_language','Original language')}<select style={{colorScheme:"dark",backgroundColor:"#15181c",color:"#f4f4f5"}} className="studio-input mt-1 w-full p-2" value={listingLanguage} disabled={saving} onChange={e=>setListingLanguage(e.target.value)}><option style={{backgroundColor:"#15181c",color:"#f4f4f5"}} value="fr">{t('French','French')}</option><option style={{backgroundColor:"#15181c",color:"#f4f4f5"}} value="en">{t('English','English')}</option></select></label>
                     <label className="block text-xs">{t('shop.description','Description')}</label>
                     <textarea className="studio-input w-full p-2" value={description} maxLength={10000} disabled={saving} onChange={e=>setDescription(e.target.value)} />
                     <label className="block text-xs">{t('shop.tags','Keywords (comma separated)')}<textarea className="studio-input mt-1 w-full p-2" rows={2} value={tags} maxLength={1200} disabled={saving} onChange={e=>setTags(e.target.value)}/></label>
@@ -237,6 +229,7 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
                       {t('shop.rights','I hold the rights required to sell this asset.')}
                     </label>
                   </>}
+                  {publish && taxonomyError && <p role="alert" className="text-red-400 text-sm">{t('shop.publisherror','Unable to submit. Check your seller access and asset eligibility.')}</p>}
                   {publishError && <p role="alert" className="text-red-400 text-sm">{publishError}</p>}
                   {submitted && <p role="status" className="text-sm text-[var(--studio-accent)]">{publicationStatus==='published' ? t('shop.published','Published in Assets Shop. Your Vault asset is preserved.') : t('shop.alreadyreview','This listing already exists and was not republished.')}</p>}
                 </div>

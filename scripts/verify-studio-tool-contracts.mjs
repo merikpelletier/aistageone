@@ -277,6 +277,8 @@ for(const marker of ["IMAGE 1 IS THE EXACT OUTPUT COMPOSITION", "Every source vi
 const accessoryCanvasSource=read('src/lib/accessoryCanvas.mjs');
 for(const marker of ["fitAccessoryCanvas","accessoryCropRect"]) requireMarker('Accessory canvas geometry',accessoryCanvasSource,marker);
 for(const marker of ["prepareAccessoryBase(base.url,ratio)","reference_sheet_url:prepared.url","cropAccessoryResult(data.file_url,prepared.layout)","saveToVault:false"]) requireMarker('Accessory canvas pipeline',read('src/components/AccessoryWorkspace.jsx'),marker);
+for(const marker of ["useAssetPublicationTaxonomy","initialSubcategoryId","colorScheme"]) requireMarker('Live publication taxonomy',publicationForm,marker);
+for(const marker of ["useAssetPublicationTaxonomy","accessoryTypes.map","initialSubcategoryId={type}"]) requireMarker('Live accessory taxonomy',read('src/components/AccessoryWorkspace.jsx'),marker);
 if (failures.length > 0) {
   console.error('Build blocked: Studio tool contracts failed:');
   for (const failure of failures) console.error(`- ${failure}`);
