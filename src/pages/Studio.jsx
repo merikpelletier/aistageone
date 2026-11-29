@@ -902,7 +902,7 @@ export default function Studio() {
         <LabWorkspace user={user} onOpenActor={() => setEditingActor(false)} onOpenSet={() => setActiveToolPanel('set')} onOpenVoiceRecorder={() => setShowVoiceRecorder(true)} onOpenAudioUploader={() => setShowAudioUploader(true)} onOpenDubbing={() => setShowDubbingStudio(true)} onOpenTTS={() => setShowTextToSpeech(true)} onOpenVideo={(mode) => { setVideoInitialMode(mode || null); setShowVideoTools(true); }} onOpenLipSync={() => setShowLipSync(true)} onOpenAnimateImage={() => { setVideoInitialMode('image'); setShowVideoTools(true); }} onJoinProject={handleJoinProject} onOpenFreeTimeline={() => setShowFreeTimeline(true)} onOpenLayout={() => setShowLayout(true)} hideProjects={true} />
       )}
 
-      {activeTab === 'stories' && <div className={editingActor !== null ? 'hidden' : undefined}><StoryBlocks user={user} onBack={() => setActiveTab('home')} onOpenActor={() => { setBackgroundMode(false); setEditingActor(false); }} /></div>}
+      {activeTab === 'stories' && <div className={editingActor !== null || activeToolPanel === 'set' ? 'hidden' : undefined}><StoryBlocks user={user} onBack={() => setActiveTab('home')} onOpenActor={() => { setBackgroundMode(false); setEditingActor(false); }} onOpenSet={() => setActiveToolPanel('set')} /></div>}
 
       {false && activeTab === 'vault' && (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="px-5 md:px-7"><VaultSection userEmail={user?.email} onUsePrompt={(text) => { setPendingPrompt(text); setVideoInitialMode('image'); setShowVideoTools(true); }} /></motion.div>

@@ -23,7 +23,7 @@ const DEFAULT_FOTOPLAY_VIEW_DEFAULTS = {
   browse: { label: 'Stories', description: 'Browse available participatory Story Packs' },
 };
 
-export default function StoryBlocks({ user, onBack, onOpenActor }) {
+export default function StoryBlocks({ user, onBack, onOpenActor, onOpenSet }) {
   const isMountedRef = useRef(true);
   useEffect(() => () => { isMountedRef.current = false; }, []);
   const qc = useQueryClient();
@@ -876,7 +876,7 @@ export default function StoryBlocks({ user, onBack, onOpenActor }) {
   }
 
   if (view === 'author') {
-    return <AuthorStoryBlocks user={user} onOpenActor={onOpenActor} onBack={() => setView('gateway')} storyPacks={themes} packCharacters={allCharacters} packSets={allSets} packTopics={allTopics} packsLoading={loadingThemes} />;
+    return <AuthorStoryBlocks user={user} onOpenActor={onOpenActor} onOpenSet={onOpenSet} onBack={() => setView('gateway')} storyPacks={themes} packCharacters={allCharacters} packSets={allSets} packTopics={allTopics} packsLoading={loadingThemes} />;
   }
 
   // ── BROWSE VIEW (available stories) ──
