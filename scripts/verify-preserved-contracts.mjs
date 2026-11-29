@@ -172,3 +172,12 @@ for(const marker of ['data-knowledge-families','data-knowledge-categories','useS
 console.log('Knowledge library navigation contract passed.');
 
 for(const marker of ['data-knowledge-family-editor','family: familyOf(entry)','editing.family === id','family: id','defaultFamilyOf(entry.category)']) if(!knowledgeLibrary.includes(marker)) throw new Error('Independent knowledge family contract missing: '+marker);
+
+const universalAssistant=readFileSync(new URL('../src/components/studio/StudioAIAssistant.jsx',import.meta.url),'utf8');
+const universalApp=readFileSync(new URL('../src/App.jsx',import.meta.url),'utf8');
+const universalNav=readFileSync(new URL('../src/components/ConfigurableBottomNav.jsx',import.meta.url),'utf8');
+const universalContext=readFileSync(new URL('../src/lib/AppContext.jsx',import.meta.url),'utf8');
+const universalStudio=readFileSync(new URL('../src/pages/Studio.jsx',import.meta.url),'utf8');
+for(const [source,marker] of [[universalAssistant,'assistantOpen: open'],[universalAssistant,'isAuthenticated'],[universalAssistant,'route_path'],[universalAssistant,"functions.invoke('studio-ai-assistant'"],[universalAssistant,'creator_journal_entry'],[universalApp,'<StudioAIAssistant />'],[universalNav,'data-platform-assistant-launcher'],[universalNav,'onClick={openAssistant}'],[universalContext,'openAssistant'],[universalStudio,'tool_key: toolKey']]) if(!source.includes(marker)) throw new Error('Universal assistant contract missing: '+marker);
+if((universalApp.match(/<StudioAIAssistant\s*\/>/g)||[]).length!==1)throw new Error('Assistant must remain a single instance');
+console.log('Universal assistant access and context contract passed.');

@@ -671,22 +671,11 @@ export default function Studio() {
   };
 
   useEffect(() => {
-    const sectionLabels = { home: 'Home overview', library: 'Production Kits library', lab: 'Stages (sketch generators)', stages: 'Stages (sketch generators)', tools: 'AI Tools workspace', stories: 'FotoPlay', vault: 'Vault', ai_pilots: 'My AI Pilots' };
-    const openTools = [];
-    if (showVoiceRecorder) openTools.push('Voice Recorder');
-    if (showAudioUploader) openTools.push('Audio Uploader');
-    if (showDubbingStudio) openTools.push('Dubbing Studio');
-    if (showTextToSpeech) openTools.push('Text to Speech');
-    if (showVoiceCreator) openTools.push('Voice Creator');
-    if (showVideoTools) openTools.push('AI Video');
-    if (showLipSync) openTools.push('Sync');
-    if (showAnimateImage) openTools.push('Animate Image');
-    setAppContext({
-      page: 'My Studio',
-      section: activeToolPanel ? (sectionLabels[activeToolPanel] || activeToolPanel) : (sectionLabels[activeTab] || activeTab),
-      detail: openTools.length > 0 ? `Tool open: ${openTools.join(', ')}` : (editingActor !== null ? 'Actor editor open' : editingSet !== null ? 'Set editor open' : null),
-    });
-  }, [activeTab, activeToolPanel, showVoiceRecorder, showAudioUploader, showDubbingStudio, showTextToSpeech, showVoiceCreator, showVideoTools, showLipSync, showAnimateImage, editingActor, editingSet]);
+    const toolKey = editingActor !== null ? 'actor' : showVoiceCreator ? 'voice_creator' : showVoiceRecorder ? 'voice' : showAudioUploader ? 'audio_upload' : showDubbingStudio ? 'dubbing' : showTextToSpeech ? 'tts' : showLipSync ? 'lip_sync' : showAnimateImage ? 'animate' : showVideoTools ? 'ai_video' : showFreeTimeline ? 'timeline' : showLayout ? 'layout' : editingSet !== null ? 'set' : pilotStoryTool || (activeToolPanel?.startsWith('lab:') ? activeToolPanel.slice(4) : activeToolPanel) || (activeTab === 'stories' ? 'fotoplay' : activeTab) || 'home';
+    const label = STUDIO_SHELL_TOOLS.find(tool => tool.key === toolKey)?.label || ({ home: 'Studio', library: 'Production Kits', audio_upload: 'Audio Uploader', animate: 'Animate Image' }[toolKey]) || toolKey;
+    const currentProject = productionMode && kitPage ? dossier : activeKit || (toolKey === 'actor' && editingActor ? editingActor : null);
+    setAppContext(prev => ({ ...prev, page: 'My Studio', route_path: '/Studio', section: label, detail: pilotStoryTool ? 'My AI Pilots' : backgroundMode && toolKey === 'actor' ? 'Background Group' : toolKey === 'pitch' ? pitchView : null, tool_key: toolKey, project_name: currentProject?.title || currentProject?.name || currentProject?.character_name || null, project_id: currentProject?.id || (toolKey === 'pitch' ? pitchProjectId : null), asset_id: toolKey === 'shop' ? activeAssetId : null, chapter_id: null }));
+  }, [activeTab, activeToolPanel, pilotStoryTool, showVoiceRecorder, showAudioUploader, showDubbingStudio, showTextToSpeech, showVoiceCreator, showVideoTools, showLipSync, showAnimateImage, editingActor, editingSet, backgroundMode, showFreeTimeline, showLayout, productionMode, kitPage, dossier, activeKit, pitchView, pitchProjectId, activeAssetId, setAppContext]);
 
   const DEFAULT_STUDIO_TABS = [
     { key: 'home', label: 'Home', icon: 'Home', visible: true, order: 0 },

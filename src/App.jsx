@@ -25,7 +25,7 @@ import ResetPasswordPage from './pages/ResetPassword';
 import PitchDeckSharePage from './pages/PitchDeckShare';
 import MobileDossierPlayer from './components/mobile/MobileDossierPlayer';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
-import { AppContextProvider } from '@/lib/AppContext';
+import { AppContextProvider, useAppContext } from '@/lib/AppContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import PrelaunchLanding from './pages/PrelaunchLanding';
 import PwaBrandTitlebar from './components/PwaBrandTitlebar';
@@ -39,6 +39,7 @@ const LayoutWrapper = ({ children, currentPageName }) => Layout ?
 const StudioMobileUtilities = () => {
   const location = useLocation();
   const [menuHost, setMenuHost] = useState(null);
+  const { openAssistant } = useAppContext();
   const isStudio = location.pathname.toLowerCase() === '/studio';
 
   useEffect(() => {
@@ -92,7 +93,7 @@ const StudioMobileUtilities = () => {
     <>
       <button
         type="button"
-        onClick={() => openLauncher('Open AI Assistant')}
+        onClick={openAssistant}
         className="w-full min-h-[48px] flex items-center gap-3 px-3 bg-teal-500 hover:bg-teal-400 text-black font-bold text-sm"
         aria-label="Open AI Assistant on mobile"
       >
@@ -200,8 +201,8 @@ const AuthenticatedApp = () => {
 
 function PlatformUtilities() {
   const { pathname } = useLocation();
-  if (/^\/mobile(?:\/|$)/i.test(pathname)) return null;
-  return <><PwaBrandTitlebar /><StudioRecorderLauncher /><StudioAIAssistant /><StudioMobileUtilities /></>;
+  const externalPlayer = /^\/mobile(?:\/|$)/i.test(pathname);
+  return <><StudioAIAssistant />{!externalPlayer && <><PwaBrandTitlebar /><StudioRecorderLauncher /><StudioMobileUtilities /></>}</>;
 }
 
 function App() {

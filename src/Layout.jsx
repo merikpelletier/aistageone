@@ -5,10 +5,12 @@ import InstallPrompt from '@/components/InstallPrompt';
 import PersistentAIBar from '@/components/PersistentAIBar';
 import { useAppContext } from '@/lib/AppContext';
 import { useAuth } from '@/lib/AuthContext';
+import { useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 
 export default function Layout({ children, currentPageName }) {
   const { setAppContext } = useAppContext();
+  const { pathname } = useLocation();
   const { isAuthenticated } = useAuth();
   const { data: runtime } = useQuery({
     queryKey: ['admin-surface-runtime'],
@@ -50,8 +52,9 @@ export default function Layout({ children, currentPageName }) {
       MemberDashboard: 'Member Dashboard',
       MemberListing: 'Member Listing',
     };
-    setAppContext({ page: pageLabels[currentPageName] || currentPageName, section: null, detail: null });
-  }, [currentPageName]);
+    if (currentPageName === 'Studio') return;
+    setAppContext(prev => ({ ...prev, page: pageLabels[currentPageName] || currentPageName, route_path: pathname, section: null, detail: null, tool_key: null, project_name: null, project_id: null, asset_id: null, chapter_id: null }));
+  }, [currentPageName, pathname, setAppContext]);
 
   const isAdminPage = currentPageName === 'Admin';
   const isStudioPage = currentPageName === 'Studio';

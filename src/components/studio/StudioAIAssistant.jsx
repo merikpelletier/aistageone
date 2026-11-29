@@ -4,6 +4,7 @@ import ReactMarkdown from 'react-markdown';
 import { BookOpen, BookmarkPlus, Bot, Check, Loader2, Pencil, Plus, Save, Search, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { supabase } from '@/api/base44Client';
+import { useAuth } from '@/lib/AuthContext';
 import { useAppContext } from '@/lib/AppContext';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { useAiModelOptions } from '@/hooks/useAiModelOptions';
@@ -86,11 +87,13 @@ function AssistantMarkdown({ children }) {
 export default function StudioAIAssistant() {
   const location = useLocation();
   const t = useStudioTranslation();
-  const { appContext } = useAppContext();
-  const visible = location.pathname.toLowerCase() === '/studio';
+  const { appContext, assistantOpen: open, openAssistant, closeAssistant } = useAppContext();
+  const { user, isAuthenticated } = useAuth();
+  const isStudio = location.pathname.toLowerCase() === '/studio';
+  const visible = isAuthenticated && ['admin', 'guest'].includes(user?.role) && !/^\/(?:mobile(?:\/|$)|login\/?$|resetpassword\/?$|pitchdeckshare\/?$|landingpreview\/?$)/i.test(location.pathname) && location.pathname !== '/';
 
   const [toolbarHost, setToolbarHost] = useState(null);
-  const [open, setOpen] = useState(false);
+  const setOpen = (value) => value ? openAssistant() : closeAssistant();
   const [panel, setPanel] = useState('chat');
   const [messages, setMessages] = useState([starter]);
   const [draft, setDraft] = useState('');
@@ -98,7 +101,7 @@ export default function StudioAIAssistant() {
   const [error, setError] = useState('');
   const [model, setModel] = useState('');
   const [selectedModel, setSelectedModel] = useState('');
-  const { options: assistantModels, loading: loadingModels } = useAiModelOptions({ service: 'studio-ai-assistant', kind: 'text', input: { prompt: 'Assistant Studio', max_tokens: 4000, max_output_tokens: 4000 }, enabled: open && panel === 'chat' });
+  const { options: assistantModels, loading: loadingModels } = useAiModelOptions({ service: 'studio-ai-assistant', kind: 'text', input: { prompt: 'Assistant Studio', max_tokens: 4000, max_output_tokens: 4000 }, enabled: visible && open && panel === 'chat' });
   const availableModels = assistantModels.filter(option => option.credits != null && !option.unavailable_reason);
   useEffect(() => {
     if (availableModels.length && !availableModels.some(option => option.model_key === selectedModel)) {
@@ -119,16 +122,16 @@ export default function StudioAIAssistant() {
   const scrollRef = useRef(null);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || !isStudio) { setToolbarHost(null); return; }
     const locateToolbar = () => {
-      const candidates = Array.from(document.querySelectorAll('aside'));
+      const candidates = Array.from(document.querySelectorAll('.studio-shell aside'));
       const studioAside = candidates.find((node) => node.className?.toString?.().includes('border-r')) || null;
       setToolbarHost(studioAside);
     };
     locateToolbar();
     const id = window.setInterval(locateToolbar, 1000);
     return () => window.clearInterval(id);
-  }, [visible]);
+  }, [visible, isStudio]);
 
   useEffect(() => {
     if (panel !== 'chat' || !scrollRef.current) return;
@@ -136,9 +139,8 @@ export default function StudioAIAssistant() {
   }, [messages, sending, open, panel]);
 
   const context = useMemo(() => ({
-    ...appContext,
+    ...(appContext.route_path?.toLowerCase() === location.pathname.toLowerCase() ? appContext : { page: location.pathname.slice(1), section: null, detail: null }),
     pathname: location.pathname,
-    search: location.search,
     title: document?.title || '',
     assistant_mode: mode,
     assistant_mode_guidance: modeGuidance[mode] || modeGuidance.hybrid,
@@ -326,6 +328,11 @@ export default function StudioAIAssistant() {
     setJournalError('');
   };
 
+  useEffect(() => {
+    closeAssistant();
+    setMessages([starter]); setDraft(''); setError(''); setModel(''); setJournalEntries([]); setJournalEditor(null); setJournalError('');
+  }, [user?.id, closeAssistant]);
+
   if (!visible) return null;
 
   const toolbarButton = (
@@ -343,12 +350,14 @@ export default function StudioAIAssistant() {
 
   return (
     <>
-      {toolbarHost ? createPortal(toolbarButton, toolbarHost) : null}
+      {isStudio && toolbarHost ? createPortal(toolbarButton, toolbarHost) : null}
 
-      {!toolbarHost && (
+      {(
         <button
           onClick={() => setOpen(true)}
-          className="lg:hidden fixed z-[6200] left-3 bottom-[74px] h-11 px-3 bg-teal-500 text-black font-bold text-xs flex items-center gap-2 shadow-lg"
+          aria-label={t('studio.assistant.open', 'Open AI Assistant')}
+          title={t('studio.assistant.title', 'AI Assistant')}
+          className={`${isStudio && toolbarHost ? 'lg:hidden' : ''} fixed z-[6200] left-3 bottom-[74px] h-11 px-3 bg-teal-500 text-black font-bold text-xs flex items-center gap-2 shadow-lg ${!isStudio ? 'aistage-assistant-fallback' : ''}`}
         >
           <Sparkles size={14} /> AI
         </button>
@@ -386,7 +395,7 @@ export default function StudioAIAssistant() {
               <div className="px-4 py-3 border-b border-white/10 bg-black/20 text-[11px] leading-5 text-white/55 flex-shrink-0">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 truncate">
-                    {t("studio.assistant.context", "Context:")} <span className="text-white/80">{appContext?.section || appContext?.page || 'Studio'}</span>
+                    {t("studio.assistant.context", "Context:")} <span className="text-white/80">{context.section || context.page || 'Studio'}{context.project_name ? ' · ' + context.project_name : ''}</span>
                     {model ? <span className="ml-2 text-teal-300">· {model}</span> : null}
                   </div>
                   <label className="flex flex-shrink-0 items-center gap-2 text-white/45">
@@ -535,7 +544,7 @@ export default function StudioAIAssistant() {
         </aside>
       )}
 
-      {journalEditor && createPortal(
+      {open && journalEditor && createPortal(
         <div className="fixed inset-0 z-[9300] bg-black/70 flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !journalSaving) setJournalEditor(null); }}>
           <div className="w-full max-w-[560px] max-h-[88vh] overflow-y-auto bg-[#202328] border border-white/15 text-white shadow-2xl">
             <div className="h-12 px-4 border-b border-white/10 flex items-center justify-between">

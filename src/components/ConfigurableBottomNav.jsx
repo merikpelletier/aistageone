@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Clapperboard, Handshake, MessageCircle, MoreHorizontal, Settings, ShoppingBag, ShoppingCart, User, UsersRound, Wand2 } from 'lucide-react';
+import { Clapperboard, Handshake, MessageCircle, MoreHorizontal, Settings, ShoppingBag, ShoppingCart, User, UsersRound, Wand2, Sparkles } from 'lucide-react';
 import { createPageUrl } from '@/utils';
 import { base44 } from '@/api/base44Client';
+import { useAppContext } from '@/lib/AppContext';
+import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { useAuth } from '@/lib/AuthContext';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
 
@@ -36,6 +38,8 @@ const FRENCH_NAV_LABELS = {
 export default function ConfigurableBottomNav({ settings = [] }) {
   const { pathname } = useLocation();
   const { user } = useAuth();
+  const { openAssistant } = useAppContext();
+  const t = useStudioTranslation();
   const [cartCount, setCartCount] = useState(0);
   const [labelOverrides, setLabelOverrides] = useState({});
   const [language, setLanguage] = useState(() => getPlatformLanguage());
@@ -85,6 +89,7 @@ export default function ConfigurableBottomNav({ settings = [] }) {
   }).filter((item) => item.visible && (!item.adminOnly || isAdmin)).sort((a, b) => a.order - b.order), [isAdmin, labelOverrides, settings]);
 
   return <nav className="bottom-nav-safe fixed bottom-0 left-0 right-0 z-50 border-t shadow-lg" style={{ backgroundColor: navBackground, borderColor: navBorder }}>
+    <style>{'body:has([data-platform-assistant-launcher]) .aistage-assistant-fallback { display: none; }'}</style>
     <div className="flex h-14 w-full items-center md:h-16">
       {navItems.map((item) => {
         const target = createPageUrl(item.key);
@@ -99,6 +104,7 @@ export default function ConfigurableBottomNav({ settings = [] }) {
         if (item.account && !user) return <button key={item.key} onClick={() => base44.auth.redirectToLogin(window.location.href)} className={className}>{content}</button>;
         return <Link key={item.key} to={target} className={className}>{content}</Link>;
       })}
+      {['admin', 'guest'].includes(user?.role) && <button data-platform-assistant-launcher type="button" onClick={openAssistant} aria-label={t('studio.assistant.open', 'Open AI Assistant')} title={t('studio.assistant.title', 'AI Assistant')} className="relative flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 md:h-16"><Sparkles size={20} style={{ color: navIcon }} /><span className="hidden max-w-full truncate text-[10px] font-semibold tracking-wide md:block" style={{ color: navText }}>{t('studio.assistant.title', 'AI Assistant')}</span></button>}
     </div>
   </nav>;
 }
