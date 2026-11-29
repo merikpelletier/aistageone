@@ -177,7 +177,7 @@ const duplicateForTranslation = (source, language) => {
 };
 
 
-export default function AuthorStoryBlocks({ user, onBack, storyPacks = [], packCharacters = [], packSets = [], packTopics = [], packsLoading = false }) {
+export default function AuthorStoryBlocks({ user, onBack, storyPacks = [], packCharacters = [], packSets = [], packTopics = [], packsLoading = false, onOpenActor }) {
   const [view, setView] = useState('dashboard');
   const [projects, setProjects] = useState([]);
   const [project, setProject] = useState(null);
@@ -363,7 +363,7 @@ export default function AuthorStoryBlocks({ user, onBack, storyPacks = [], packC
     onImport={(nextProject) => { setProject(nextProject); setView('setup'); }}
   />;
 
-  if (view === 'setup' && project) return <ProjectSetup
+  if (view === 'setup' && project) return <ProjectSetup onOpenActor={onOpenActor}
     user={user} project={project} setProject={setProject} shopCharacters={shopCharacters} shopSets={shopSets}
     availablePilots={availablePilots} loadingPilot={loadingPilot} onLoadPilot={loadPilot} saving={saving} onBack={() => setView(project.id ? 'workspace' : 'dashboard')} onSave={(foundationComplete) => saveProject(foundationComplete ? 'workspace' : 'setup')}
   />;
@@ -479,7 +479,7 @@ function PackItemGroup({ title, items, selected, onToggle, imageFor }) {
   return <section className="rounded-3xl bg-black p-5 text-white"><div className="mb-4 flex items-center justify-between"><h3 className="font-black text-yellow-400">{title}</h3><span className="text-xs font-bold text-white/50">{selected.length}/{items.length} selected</span></div><div className="grid gap-2 sm:grid-cols-2">{items.map((item) => { const checked = selected.includes(item.id); const image = imageFor?.(item); return <button key={item.id} onClick={() => onToggle(item.id)} className={`flex items-center gap-3 rounded-2xl border p-3 text-left ${checked ? 'border-yellow-400 bg-yellow-400/10' : 'border-white/10 bg-white/5'}`}>{image && <img src={image} alt="" className="h-12 w-12 rounded-xl object-cover" />}<div className="min-w-0 flex-1"><p className="truncate text-sm font-black">{item.name || item.title}</p><p className="line-clamp-1 text-xs text-white/45">{item.description}</p></div><span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${checked ? 'bg-yellow-400 text-black' : 'bg-white/10'}`}>{checked && <Check size={14} />}</span></button>; })}</div></section>;
 }
 
-function ProjectSetup({ user, project, setProject, shopCharacters, shopSets, availablePilots, loadingPilot, onLoadPilot, saving, onBack, onSave }) {
+function ProjectSetup({ user, project, setProject, shopCharacters, shopSets, availablePilots, loadingPilot, onLoadPilot, saving, onBack, onSave, onOpenActor }) {
   const t = useStudioTranslation();
   const [characterDraft, setCharacterDraft] = useState({ name: '', description: '', image_url: '', image_source: '', image_source_id: null, reference_images: [], voice: '' });
   const [locationDraft, setLocationDraft] = useState({ name: '', description: '', image_url: '', image_source: '', image_source_id: null, reference_images: [] });
@@ -551,6 +551,7 @@ function ProjectSetup({ user, project, setProject, shopCharacters, shopSets, ava
         <div><label className={labelClass}>{t('fotoplay.setup.cover', 'Cover image')}</label><button onClick={() => setVaultTarget('cover')} className="flex aspect-video w-full max-w-sm items-center justify-center overflow-hidden rounded-2xl bg-black text-[#23c7be]">{project.cover_image ? <img src={project.cover_image} alt="" className="h-full w-full object-contain" /> : <><ImageIcon size={20} /><span className="ml-2 text-xs font-black">{t('fotoplay.setup.choose_vault', 'Choose from Vault')}</span></>}</button></div>
       </section>
       <section className="rounded-2xl bg-[#101317] p-5 text-white lg:p-7"><div className="mb-6 flex items-center gap-4"><Users size={27} className="text-[#23c7be]" /><div><h3 className="text-xl font-bold">{t('fotoplay.setup.foundation', 'Project foundation')}</h3><p className="text-sm text-white/55">{t('fotoplay.setup.required', 'Required before the first chapter')}</p></div></div>
+        {onOpenActor && <button type="button" onClick={onOpenActor} className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[#23c7be]/40 py-2.5 text-xs font-black text-[#23c7be]"><UserRound size={15} />{t('studio.tool.actor', 'Actor')}</button>}
         <AssetBuilder title={t('fotoplay.setup.characters', 'Characters')} kind="character" icon={UserRound} items={project.characters} draft={characterDraft} setDraft={setCharacterDraft} editingId={editingCharacterId} onAdd={() => addCustom('character')} onEdit={(item) => editAsset('character', item)} onCancelEdit={() => cancelEdit('character')} onRemove={(id) => removeAsset('character', id)} onVault={() => setVaultTarget('character')} library={shopCharacters} onSelectImage={(item, imageUrl) => selectLibraryImage('character', item, imageUrl)} selected={(item, imageUrl) => characterDraft.image_source === 'olo_shop' && characterDraft.image_source_id === item.id && characterDraft.image_url === imageUrl} />
         <div className="my-7 h-px bg-white/10" />
         <AssetBuilder title={t('fotoplay.setup.locations', 'Locations')} kind="location" icon={MapPin} items={project.locations} draft={locationDraft} setDraft={setLocationDraft} editingId={editingLocationId} onAdd={() => addCustom('location')} onEdit={(item) => editAsset('location', item)} onCancelEdit={() => cancelEdit('location')} onRemove={(id) => removeAsset('location', id)} onVault={() => setVaultTarget('location')} library={shopSets} onSelectImage={(item, imageUrl) => selectLibraryImage('location', item, imageUrl)} selected={(item, imageUrl) => locationDraft.image_source === 'olo_shop' && locationDraft.image_source_id === item.id && locationDraft.image_url === imageUrl} />
