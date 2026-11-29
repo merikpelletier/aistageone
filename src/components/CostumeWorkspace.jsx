@@ -6,6 +6,7 @@ import { base44 } from '@/api/base44Client';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { useAiModelOptions } from '@/hooks/useAiModelOptions';
 import { useAiPriceQuote } from '@/hooks/useAiPriceQuote';
+import { useAssistantTool } from '@/lib/AppContext';
 import ActorCostumeTemplates from '@/components/ActorCostumeTemplates';
 import SaveToVaultModal from '@/components/studio/SaveToVaultModal';
 
@@ -41,6 +42,11 @@ export default function CostumeWorkspace({ active, userEmail, references, setRef
   const input = { aspect_ratio: ratio, prompt, image_urls: base ? [base.url, ...refUrls] : [], angle_urls: [], reference_sheet_url: base?.url || null, costume_url: refUrls[0] || null, look_reference_urls: refUrls };
   const { options, loading: modelsLoading } = useAiModelOptions({ service:'generateCharacterSheet', kind:'image', input, enabled:active && Boolean(base) });
   const effectiveModel = options.some(item => item.model_key === model) ? model : options.find(item => item.recommended)?.model_key || options[0]?.model_key || null;
+  useAssistantTool({
+    active,
+    snapshot: { tool_key: 'costume', section: 'Costume Creator', field: 'costume_description', value: description, busy, project_name: name, details: { mannequin_title: base?.title || base?.name || null, has_mannequin: Boolean(base), reference_titles: references.map(ref => ref.title || '').slice(0, 12), aspect_ratio: ratio, selected_model: effectiveModel, preserve_base_views: true } },
+    apply: (text, mode) => setDescription(current => mode === 'replace' ? text : [current.trim(), text].filter(Boolean).join('\n\n')),
+  });
   const { quote, loading: priceLoading } = useAiPriceQuote({ service:'generateCharacterSheet', kind:'image', input, modelKey:effectiveModel, enabled:active && Boolean(base && effectiveModel) });
   const upload = async event => {
     const files = Array.from(event.target.files || []);

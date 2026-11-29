@@ -181,3 +181,8 @@ const universalStudio=readFileSync(new URL('../src/pages/Studio.jsx',import.meta
 for(const [source,marker] of [[universalAssistant,'assistantOpen: open'],[universalAssistant,'isAuthenticated'],[universalAssistant,'route_path'],[universalAssistant,"functions.invoke('studio-ai-assistant'"],[universalAssistant,'creator_journal_entry'],[universalApp,'<StudioAIAssistant />'],[universalNav,'data-platform-assistant-launcher'],[universalNav,'onClick={openAssistant}'],[universalContext,'openAssistant'],[universalStudio,'tool_key: toolKey']]) if(!source.includes(marker)) throw new Error('Universal assistant contract missing: '+marker);
 if((universalApp.match(/<StudioAIAssistant\s*\/>/g)||[]).length!==1)throw new Error('Assistant must remain a single instance');
 console.log('Universal assistant access and context contract passed.');
+
+const actorBridge=readFileSync(new URL('../src/components/CharacterSheetEditor.jsx',import.meta.url),'utf8');
+const costumeBridge=readFileSync(new URL('../src/components/CostumeWorkspace.jsx',import.meta.url),'utf8');
+for(const [source,marker] of [[universalContext,'registerAssistantTool'],[universalContext,'target.snapshot.value !== expectedValue'],[universalContext,'target.snapshot.instance !== instance'],[universalAssistant,'data-assistant-transfer'],[universalAssistant,'confirmTransfer'],[actorBridge,"field: 'transformation_prompt'"],[actorBridge,'setPromptHistory(history => [...history, transformationPrompt])'],[costumeBridge,"field: 'costume_description'"],[costumeBridge,'preserve_base_views: true']]) if(!source.includes(marker)) throw new Error('Actor assistant bridge contract missing: '+marker);
+console.log('Actor and Costume assistant bridge contract passed.');

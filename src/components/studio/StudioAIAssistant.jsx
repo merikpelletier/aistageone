@@ -87,7 +87,7 @@ function AssistantMarkdown({ children }) {
 export default function StudioAIAssistant() {
   const location = useLocation();
   const t = useStudioTranslation();
-  const { appContext, assistantOpen: open, openAssistant, closeAssistant } = useAppContext();
+  const { appContext, assistantOpen: open, openAssistant, closeAssistant, assistantTool, applyAssistantText } = useAppContext();
   const { user, isAuthenticated } = useAuth();
   const isStudio = location.pathname.toLowerCase() === '/studio';
   const visible = isAuthenticated && ['admin', 'guest'].includes(user?.role) && !/^\/(?:mobile(?:\/|$)|login\/?$|resetpassword\/?$|pitchdeckshare\/?$|landingpreview\/?$)/i.test(location.pathname) && location.pathname !== '/';
@@ -119,6 +119,8 @@ export default function StudioAIAssistant() {
   const [journalEditor, setJournalEditor] = useState(null);
   const [journalSaving, setJournalSaving] = useState(false);
   const [savedJournalIndex, setSavedJournalIndex] = useState(null);
+  const [transfer, setTransfer] = useState(null);
+  const [transferStatus, setTransferStatus] = useState('');
   const scrollRef = useRef(null);
 
   useEffect(() => {
@@ -138,13 +140,33 @@ export default function StudioAIAssistant() {
     scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages, sending, open, panel]);
 
+  const activeTarget = isStudio && appContext.tool_key === 'actor' ? assistantTool : null;
   const context = useMemo(() => ({
     ...(appContext.route_path?.toLowerCase() === location.pathname.toLowerCase() ? appContext : { page: location.pathname.slice(1), section: null, detail: null }),
+    ...(activeTarget ? { section: activeTarget.section, tool_key: activeTarget.tool_key, project_name: activeTarget.project_name || null, project_id: activeTarget.project_id || null, tool_context: { ...activeTarget.details, field: activeTarget.field, current_text: activeTarget.value.slice(0, 3000) } } : {}),
     pathname: location.pathname,
     title: document?.title || '',
     assistant_mode: mode,
     assistant_mode_guidance: modeGuidance[mode] || modeGuidance.hybrid,
-  }), [appContext, location.pathname, location.search, mode]);
+  }), [appContext, location.pathname, location.search, mode, activeTarget]);
+
+  const prepareTransfer = (message, event) => {
+    if (!activeTarget || activeTarget.busy) return;
+    const bubble = event.currentTarget.closest('[data-assistant-message]');
+    const selection = window.getSelection();
+    const selected = selection?.rangeCount && bubble?.contains(selection.anchorNode) && bubble?.contains(selection.focusNode) ? selection.toString().trim() : '';
+    setTransferStatus('');
+    setTransfer({ instance: activeTarget.instance, field: activeTarget.field, section: activeTarget.section, expectedValue: activeTarget.value, text: selected || message.content, mode: 'append' });
+  };
+  const confirmTransfer = () => {
+    if (!transfer || !activeTarget || activeTarget.instance !== transfer.instance || activeTarget.field !== transfer.field || !applyAssistantText(transfer)) {
+      setTransferStatus(t('studio.assistant.transfer.stale', 'The target changed. Reopen the transfer from the current tool.'));
+      return;
+    }
+    setTransfer(null);
+    setTransferStatus(t('studio.assistant.transfer.done', 'Text applied. No generation started.'));
+  };
+  useEffect(() => { setTransfer(null); setTransferStatus(''); }, [location.pathname, activeTarget?.instance, activeTarget?.field, user?.id]);
 
   const loadJournal = async () => {
     setJournalLoading(true);
@@ -429,7 +451,8 @@ export default function StudioAIAssistant() {
                     >
                       {message.role === 'assistant' ? <AssistantMarkdown>{index === 0 && message.content === starter.content ? t("studio.assistant.starter", starter.content) : message.content}</AssistantMarkdown> : message.content}
                       {message.role === 'assistant' && index > 0 && (
-                        <div className="mt-2 border-t border-white/10 pt-2 flex justify-end">
+                        <div className="mt-2 border-t border-white/10 pt-2 flex flex-wrap justify-end gap-3">
+                          {activeTarget && <button type="button" disabled={activeTarget.busy} onMouseDown={event => event.preventDefault()} onClick={event => prepareTransfer(message, event)} className="flex items-center gap-1.5 text-[11px] font-semibold text-teal-300 disabled:opacity-40"><Send size={12}/>{t('studio.assistant.transfer.open', 'Transfer to tool')}</button>}
                           <button
                             type="button"
                             onMouseDown={(event) => event.preventDefault()}
@@ -455,6 +478,14 @@ export default function StudioAIAssistant() {
                 {journalError && <div className="border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs leading-5 text-red-200">{t("studio.assistant.tabJournal", "Journal")}: {journalError}</div>}
               </div>
 
+              {transfer && <div data-assistant-transfer className="border-t border-teal-400/30 bg-[#202328] p-3 space-y-2 flex-shrink-0">
+                <div className="text-xs font-bold">{t('studio.assistant.transfer.destination', 'Destination')}: {transfer.section} · {t('studio.assistant.transfer.' + transfer.field, transfer.field === 'transformation_prompt' ? 'Transformation prompt' : 'Costume description')}</div>
+                <textarea aria-label={t('studio.assistant.transfer.edit', 'Review text')} value={transfer.text} onChange={event => setTransfer(current => ({ ...current, text: event.target.value }))} rows={4} maxLength={20000} className="w-full resize-y border border-white/15 bg-black/30 p-2 text-sm text-white"/>
+                {transfer.expectedValue && <details className="text-xs text-white/65"><summary>{t('studio.assistant.transfer.current', 'Current text')}</summary><p className="max-h-24 overflow-y-auto whitespace-pre-wrap">{transfer.expectedValue}</p></details>}
+                <div className="flex gap-2">{['append','replace'].map(value => <button type="button" key={value} aria-pressed={transfer.mode === value} onClick={() => setTransfer(current => ({ ...current, mode: value }))} className={`flex-1 border p-2 text-xs ${transfer.mode === value ? 'border-teal-400 text-teal-300' : 'border-white/15 text-white/60'}`}>{t('studio.assistant.transfer.' + value, value === 'append' ? 'Append' : 'Replace')}</button>)}</div>
+                <div className="flex gap-2"><button type="button" onClick={() => setTransfer(null)} className="flex-1 border border-white/15 p-2 text-xs">{t('studio.assistant.cancel', 'Cancel')}</button><button type="button" disabled={!transfer.text.trim() || activeTarget?.busy} onClick={confirmTransfer} className="flex-1 bg-teal-500 p-2 text-xs font-bold text-black disabled:opacity-40">{t('studio.assistant.transfer.confirm', 'Apply text')}</button></div>
+              </div>}
+              {transferStatus && <div role="status" className="px-3 py-2 text-xs text-teal-300">{transferStatus}</div>}
               <div className="p-3 border-t border-white/10 bg-[#202328] flex-shrink-0">
                 <div className="flex items-end gap-2">
                   <textarea

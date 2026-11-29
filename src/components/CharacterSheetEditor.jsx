@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { base44 } from '@/api/base44Client';
 import { supabase } from '@/api/supabaseClient';
 import VaultDrawer from '@/components/VaultDrawer';
+import { useAssistantTool } from '@/lib/AppContext';
 import CostumeWorkspace from '@/components/CostumeWorkspace';
 import AccessoryWorkspace from '@/components/AccessoryWorkspace';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
@@ -384,6 +385,14 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
   const [promptHistory, setPromptHistory] = useState([]);
   const [generationHistory, setGenerationHistory] = useState([]);
   const [selectedModel, setSelectedModel] = useState(null);
+  useAssistantTool({
+    active: creationMode === 'actor',
+    snapshot: { tool_key: 'actor', section: 'Actor', field: 'transformation_prompt', value: transformationPrompt, busy: Boolean(generating || saving || uploading || showSaveVault), project_name: name, project_id: savedCharacterId, details: { character_direction: bio.slice(0, 1600), traits: traits.slice(0, 800), character_description: characterDescription.slice(0, 1600), accessories: accessories.slice(0, 1000), source_mode: sourceMode, source_title: sourceSheet?.title || null, reference_titles: lookReferences.map(ref => ref.title || '').slice(0, 12), aspect_ratio: aspectRatio, prompt_mode: replacePreset ? 'custom' : 'add_to_preset', selected_model: selectedModel } },
+    apply: (text, mode) => {
+      setPromptHistory(history => [...history, transformationPrompt]);
+      setTransformationPrompt(current => mode === 'replace' ? text : [current.trim(), text].filter(Boolean).join('\n\n'));
+    },
+  });
   const { data: pilotLibrary = [], isLoading: pilotsLoading, error: pilotsError } = useQuery({
     queryKey: ['actor-ai-pilots', userEmail],
     enabled: Boolean(userEmail),
