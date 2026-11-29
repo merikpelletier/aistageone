@@ -7,14 +7,14 @@ import {
   ArrowLeft, Check, Clock3, Eye, Image as ImageIcon, Loader2, MapPin,
   MessageSquareText, Mic2, PanelLeft, Play, Save, Sparkles, Store, Type, Upload,
   UserRound, Users, Volume2, Wand2, X, FolderOpen, Settings2,
-  Film, Trash2, RotateCcw,
+  Film, Trash2, RotateCcw, Plus,
 } from 'lucide-react';
 import VoicePicker from './VoicePicker';
 import VaultPickerModal from './VaultPickerModal';
 import StoryImageAdjustment from './StoryImageAdjustment';
 import StoryImageFileActions from './StoryImageFileActions';
 import FotoPlayWebtoonPanel from './FotoPlayWebtoonPanel';
-import { IMAGE_RATIOS, IMAGE_TYPES, TIME_OPTIONS, normalizeSegment, selectedItems } from './authorStoryModel';
+import { IMAGE_RATIOS, IMAGE_TYPES, TIME_OPTIONS, newChapter, normalizeSegment, selectedItems } from './authorStoryModel';
 import { adjustmentFingerprint, adjustmentRecord } from './storyImageAdjustment';
 import { DIALOGUE_ARROW_PRESETS, DEFAULT_DIALOGUE_ARROW_PRESET, FixedDialogueArrow, defaultDialogueArrowForLegacySide, drawFixedDialogueArrow } from './fixedDialogueArrows';
 
@@ -343,6 +343,15 @@ function ComicPageWorkspace({ user, project, setProject, activeChapterId, setAct
   useEffect(() => { base44.entities.ToolPricing.filter({ is_active: true }).then((rows) => setPricing(Object.fromEntries(rows.map((row) => [row.tool_id, row.token_cost])))).catch(() => {}); }, []);
   useEffect(() => { const ids = [...new Set([...project.characters, ...project.locations].map((item) => item.image_source_id).filter(Boolean))]; if (!ids.length) return setCatalogGalleries({}); supabase.from('catalog_asset').select('id,featured_image,preview_images').in('id', ids).then(({ data }) => setCatalogGalleries(Object.fromEntries((data || []).map((item) => [item.id, uniqueImages([item.featured_image, ...(item.preview_images || [])])])))); }, [project.characters, project.locations]);
   if (!active || !segment) return null;
+  const addChapter = () => {
+    if (busy || saving) return;
+    const chapter = { ...newChapter(project.chapters.length, 'manual', null), image_aspect_ratio: active.image_aspect_ratio || '16:9' };
+    setProject(current => ({ ...current, chapters: [...current.chapters, chapter] }));
+    setActiveChapterId(chapter.id);
+    setSelectedId(chapter.segments[0].id);
+    setSelectedPanel(0);
+    setNotice('');
+  };
   const withSegment = (values, chapterValues = {}) => ({ ...project, chapters: project.chapters.map((chapter) => chapter.id === activeChapterId ? { ...chapter, ...chapterValues, segments: chapter.segments.map((item, index) => item.id === segment.id ? normalizeSegment({ ...item, ...values }, index) : item) } : chapter) });
   const change = (values) => setProject(withSegment({ ...values, status: values.status || 'draft' }));
   const persist = async (values, chapterValues = {}) => { const next = withSegment(values, chapterValues); setProject(next); return onSave(next, { silent: true }); };
@@ -472,7 +481,7 @@ function ComicPageWorkspace({ user, project, setProject, activeChapterId, setAct
 
   return <div className="mx-auto w-full max-w-[1900px] px-3 pb-6 lg:px-4">
     <header className="mb-3 flex items-center gap-3 border-b border-black/10 bg-white px-2 py-2 text-black"><button onClick={onBack} className="flex h-10 w-10 items-center justify-center bg-black text-white"><ArrowLeft size={18} /></button><div className="min-w-0 flex-1"><p className="text-[10px] font-black uppercase tracking-[.16em] text-black/45" >{t('fotoplay.editor.page_editor', 'FotoPlay page editor')}</p><h2 className="truncate text-lg font-black">{project.title} · {t('fotoplay.editor.chapter', 'Chapter')} {active.number} · Segment {segment.number}</h2></div><button onClick={onEditSetup} className="border border-black/15 px-3 py-2 text-xs font-black" >{t('fotoplay.editor.story_cast', 'Story / cast')}</button><button onClick={onClassic} title={t('fotoplay.editor.project', 'Project')} className="flex items-center gap-2 border border-black/15 px-3 py-2 text-xs font-black"><Settings2 size={15} /> {t('fotoplay.editor.project', 'Project')}</button><button onClick={() => onSave(project)} disabled={saving} className="flex items-center gap-2 bg-black px-3 py-2 text-xs font-black text-white">{saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} {t('fotoplay.editor.save', 'Save')}</button></header>
-    <div className="mb-3 flex gap-2 overflow-x-auto bg-black/5 p-2">{project.chapters.map((chapter) => <button key={chapter.id} onClick={() => setActiveChapterId(chapter.id)} className={`shrink-0 border px-3 py-2 text-xs font-black ${chapter.id === activeChapterId ? 'border-black bg-black text-white' : 'border-black/10 bg-white'}`} >{t('fotoplay.editor.chapter', 'Chapter')} {chapter.number}</button>)}</div>
+    <div className="mb-3 flex gap-2 overflow-x-auto bg-black/5 p-2">{project.chapters.map((chapter) => <button key={chapter.id} onClick={() => setActiveChapterId(chapter.id)} className={`shrink-0 border px-3 py-2 text-xs font-black ${chapter.id === activeChapterId ? 'border-black bg-black text-white' : 'border-black/10 bg-white'}`} >{t('fotoplay.editor.chapter', 'Chapter')} {chapter.number}</button>) }<button type="button" data-fotoplay-new-chapter onClick={addChapter} disabled={Boolean(busy) || saving} className="flex shrink-0 items-center gap-2 border border-[#23c7be] bg-[#23c7be] px-3 py-2 text-xs font-black text-black disabled:opacity-40"><Plus size={15} /> {t('fotoplay.editor.new_chapter', 'New chapter')}</button></div>
     <div className="mb-3 grid grid-cols-9 gap-1 bg-[#111418] p-2">{active.segments.map((item, index) => <button key={item.id} disabled={index > currentIndex} onClick={() => setSelectedId(item.id)} className={`h-8 border text-xs font-black ${item.status === 'approved' ? 'border-emerald-400 bg-emerald-400 text-black' : item.id === segment.id ? 'border-[#23c7be] bg-[#23c7be] text-black' : index > currentIndex ? 'border-white/5 text-white/20' : 'border-white/15 text-white/70'}`}><span className="inline-flex items-center justify-center gap-1.5">{item.number ?? index + 1}{item.status === 'approved' && <Check size={13} />}</span></button>)}</div>
     {notice && <div className="mb-3 flex items-center justify-between border border-[#23c7be]/30 bg-[#102826] px-3 py-2 text-xs font-bold text-[#bffaf5]"><span>{notice}</span><button onClick={() => setNotice('')}><X size={14} /></button></div>}
     <div className="relative h-[calc(100vh-230px)] min-h-[520px] overflow-hidden border border-white/10 bg-[#0d1013] text-white">

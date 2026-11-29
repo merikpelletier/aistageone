@@ -186,3 +186,11 @@ const actorBridge=readFileSync(new URL('../src/components/CharacterSheetEditor.j
 const costumeBridge=readFileSync(new URL('../src/components/CostumeWorkspace.jsx',import.meta.url),'utf8');
 for(const [source,marker] of [[universalContext,'registerAssistantTool'],[universalContext,'target.snapshot.value !== expectedValue'],[universalContext,'target.snapshot.instance !== instance'],[universalAssistant,'data-assistant-transfer'],[universalAssistant,'confirmTransfer'],[actorBridge,"field: 'transformation_prompt'"],[actorBridge,'setPromptHistory(history => [...history, transformationPrompt])'],[costumeBridge,"field: 'costume_description'"],[costumeBridge,'preserve_base_views: true']]) if(!source.includes(marker)) throw new Error('Actor assistant bridge contract missing: '+marker);
 console.log('Actor and Costume assistant bridge contract passed.');
+
+const pageChapterEditor=readFileSync(new URL('../src/components/studio/AuthorProductionWorkspacePage.jsx',import.meta.url),'utf8');
+for(const marker of ['data-fotoplay-new-chapter','onClick={addChapter}',"newChapter(project.chapters.length, 'manual', null)",'chapters: [...current.chapters, chapter]','setActiveChapterId(chapter.id)','setSelectedId(chapter.segments[0].id)',"t('fotoplay.editor.new_chapter', 'New chapter')"]) if(!pageChapterEditor.includes(marker)) throw new Error('FotoPlay page chapter creation contract missing: '+marker);
+const chapterModelUrl=new URL('../src/components/studio/authorStoryModel.js',import.meta.url);
+const chapterModel=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(chapterModelUrl,'utf8')).toString('base64'));
+const createdChapter=chapterModel.newChapter(1,'manual',null);
+if(createdChapter.number!==2 || createdChapter.segments.length!==9 || new Set(createdChapter.segments.map(s=>s.id)).size!==9 || createdChapter.segments.some(s=>s.status==='approved'))throw new Error('New chapter must have nine unique unapproved segments');
+console.log('FotoPlay page chapter creation contract passed.');
