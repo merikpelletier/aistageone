@@ -27,6 +27,10 @@ const PHOTO_SLOTS = [
   { key: 'portrait', label: 'Portrait', hint: 'Face and expression', short: 'FACE', guide: '/actor-guides/portrait.webp', accent: 'border-[#a86ce5]' },
   { key: 'profile', label: 'Face profile', hint: 'Facial structure', short: 'PROFILE', guide: '/actor-guides/profile.webp', accent: 'border-[#3f8df4]' },
 ];
+const FACIAL_REFERENCE_SLOTS = [
+  { key: 'face', labelKey: 'actor.face.front', label: 'Face' },
+  { key: 'profile', labelKey: 'actor.face.profile', label: 'Profile' },
+];
 const RATIOS = ['4:3', '3:4', '16:9', '9:16', '1:1'];
 const RATIO_VALUES = { '4:3': 4 / 3, '3:4': 3 / 4, '16:9': 16 / 9, '9:16': 9 / 16, '1:1': 1 };
 
@@ -144,7 +148,7 @@ function AssetPicker({
         <header className="flex items-center justify-between border-b border-white/10 p-5 lg:px-4 lg:py-2">
           <div>
             <p className="text-xs font-black uppercase tracking-[0.24em] text-amber-300 lg:hidden">Browse references</p>
-            <h3 className="mt-1 text-2xl font-black text-white lg:mt-0 lg:text-lg">{picker.purpose === 'look' ? 'Add to character look' : picker.purpose === 'costume' ? 'Find a costume' : picker.purpose === 'sheet' ? 'Choose a complete reference sheet' : `Add ${picker.label}`}</h3>
+            <h3 className="mt-1 text-2xl font-black text-white lg:mt-0 lg:text-lg">{picker.purpose === 'look' ? 'Add to character look' : picker.purpose === 'costume' ? 'Find a costume' : picker.purpose === 'sheet' ? 'Choose a complete reference sheet' : picker.purpose === 'facial' ? picker.label : `Add ${picker.label}`}</h3>
           </div>
           <button type="button" onClick={onClose} aria-label="Close picker" className="flex items-center justify-center rounded-full bg-white/10 p-2 text-white hover:bg-white/20 lg:!h-7 lg:!w-7 lg:!min-h-0 lg:!min-w-0 lg:!shrink-0 lg:!p-0 lg:!bg-transparent lg:hover:!bg-white/10"><X size={19} className="lg:!h-3.5 lg:!w-3.5" /></button>
         </header>
@@ -354,6 +358,10 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
     source: 'default',
     sourceAssetId: null,
   } : null);
+  const [facialReferences, setFacialReferences] = useState(() => Object.fromEntries(
+    FACIAL_REFERENCE_SLOTS.map(({ key }) => [key, initial.design.facial_references?.[key]])
+      .filter(([, asset]) => Boolean(asset?.url)),
+  ));
   const [lookReferences, setLookReferences] = useState(() => {
     if (Array.isArray(initial.design.look_references) && initial.design.look_references.length) return initial.design.look_references.filter((item) => item?.url);
     if (initial.design.costume_url) return [{
@@ -553,7 +561,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
   const photoCount = PHOTO_SLOTS.filter(({ key }) => photos[key]).length;
   const hasCharacterSource = sourceMode === 'sheet' ? Boolean(sourceSheet?.url) : sourceMode === 'description' ? Boolean(characterDescription.trim()) : photoCount > 0;
   const preview = generatedSheet || sourceSheet?.url || photos.front || photos.portrait || Object.values(photos)[0] || null;
-  const completion = [Boolean(name.trim()), hasCharacterSource, Boolean(lookReferences.length || accessories.trim() || transformationPrompt.trim()), Boolean(generatedSheet)].filter(Boolean).length;
+  const completion = [Boolean(name.trim()), hasCharacterSource, Boolean(Object.values(facialReferences).some((asset) => asset?.url) || lookReferences.length || accessories.trim() || transformationPrompt.trim()), Boolean(generatedSheet)].filter(Boolean).length;
 
   const addLookReference = (asset) => {
     if (!asset?.url) return;
@@ -613,6 +621,9 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
     try {
       const { file_url: url } = await base44.integrations.Core.UploadFile({ file });
       if (target === 'look') addLookReference({ url, title: file.name, source: 'upload', sourceAssetId: null });
+      else if (target === 'facial:face' || target === 'facial:profile') {
+        setFacialReferences((current) => ({ ...current, [target.slice(7)]: { url, title: file.name, source: 'upload', sourceAssetId: null } }));
+      }
       else if (target === 'sourceSheet') {
         setSourceSheet({ url, title: file.name, source: 'upload', sourceAssetId: null });
         setSourceMode('sheet');
@@ -638,6 +649,9 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
       setTraits(asset.character.traits || '');
     }
     if (picker.purpose === 'look') addLookReference(asset);
+    else if (picker.purpose === 'facial') {
+      if (asset?.url) setFacialReferences((current) => ({ ...current, [picker.slot]: asset }));
+    }
     else if (picker.purpose === 'sheet') {
       setSourceSheet(asset);
       setSourceMode('sheet');
@@ -739,6 +753,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
         source_sheet_title: sourceSheet?.title || null,
         source_sheet_source: sourceSheet?.source || null,
         source_sheet_asset_id: sourceSheet?.sourceAssetId || null,
+        facial_references: facialReferences,
         look_references: lookReferences,
         costume_url: firstLookReference?.url || null,
         costume_title: firstLookReference?.title || null,
@@ -884,6 +899,38 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
             <section className="rounded-[28px] border border-white/10 bg-[#121214] p-5 sm:p-7">
               <StepTitle number="3" title="Character design" description="Combine multiple references into one character look" />
               <div className="space-y-4">
+                <div className="space-y-2 rounded-2xl border border-white/10 p-3">
+                  <p className="text-xs font-black uppercase tracking-wider text-white/60">{t('actor.face.references', 'Facial references (optional)')}</p>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {FACIAL_REFERENCE_SLOTS.map(({ key, labelKey, label }) => {
+                      const asset = facialReferences[key];
+                      const slotLabel = t(labelKey, label);
+                      const busy = uploading === `facial:${key}`;
+                      return (
+                        <div key={key} className="min-w-0 space-y-2 rounded-xl border border-white/10 bg-black/25 p-3">
+                          <p className="text-xs font-black text-white">{slotLabel}</p>
+                          <div className="relative flex h-28 items-center justify-center overflow-hidden rounded-lg border border-dashed border-white/15 bg-black/35">
+                            {asset?.url ? (
+                              <>
+                                <img src={asset.url} alt={slotLabel} className="h-full w-full object-contain" />
+                                <button type="button" disabled={Boolean(uploading)} aria-label={t('actor.costume.remove', 'Remove reference') + ' — ' + slotLabel} onClick={() => setFacialReferences((current) => Object.fromEntries(Object.entries(current).filter(([slot]) => slot !== key)))} className="absolute right-2 top-2 rounded-full bg-black/80 p-1.5 text-white disabled:opacity-40"><X size={14} /></button>
+                              </>
+                            ) : <UserRound size={28} className="text-white/20" />}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <label className={`flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs font-black ${uploading ? 'cursor-not-allowed opacity-40' : 'cursor-pointer hover:border-white/35'}`}>
+                              {busy ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
+                              {t('Upload', 'Upload')}
+                              <input type="file" accept="image/*" aria-label={t('Upload', 'Upload') + ' — ' + slotLabel} disabled={Boolean(uploading)} className="hidden" onChange={(event) => uploadImage(event, `facial:${key}`)} />
+                            </label>
+                            <SourceButton icon={Library} label={t('actor.costume.vault', 'My Vault')} tone="vault" onClick={() => { if (!uploading) setPicker({ purpose: 'facial', slot: key, label: slotLabel, source: 'vault' }); }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+                <p className="text-xs font-black uppercase tracking-wider text-white/60">{t('actor.costume.references', 'Wardrobe references')}</p>
                 {lookReferences.length ? (
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {lookReferences.map((item, index) => (
