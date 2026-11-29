@@ -588,7 +588,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
   };
 
   const addPromptIdea = (idea) => {
-    const text = idea?.content?.trim();
+    const text = idea ? t(`${idea.prompt_key}.content`, idea.content || '').trim() : '';
     if (!text) return;
     const current = transformationPrompt;
     const existing = current.trim();
@@ -951,25 +951,25 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
                   <SourceButton icon={WandSparkles} label="Add from AI Pilot" tone="shop" onClick={() => setPicker({ purpose: 'look', label: 'look reference', source: 'pilot' })} />
                 </div>
                 <label className="block text-xs font-black uppercase tracking-wider text-white/60">Accessories and styling<textarea value={accessories} onChange={(event) => setAccessories(event.target.value)} placeholder="Explain how to combine the selected references — e.g. use the dress from reference 1, shoes from reference 2, hairstyle from reference 3..." rows={3} className="mt-2 w-full resize-none rounded-2xl border border-white/10 bg-black/35 px-4 py-3 text-sm font-semibold normal-case tracking-normal text-white outline-none placeholder:text-white/20 focus:border-amber-300/60" /></label>
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="text-xs font-black uppercase tracking-wider text-white/60">Transformation prompt</p>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button type="button" onClick={undoLastChange} disabled={!generationHistory.length && !promptHistory.length} className="rounded-lg bg-white/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-white/60 hover:text-white disabled:cursor-not-allowed disabled:opacity-30">Undo</button>
                     <div className="relative">
-                      <button type="button" onClick={() => setTemplateMenuOpen((value) => !value)} className="flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-white/60 hover:text-white"><WandSparkles size={12} />Prompt ideas</button>
-                      {templateMenuOpen && <button type="button" aria-label="Close prompt ideas" onClick={() => setTemplateMenuOpen(false)} className="fixed inset-0 z-10 cursor-default" />}
+                      <button type="button" onClick={() => setTemplateMenuOpen((value) => !value)} className="flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-white/60 hover:text-white"><WandSparkles size={12} />{t('actor.customization.title', 'Character Customization')}</button>
+                      {templateMenuOpen && <button type="button" aria-label={t('actor.customization.close', 'Close character customization')} onClick={() => setTemplateMenuOpen(false)} className="fixed inset-0 z-10 cursor-default" />}
                       {templateMenuOpen && (
                         <div className="absolute right-0 z-20 mt-2 w-[min(90vw,34rem)] overflow-hidden rounded-2xl border border-white/15 bg-[#161618] shadow-2xl">
                           <div className="flex items-start justify-between gap-3 border-b border-white/10 p-3">
                             <div>
-                              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-cyan-200">Creative ideas</p>
-                              <p className="mt-1 text-xs text-white/40">Choose one or combine several. They are added to your prompt.</p>
+                              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-cyan-200">{t('actor.customization.title', 'Character Customization')}</p>
+                              <p className="mt-1 text-xs text-white/40">{t('actor.customization.help', 'Choose one or combine several. They are added to your prompt.')}</p>
                             </div>
-                            <button type="button" onClick={() => setTemplateMenuOpen(false)} className="rounded-full bg-white/10 p-1.5 text-white/60 hover:bg-white/20 hover:text-white" aria-label="Close prompt ideas"><X size={15} /></button>
+                            <button type="button" onClick={() => setTemplateMenuOpen(false)} className="rounded-full bg-white/10 p-1.5 text-white/60 hover:bg-white/20 hover:text-white" aria-label={t('actor.customization.close', 'Close character customization')}><X size={15} /></button>
                           </div>
                           <div className="flex gap-2 border-b border-white/10 p-3">
-                            <button type="button" onClick={() => setPromptIdeaSource('ideas')} className={`rounded-lg px-3 py-2 text-xs font-bold ${promptIdeaSource === 'ideas' ? 'bg-cyan-300 text-black' : 'bg-white/[0.06] text-white/70'}`}>Prompt Ideas</button>
-                            <button type="button" onClick={() => setPromptIdeaSource('pilot')} className={`rounded-lg px-3 py-2 text-xs font-bold ${promptIdeaSource === 'pilot' ? 'bg-cyan-300 text-black' : 'bg-white/[0.06] text-white/70'}`}>My AI Pilots</button>
+                            <button type="button" onClick={() => setPromptIdeaSource('ideas')} className={`rounded-lg px-3 py-2 text-xs font-bold ${promptIdeaSource === 'ideas' ? 'bg-cyan-300 text-black' : 'bg-white/[0.06] text-white/70'}`}>{t('actor.customization.title', 'Character Customization')}</button>
+                            <button type="button" onClick={() => setPromptIdeaSource('pilot')} className={`rounded-lg px-3 py-2 text-xs font-bold ${promptIdeaSource === 'pilot' ? 'bg-cyan-300 text-black' : 'bg-white/[0.06] text-white/70'}`}>{t('My AI Pilots', 'My AI Pilots')}</button>
                           </div>
                           {promptIdeaSource === 'pilot' ? (
                             <div className="max-h-80 space-y-3 overflow-y-auto p-3">
@@ -981,7 +981,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
                               )) : <p className="py-5 text-center text-sm text-white/45">No transformation looks available in your AI Pilots.</p>}
                             </div>
                           ) : promptIdeasLoading ? (
-                            <div className="flex items-center justify-center gap-2 p-5 text-xs font-bold text-white/50"><Loader2 size={15} className="animate-spin" />Loading ideas…</div>
+                            <div className="flex items-center justify-center gap-2 p-5 text-xs font-bold text-white/50"><Loader2 size={15} className="animate-spin" />{t('actor.customization.loading', 'Loading options…')}</div>
                           ) : promptIdeas.length ? (
                             <>
                               <div className="flex flex-wrap gap-2 border-b border-white/10 p-3">
@@ -992,7 +992,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
                                     onClick={() => setPromptIdeaCategory(category.slug)}
                                     className={`shrink-0 rounded-full px-3 py-2 text-[10px] font-black uppercase tracking-wider ${promptIdeaCategory === category.slug ? 'bg-cyan-300 text-black' : 'bg-white/[0.06] text-white/60 hover:text-white'}`}
                                   >
-                                    {category.name}
+                                    {t(`actor.customization.category.${category.slug}`, category.name)}
                                   </button>
                                 ))}
                               </div>
@@ -1002,10 +1002,10 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
                                     type="button"
                                     key={idea.prompt_id}
                                     onClick={() => { addPromptIdea(idea); setTemplateMenuOpen(false); }}
-                                    title={idea.content}
+                                    title={t(`${idea.prompt_key}.content`, idea.content)}
                                     className="rounded-xl border border-white/10 bg-black/30 px-3 py-3 text-left text-xs font-bold text-white/80 transition hover:border-cyan-300/40 hover:bg-cyan-300/[0.06] hover:text-white"
                                   >
-                                    {idea.name}
+                                    {t(`${idea.prompt_key}.name`, idea.name)}
                                   </button>
                                 ))}
                               </div>
