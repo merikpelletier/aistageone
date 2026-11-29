@@ -168,5 +168,7 @@ for(const marker of ['data-standard-asset-pricing','admin_set_asset_standard_pri
 console.log('Standard asset pricing contract passed.');
 
 const knowledgeLibrary=readFileSync(new URL('../src/components/admin/AdminKnowledgeBase.jsx',import.meta.url),'utf8');
-for(const marker of ['data-knowledge-families','data-knowledge-categories','useStudioTranslation','KnowledgeEntry.listAll','KnowledgeEntry.create','KnowledgeEntry.update','KnowledgeEntry.delete','familyOf(e.category)','if (searching)','aria-pressed','filterCategory']) if(!knowledgeLibrary.includes(marker)) throw new Error('Knowledge library contract missing: '+marker);
+for(const marker of ['data-knowledge-families','data-knowledge-categories','useStudioTranslation','KnowledgeEntry.listAll','KnowledgeEntry.create','KnowledgeEntry.update','KnowledgeEntry.delete','familyOf(e)','if (searching)','aria-pressed','filterCategory']) if(!knowledgeLibrary.includes(marker)) throw new Error('Knowledge library contract missing: '+marker);
 console.log('Knowledge library navigation contract passed.');
+
+for(const marker of ['data-knowledge-family-editor','family: familyOf(entry)','editing.family === id','family: id','defaultFamilyOf(entry.category)']) if(!knowledgeLibrary.includes(marker)) throw new Error('Independent knowledge family contract missing: '+marker);

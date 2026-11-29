@@ -20,6 +20,7 @@ const CATEGORY_ICONS = new Map([
   ["assets shop", ShoppingBag],
   ["ai pilots", Film],
   ["characters 3d", Users],
+  ["characters — 3d library", Users],
   ["compose scene", Layers],
   ["fotoplay", BookImage],
   ["generate 3d", Box],
@@ -61,7 +62,8 @@ const CATEGORY_ICONS = new Map([
   ["budget", Calculator],
   ["distribution", Globe]
 ]);
-const familyOf = category => FAMILIES.find(f => f.id !== 'functional' && f.categories.some(c => normalizeSearchText(c) === normalizeSearchText(category)))?.id || 'functional';
+const defaultFamilyOf = category => FAMILIES.find(f => f.id !== 'functional' && f.categories.some(c => normalizeSearchText(c) === normalizeSearchText(category)))?.id || 'functional';
+const familyOf = entry => FAMILIES.some(f => f.id === entry.family) ? entry.family : defaultFamilyOf(entry.category);
 const categoryIcon = category => CATEGORY_ICONS.get(normalizeSearchText(category)) || Folder;
 const categoryKey = category => 'knowledge.category.' + normalizeSearchText(category).replace(/[^a-z0-9]+/g, '_');
 
@@ -81,7 +83,7 @@ const getCategoryColor = (cat, allCats) => {
   return CATEGORY_COLORS[idx % CATEGORY_COLORS.length] || 'bg-neutral-800 text-white border-white/10';
 };
 
-const EMPTY = { category: '', title: '', description: '', tags: '', is_active: true };
+const EMPTY = { family: 'functional', category: '', title: '', description: '', tags: '', is_active: true };
 
 export default function AdminKnowledgeBase() {
   const t = useStudioTranslation();
@@ -128,6 +130,7 @@ export default function AdminKnowledgeBase() {
 
   const openEdit = (entry) => setEditing({
     ...entry,
+    family: familyOf(entry),
     tags: Array.isArray(entry.tags) ? entry.tags.join(', ') : (entry.tags || ''),
   });
 
@@ -135,7 +138,7 @@ export default function AdminKnowledgeBase() {
   const allCategories = [...new Set(entries.map(e => e.category).filter(Boolean))].sort();
 
   const activeFamily = FAMILIES.find(f => f.id === family);
-  const familyCategories = [...new Set([...allCategories.filter(c => familyOf(c) === family), ...activeFamily.categories.filter(c => !allCategories.some(existing => normalizeSearchText(existing) === normalizeSearchText(c)))])].sort();
+  const familyCategories = [...new Set([...entries.filter(e => familyOf(e) === family).map(e => e.category).filter(Boolean), ...activeFamily.categories.filter(c => !allCategories.some(existing => normalizeSearchText(existing) === normalizeSearchText(c)))])].sort();
   const categoryLabel = cat => t(categoryKey(cat), cat);
   const searching = !!searchQuery.trim();
   const filtered = entries.filter(e => {
@@ -143,7 +146,7 @@ export default function AdminKnowledgeBase() {
       const q = normalizeSearchText(searchQuery);
       return [e.title, e.description, e.category, categoryLabel(e.category), ...(e.tags || [])].some(value => normalizeSearchText(value).includes(q));
     }
-    if (familyOf(e.category) !== family) return false;
+    if (familyOf(e) !== family) return false;
     if (filterCategory && e.category !== filterCategory) return false;
     return true;
   });
@@ -155,7 +158,7 @@ export default function AdminKnowledgeBase() {
           <h2 className="text-white text-lg font-light">{t('knowledge.title', 'Knowledge Library')}</h2>
           <p className="text-white text-sm mt-1">{t('knowledge.subtitle', 'Tools, techniques, and concepts the agent can look up on demand')}</p>
         </div>
-        <Button onClick={() => setEditing({ ...EMPTY, category: searching ? '' : filterCategory })} className="bg-white text-black hover:bg-white/90">
+        <Button onClick={() => setEditing({ ...EMPTY, family, category: searching ? '' : filterCategory })} className="bg-white text-black hover:bg-white/90">
           <Plus size={16} className="mr-2" /> {t('knowledge.new', 'New Entry')}
         </Button>
       </div>
@@ -174,7 +177,7 @@ export default function AdminKnowledgeBase() {
       {/* Knowledge families and live category navigation */}
       <div data-knowledge-families className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
         {FAMILIES.map(({ id, label, icon: Icon }) => {
-          const count = entries.filter(e => familyOf(e.category) === id).length;
+          const count = entries.filter(e => familyOf(e) === id).length;
           const selected = !searching && family === id;
           const name = t('knowledge.family.' + id, label);
           return <button key={id} type="button" aria-pressed={selected} title={name + ' (' + count + ')'} onClick={() => { setFamily(id); setFilterCategory(''); setSearchQuery(''); }}
@@ -188,7 +191,7 @@ export default function AdminKnowledgeBase() {
       {!searching && <div data-knowledge-categories className="flex flex-wrap gap-2 mb-3">
         {['', ...familyCategories].map(cat => {
           const Icon = cat ? categoryIcon(cat) : LayoutGrid;
-          const count = entries.filter(e => familyOf(e.category) === family && (!cat || e.category === cat)).length;
+          const count = entries.filter(e => familyOf(e) === family && (!cat || e.category === cat)).length;
           const name = cat ? categoryLabel(cat) : t('knowledge.all', 'All');
           return <button key={cat || 'all'} type="button" title={name + ' (' + count + ')'} aria-label={name + ' (' + count + ')'} aria-pressed={filterCategory === cat}
             onClick={() => setFilterCategory(cat === filterCategory ? '' : cat)}
@@ -219,6 +222,7 @@ export default function AdminKnowledgeBase() {
                     {categoryLabel(entry.category)}
                   </span>
                   <h3 className="text-white font-medium text-sm">{entry.title}</h3>
+                  {searching && <span className="text-xs text-neutral-400">{t('knowledge.family.' + familyOf(entry), FAMILIES.find(f => f.id === familyOf(entry)).label)}</span> }
                   {!entry.is_active && (
                     <span className="text-xs px-2 py-0.5 rounded-full bg-neutral-800 text-white border border-white/10">Inactive</span>
                   )}
@@ -273,6 +277,13 @@ export default function AdminKnowledgeBase() {
                 </button>
               </div>
 
+              {/* Independent knowledge family */}
+              <fieldset data-knowledge-family-editor>
+                <legend className="text-white text-sm mb-2">{t('knowledge.family.label', 'Knowledge family')}</legend>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {FAMILIES.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={editing.family === id} onClick={() => setEditing({ ...editing, family: id })} className={`flex flex-col items-center gap-1 rounded-md border p-2 ${editing.family === id ? 'bg-white text-black border-white' : 'bg-neutral-900 text-white border-white/20'}`}><Icon size={22} aria-hidden="true" /><span className="text-xs">{t('knowledge.family.' + id, label)}</span></button>)}
+                </div>
+              </fieldset>
               {/* Category */}
               <div>
                 <label className="text-white text-sm block mb-2">
