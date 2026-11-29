@@ -4,7 +4,66 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Plus, Edit2, Trash2, XCircle, BookOpen, Search } from 'lucide-react';
+import { Plus, Edit2, Trash2, XCircle, BookOpen, Search, Palette, Cpu, BriefcaseBusiness, PersonStanding, Shirt, Brush, Building2, Camera, Lightbulb, Film, PenTool, Music, MessageSquareCode, Brain, Image, Video, AudioWaveform, Box, FileCode, Megaphone, Store, Users, Scale, ClipboardList, Calculator, Globe, UserRound, ShoppingBag, Layers, BookImage, LayoutTemplate, AudioLines, Plug, Presentation, Armchair, Clapperboard, Mic, Theater, Wrench, ListVideo, Contact, Archive, LayoutGrid, Folder } from 'lucide-react';
+
+import { useStudioTranslation } from '@/lib/useStudioTranslation';
+import { normalizeSearchText } from '@/lib/translationDictionary';
+
+const FAMILIES = [
+  { id: 'functional', label: 'Functional', icon: BookOpen, categories: [] },
+  { id: 'artistic', label: 'Artistic', icon: Palette, categories: ["Anatomy", "Costume & Fashion", "Makeup & Hair", "Architecture", "Photography", "Lighting", "Cinematography", "Storytelling", "Art Direction", "Music"] },
+  { id: 'technical', label: 'Technical', icon: Cpu, categories: ["Prompt Engineering", "AI Models", "Image Generation", "Video Generation", "Audio", "3D", "Formats"] },
+  { id: 'professional', label: 'Professional', icon: BriefcaseBusiness, categories: ["Marketing", "Commercialization", "Audience", "Intellectual Property", "Production Management", "Budget", "Distribution"] }
+];
+const CATEGORY_ICONS = new Map([
+  ["actor studio", UserRound],
+  ["assets shop", ShoppingBag],
+  ["ai pilots", Film],
+  ["characters 3d", Users],
+  ["compose scene", Layers],
+  ["fotoplay", BookImage],
+  ["generate 3d", Box],
+  ["layout", LayoutTemplate],
+  ["lip sync", AudioLines],
+  ["my ai connections", Plug],
+  ["pitch deck", Presentation],
+  ["platform", Globe],
+  ["set", Armchair],
+  ["shoot", Clapperboard],
+  ["sound & voice", Mic],
+  ["stages", Theater],
+  ["studio tools", Wrench],
+  ["timeline", ListVideo],
+  ["user profile", Contact],
+  ["vault", Archive],
+  ["anatomy", PersonStanding],
+  ["costume & fashion", Shirt],
+  ["makeup & hair", Brush],
+  ["architecture", Building2],
+  ["photography", Camera],
+  ["lighting", Lightbulb],
+  ["cinematography", Film],
+  ["storytelling", PenTool],
+  ["art direction", Palette],
+  ["music", Music],
+  ["prompt engineering", MessageSquareCode],
+  ["ai models", Brain],
+  ["image generation", Image],
+  ["video generation", Video],
+  ["audio", AudioWaveform],
+  ["3d", Box],
+  ["formats", FileCode],
+  ["marketing", Megaphone],
+  ["commercialization", Store],
+  ["audience", Users],
+  ["intellectual property", Scale],
+  ["production management", ClipboardList],
+  ["budget", Calculator],
+  ["distribution", Globe]
+]);
+const familyOf = category => FAMILIES.find(f => f.id !== 'functional' && f.categories.some(c => normalizeSearchText(c) === normalizeSearchText(category)))?.id || 'functional';
+const categoryIcon = category => CATEGORY_ICONS.get(normalizeSearchText(category)) || Folder;
+const categoryKey = category => 'knowledge.category.' + normalizeSearchText(category).replace(/[^a-z0-9]+/g, '_');
 
 const CATEGORY_COLORS = [
   'bg-blue-900/40 text-blue-300 border-blue-500/30',
@@ -25,6 +84,8 @@ const getCategoryColor = (cat, allCats) => {
 const EMPTY = { category: '', title: '', description: '', tags: '', is_active: true };
 
 export default function AdminKnowledgeBase() {
+  const t = useStudioTranslation();
+  const [family, setFamily] = useState('functional');
   const [editing, setEditing] = useState(null);
   const [filterCategory, setFilterCategory] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -73,12 +134,17 @@ export default function AdminKnowledgeBase() {
   // Derive unique categories from actual data
   const allCategories = [...new Set(entries.map(e => e.category).filter(Boolean))].sort();
 
+  const activeFamily = FAMILIES.find(f => f.id === family);
+  const familyCategories = [...new Set([...allCategories.filter(c => familyOf(c) === family), ...activeFamily.categories.filter(c => !allCategories.some(existing => normalizeSearchText(existing) === normalizeSearchText(c)))])].sort();
+  const categoryLabel = cat => t(categoryKey(cat), cat);
+  const searching = !!searchQuery.trim();
   const filtered = entries.filter(e => {
-    if (filterCategory && e.category !== filterCategory) return false;
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      return e.title?.toLowerCase().includes(q) || e.description?.toLowerCase().includes(q) || (e.tags || []).some(t => t.toLowerCase().includes(q));
+    if (searching) {
+      const q = normalizeSearchText(searchQuery);
+      return [e.title, e.description, e.category, categoryLabel(e.category), ...(e.tags || [])].some(value => normalizeSearchText(value).includes(q));
     }
+    if (familyOf(e.category) !== family) return false;
+    if (filterCategory && e.category !== filterCategory) return false;
     return true;
   });
 
@@ -86,11 +152,11 @@ export default function AdminKnowledgeBase() {
     <div>
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h2 className="text-white text-lg font-light">Knowledge Library</h2>
-          <p className="text-white text-sm mt-1">Tools, techniques, and concepts the agent can look up on demand</p>
+          <h2 className="text-white text-lg font-light">{t('knowledge.title', 'Knowledge Library')}</h2>
+          <p className="text-white text-sm mt-1">{t('knowledge.subtitle', 'Tools, techniques, and concepts the agent can look up on demand')}</p>
         </div>
-        <Button onClick={() => setEditing({ ...EMPTY })} className="bg-white text-black hover:bg-white/90">
-          <Plus size={16} className="mr-2" /> New Entry
+        <Button onClick={() => setEditing({ ...EMPTY, category: searching ? '' : filterCategory })} className="bg-white text-black hover:bg-white/90">
+          <Plus size={16} className="mr-2" /> {t('knowledge.new', 'New Entry')}
         </Button>
       </div>
 
@@ -100,38 +166,48 @@ export default function AdminKnowledgeBase() {
         <input
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search by title, description or tag…"
+          placeholder={t('knowledge.search', 'Search by title, description or tag…')}
           className="w-full bg-neutral-900 border border-white/10 text-white rounded-md pl-8 pr-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-white/30 placeholder:text-white"
         />
       </div>
 
-      {/* Category Filter */}
-      <div className="flex gap-2 flex-wrap mb-4">
-        <button
-          onClick={() => setFilterCategory('')}
-          className={`text-xs px-3 py-1 rounded-full border transition-all ${!filterCategory ? 'bg-white text-black border-white' : 'border-white/20 text-white hover:border-white/40'}`}
-        >
-          All ({entries.length}) {filtered.length !== entries.length && `· ${filtered.length} shown`}
-        </button>
-        {allCategories.map(cat => {
-          const count = entries.filter(e => e.category === cat).length;
-          return (
-            <button
-              key={cat}
-              onClick={() => setFilterCategory(cat === filterCategory ? '' : cat)}
-              className={`text-xs px-3 py-1 rounded-full border transition-all ${filterCategory === cat ? 'bg-white text-black border-white' : 'border-white/20 text-white hover:border-white/40'}`}
-            >
-              {cat} ({count})
-            </button>
-          );
+      {/* Knowledge families and live category navigation */}
+      <div data-knowledge-families className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+        {FAMILIES.map(({ id, label, icon: Icon }) => {
+          const count = entries.filter(e => familyOf(e.category) === id).length;
+          const selected = !searching && family === id;
+          const name = t('knowledge.family.' + id, label);
+          return <button key={id} type="button" aria-pressed={selected} title={name + ' (' + count + ')'} onClick={() => { setFamily(id); setFilterCategory(''); setSearchQuery(''); }}
+            className={`relative flex flex-col items-center justify-center gap-1.5 rounded-lg border py-3 px-1 min-w-0 transition-colors ${selected ? 'bg-white text-black border-white' : 'bg-neutral-900 text-white border-white/15 hover:border-white/50'}`}>
+            <Icon size={26} aria-hidden="true" />
+            <span className="text-xs font-medium truncate max-w-full">{name}</span>
+            <span className="text-[10px] tabular-nums opacity-75">{count}</span>
+          </button>;
         })}
+      </div>
+      {!searching && <div data-knowledge-categories className="flex flex-wrap gap-2 mb-3">
+        {['', ...familyCategories].map(cat => {
+          const Icon = cat ? categoryIcon(cat) : LayoutGrid;
+          const count = entries.filter(e => familyOf(e.category) === family && (!cat || e.category === cat)).length;
+          const name = cat ? categoryLabel(cat) : t('knowledge.all', 'All');
+          return <button key={cat || 'all'} type="button" title={name + ' (' + count + ')'} aria-label={name + ' (' + count + ')'} aria-pressed={filterCategory === cat}
+            onClick={() => setFilterCategory(cat === filterCategory ? '' : cat)}
+            className={`relative group flex items-center justify-center w-12 h-12 rounded-md border transition-colors ${filterCategory === cat ? 'bg-white text-black border-white' : 'bg-neutral-900 text-white border-white/15 hover:border-white/50'}`}>
+            <Icon size={21} aria-hidden="true" />
+            <span className="absolute bottom-0.5 right-1 text-[9px] leading-none tabular-nums">{count}</span>
+          </button>;
+        })}
+      </div>}
+      <div className="flex items-center justify-between gap-2 mb-4 border-b border-white/10 pb-3 text-sm text-white">
+        <span className="font-medium">{searching ? t('knowledge.search_results', 'Search results') : filterCategory ? categoryLabel(filterCategory) : t('knowledge.family.' + family, activeFamily.label)}</span>
+        <span className="text-xs tabular-nums">{filtered.length} / {entries.length}</span>
       </div>
 
       {filtered.length === 0 ? (
         <div className="text-center py-12 bg-neutral-950 border border-white/10 rounded-sm">
           <BookOpen size={28} className="text-white/20 mx-auto mb-3" />
-          <p className="text-white text-sm">No entries yet</p>
-          <p className="text-white text-xs mt-1">Add tools, techniques, and concepts the agent can reference</p>
+          <p className="text-white text-sm">{t('knowledge.empty', 'No entries yet')}</p>
+          <p className="text-white text-xs mt-1">{t('knowledge.empty_hint', 'Add tools, techniques, and concepts the agent can reference')}</p>
         </div>
       ) : (
         <div className="space-y-2">
@@ -140,7 +216,7 @@ export default function AdminKnowledgeBase() {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
                   <span className={`text-xs px-2 py-0.5 rounded-full border ${getCategoryColor(entry.category, allCategories)}`}>
-                    {entry.category}
+                    {categoryLabel(entry.category)}
                   </span>
                   <h3 className="text-white font-medium text-sm">{entry.title}</h3>
                   {!entry.is_active && (
@@ -211,7 +287,7 @@ export default function AdminKnowledgeBase() {
                   className="w-full bg-neutral-900 border border-white/10 text-white rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-white/30"
                 />
                 <datalist id="category-options">
-                  {allCategories.map(cat => <option key={cat} value={cat} />)}
+                  {[...new Set([...allCategories, ...FAMILIES.flatMap(f => f.categories)])].sort().map(cat => <option key={cat} value={cat} />)}
                 </datalist>
               </div>
 

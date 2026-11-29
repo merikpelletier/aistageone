@@ -166,3 +166,7 @@ const inventoryPricing=readFileSync(new URL('../src/components/admin/AdminOloInv
 for(const marker of ['check (credits > 0)','is_free_reference','is_digital_download','is_product_placement','Free creation tools are reserved for administrators','public.is_admin()','asset_standard_price_guard'])if(!standardPricing.includes(marker))throw new Error('Standard asset pricing contract missing: '+marker);
 for(const marker of ['data-standard-asset-pricing','admin_set_asset_standard_price','disabled={lockedPrice !== null}','fetchTranslationDictionary'])if(!inventoryPricing.includes(marker))throw new Error('Asset pricing interface contract missing: '+marker);
 console.log('Standard asset pricing contract passed.');
+
+const knowledgeLibrary=readFileSync(new URL('../src/components/admin/AdminKnowledgeBase.jsx',import.meta.url),'utf8');
+for(const marker of ['data-knowledge-families','data-knowledge-categories','useStudioTranslation','KnowledgeEntry.listAll','KnowledgeEntry.create','KnowledgeEntry.update','KnowledgeEntry.delete','familyOf(e.category)','if (searching)','aria-pressed','filterCategory']) if(!knowledgeLibrary.includes(marker)) throw new Error('Knowledge library contract missing: '+marker);
+console.log('Knowledge library navigation contract passed.');
