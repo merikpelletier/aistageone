@@ -11,6 +11,7 @@ import AIPilotDirectionEditor from './AIPilotDirectionEditor';
 import AIPilotMedia from './AIPilotMedia';
 import AIPilotPreviewGallery from './AIPilotPreviewGallery';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
+import { getPlatformLanguage } from '@/lib/translationDictionary';
 
 const CONTROL_CLASS = 'bg-black/20 border-white/15 text-white placeholder:text-white/25 focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:border-[var(--studio-accent)]';
 const SELECT_TRIGGER_CLASS = 'bg-black/20 border-white/15 text-white focus:ring-0 focus:ring-offset-0 focus:border-[var(--studio-accent)]';
@@ -110,6 +111,9 @@ function UniversePresentationEditor({ pilot, version, block, onSaved }) {
 
 export default function AdminAIPilots() {
   const queryClient = useQueryClient();
+  const t = useStudioTranslation();
+  const language = getPlatformLanguage();
+  const taxonomyLabel = (item) => (language === 'fr' ? item?.label_fr || item?.label_en : item?.label_en || item?.label_fr) || item?.key || '';
   const charactersRef = useRef(null);
   const [selectedPilotId, setSelectedPilotId] = useState(null);
   const [pilotDraft, setPilotDraft] = useState(null);
@@ -130,8 +134,10 @@ export default function AdminAIPilots() {
     },
   });
 
-  const { data: aiPilotCatalog = { category: null, subcategories: [] } } = useQuery({
+  const { data: aiPilotCatalog = { category: null, subcategories: [] }, refetch: refetchAiPilotCatalog } = useQuery({
     queryKey: ['ai-pilot-assets-shop-taxonomy'],
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
     queryFn: async () => {
       const { data: category, error: categoryError } = await supabase.from('asset_category').select('id, key, label_en, label_fr').eq('key', 'ai-pilot').eq('is_active', true).single();
       if (categoryError) throw categoryError;
@@ -520,7 +526,7 @@ export default function AdminAIPilots() {
                   </div>
                   <div className="space-y-4">
                     <div className="grid md:grid-cols-2 gap-4"><label className="space-y-2"><span className="text-xs text-white/55">Name</span><Input className={CONTROL_CLASS} value={pilotDraft.name || ''} onChange={(e) => setPilotDraft({ ...pilotDraft, name: e.target.value })} /></label><label className="space-y-2"><span className="text-xs text-white/55">Key</span><Input className={CONTROL_CLASS} value={pilotDraft.pilot_key || ''} onChange={(e) => setPilotDraft({ ...pilotDraft, pilot_key: e.target.value })} /></label><label className="space-y-2"><span className="text-xs text-white/55">Category</span><Input className={CONTROL_CLASS} value={pilotDraft.category || ''} onChange={(e) => setPilotDraft({ ...pilotDraft, category: e.target.value })} /></label><label className="space-y-2"><span className="text-xs text-white/55">Distribution</span><Select value={pilotDraft.distribution_mode || 'private'} onValueChange={(value) => setPilotDraft({ ...pilotDraft, distribution_mode: value, asset_subcategory_id: value === 'assets_shop' ? pilotDraft.asset_subcategory_id : '' })}><SelectTrigger className={SELECT_TRIGGER_CLASS}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="private">Private</SelectItem><SelectItem value="assets_shop">Assets Shop</SelectItem></SelectContent></Select></label></div>
-                    {pilotDraft.distribution_mode === 'assets_shop' && <div className="grid md:grid-cols-2 gap-4 border border-white/10 bg-white/[0.02] p-4"><div className="space-y-2"><span className="text-xs text-white/55">Assets Shop Category</span><div className="h-10 px-3 flex items-center border border-white/10 bg-black/20 text-sm text-white/70">{aiPilotCatalog.category?.label_en || 'AI Pilot'}</div></div><label className="space-y-2"><span className="text-xs text-white/55">Subcategory</span><Select value={pilotDraft.asset_subcategory_id || ''} onValueChange={(value) => setPilotDraft({ ...pilotDraft, asset_subcategory_id: value })}><SelectTrigger className={SELECT_TRIGGER_CLASS}><SelectValue placeholder="Select subcategory" /></SelectTrigger><SelectContent>{aiPilotCatalog.subcategories.map((subcategory) => <SelectItem key={subcategory.id} value={subcategory.id}>{subcategory.label_en || subcategory.label_fr || subcategory.key}</SelectItem>)}</SelectContent></Select></label></div>}
+                    {pilotDraft.distribution_mode === 'assets_shop' && <div className="grid md:grid-cols-2 gap-4 border border-white/10 bg-white/[0.02] p-4"><div className="space-y-2"><span className="text-xs text-white/55">{t('Assets Shop Category', language === 'fr' ? 'Catégorie Assets Shop' : 'Assets Shop Category')}</span><div className="h-10 px-3 flex items-center border border-white/10 bg-black/20 text-sm text-white/70">{taxonomyLabel(aiPilotCatalog.category) || 'AI Pilot'}</div></div><label className="space-y-2"><span className="text-xs text-white/55">{t('Subcategory', language === 'fr' ? 'Sous-catégorie' : 'Subcategory')}</span><Select value={pilotDraft.asset_subcategory_id || ''} onOpenChange={(open) => { if (open) void refetchAiPilotCatalog(); }} onValueChange={(value) => setPilotDraft({ ...pilotDraft, asset_subcategory_id: value })}><SelectTrigger className={SELECT_TRIGGER_CLASS}><SelectValue placeholder={t('Select subcategory', language === 'fr' ? 'Choisir une sous-catégorie' : 'Select subcategory')} /></SelectTrigger><SelectContent>{aiPilotCatalog.subcategories.map((subcategory) => <SelectItem key={subcategory.id} value={subcategory.id}>{taxonomyLabel(subcategory)}</SelectItem>)}</SelectContent></Select></label></div>}
                     <label className="space-y-2 block"><span className="text-xs text-white/55">Description</span><Textarea className={CONTROL_CLASS} rows={5} value={pilotDraft.description || ''} onChange={(e) => setPilotDraft({ ...pilotDraft, description: e.target.value })} /></label>
                     <div className="space-y-2"><span className="text-xs text-white/55">Tags</span><div className="flex gap-2"><Input className={CONTROL_CLASS} value={tagInput} onChange={(e) => setTagInput(e.target.value)} onKeyDown={handleTagKeyDown} placeholder="Add tag" /><Button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => addTag()} disabled={!tagInput.trim()}>Add</Button></div>{!!pilotDraft.tags?.length && <div className="flex flex-wrap gap-2">{pilotDraft.tags.map((tag) => <span key={tag} className="inline-flex items-center gap-1.5 border border-white/15 px-2.5 py-1 text-xs text-white/75 bg-white/[0.03]">{tag}<button type="button" onClick={() => removeTag(tag)} className="text-white/35 hover:text-white"><X size={12} /></button></span>)}</div>}</div>
                   </div>

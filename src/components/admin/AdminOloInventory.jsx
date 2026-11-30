@@ -481,6 +481,7 @@ export default function AdminOloInventory() {
           queryClient.invalidateQueries({ queryKey: ['admin-olo-subcategories'] }),
           queryClient.invalidateQueries({ queryKey: ['olo-asset-categories'] }),
           queryClient.invalidateQueries({ queryKey: ['olo-asset-subcategories'] }),
+          queryClient.invalidateQueries({ queryKey: ['ai-pilot-assets-shop-taxonomy'] }),
         ])}
       />
     </div>
