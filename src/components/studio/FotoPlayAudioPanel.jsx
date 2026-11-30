@@ -15,7 +15,11 @@ function orderBoxes(boxes) {
     .map((box, index) => ({ ...box, order: index + 1 }));
 }
 
-function savedVoiceSample(character) { return character?.voice_sample_url || character?.pilot_character_data?.voice_sample_url || ''; }
+function savedVoiceSample(character, language = 'en') {
+  return /^fr(?:[-_]|$)/i.test(language) ? (character?.pilot_character_data?.voice_sample_url_fr || character?.voice_sample_url_fr || '') : (character?.voice_sample_url || character?.pilot_character_data?.voice_sample_url || '');
+}
+function hasSavedVoiceSample(character) { return Boolean(savedVoiceSample(character, 'en') || savedVoiceSample(character, 'fr')); }
+function savedVoiceText(character, language) { return /^fr(?:[-_]|$)/i.test(language) ? (character?.pilot_character_data?.voice_sample_text_fr || character?.voice_sample_text_fr || '') : (character?.voice_sample_text || character?.pilot_character_data?.voice_sample_text || ''); }
 function sourceCharacterId(character) { return character?.source === 'ai_pilot' ? (character.source_id || character.pilot_character_data?.id || '') : ''; }
 function defaultCharacterVoice(character, index) {
   return character?.voice_id || character?.voice || character?.tts_voice || VOICE_NAMES[(index + 1) % VOICE_NAMES.length] || VOICE_NAMES[0] || '';
@@ -145,7 +149,7 @@ export default function FotoPlayAudioPanel({ boxes, characters = [], segment, pr
   const usesCharacterVoice = (box, character = resolveCharacter(box)) => box.type === 'dialogue' && Boolean(character) && (
     box.voice === 'custom:replicate' ||
     (character.voice_id && box.voice === `custom:${character.voice_id}`) ||
-    (!box.voice && (!character.voice || character.voice === 'custom:replicate') && Boolean(savedVoiceSample(character) || character.voice_id))
+    (!box.voice && (!character.voice || character.voice === 'custom:replicate') && Boolean(hasSavedVoiceSample(character) || character.voice_id))
   );
 
   const resolveVoice = (box) => {
@@ -155,13 +159,13 @@ export default function FotoPlayAudioPanel({ boxes, characters = [], segment, pr
     if (box.voice?.startsWith('custom:')) return character?.voice_id || 'Custom voice';
     if (box.voice) return box.voice;
     if (character?.voice && character.voice !== 'custom:replicate') return character.voice;
-    if (savedVoiceSample(character)) return 'Custom voice';
+    if (hasSavedVoiceSample(character)) return 'Custom voice';
     if (character?.voice_id) return character.voice_id;
     return defaultCharacterVoice(character, Math.max(0, characterIndex));
   };
 
   const resolveLanguage = (box) => box.language || language;
-  const characterVoiceSignature = (box) => usesCharacterVoice(box) ? (savedVoiceSample(resolveCharacter(box)) || resolveCharacter(box)?.voice_id || '') : '';
+  const characterVoiceSignature = (box) => usesCharacterVoice(box) ? (savedVoiceSample(resolveCharacter(box), resolveLanguage(box)) || resolveCharacter(box)?.voice_id || '') : '';
   const lineNeedsGeneration = (box) => !box.audio_url || box.audio_source_text !== box.text || box.audio_voice !== resolveVoice(box) || box.audio_language !== resolveLanguage(box) || (box.audio_character_voice_id || '') !== characterVoiceSignature(box);
 
   const generateLine = async (box, currentBoxes = ordered) => {
@@ -170,7 +174,20 @@ export default function FotoPlayAudioPanel({ boxes, characters = [], segment, pr
     if (!voice) throw new Error(`Choose a voice for line ${box.order}`);
     const character = box.type === 'dialogue' ? resolveCharacter(box) : null;
     const useCustomCharacterVoice = usesCharacterVoice(box, character);
-    const response = await base44.functions.invoke('generateSpeech', { text: box.text, voice: useCustomCharacterVoice ? undefined : voice, voice_id: useCustomCharacterVoice ? (character?.voice_id || undefined) : undefined, character_id: useCustomCharacterVoice ? (sourceCharacterId(character) || undefined) : undefined, language_code: resolveLanguage(box) });
+    const payload = { text: box.text, voice: useCustomCharacterVoice ? undefined : voice, voice_id: useCustomCharacterVoice ? (character?.voice_id || undefined) : undefined, character_id: useCustomCharacterVoice ? (sourceCharacterId(character) || undefined) : undefined, language_code: resolveLanguage(box) };
+    if (useCustomCharacterVoice && hasSavedVoiceSample(character)) {
+      const sample = savedVoiceSample(character, payload.language_code);
+      if (!sample) throw new Error(t('fotoplay.voice.sample_required', 'Assign a voice sample to this character first.'));
+      if (!payload.character_id) {
+        const referenceText = savedVoiceText(character, payload.language_code).trim();
+        if (!referenceText) throw new Error(t('fotoplay.voice.reference_text_required', 'Enter the exact text spoken in the voice sample first.'));
+        payload.model_key = 'qwen/qwen3-tts';
+        payload.voice_mode = 'voice_clone';
+        payload.reference_audio = sample;
+        payload.reference_text = referenceText;
+      }
+    }
+    const response = await base44.functions.invoke('generateSpeech', payload);
     const data = response?.data || {};
     const url = data.file_url;
     if (!url) throw new Error(`No audio returned for line ${box.order}`);
@@ -178,7 +195,7 @@ export default function FotoPlayAudioPanel({ boxes, characters = [], segment, pr
     const balanceAfter = Number(data.balance_after);
     const nextBoxes = currentBoxes.map((item) => item.id === box.id ? {
       ...item,
-      voice: useCustomCharacterVoice ? (savedVoiceSample(character) ? 'custom:replicate' : `custom:${character?.voice_id}`) : voice,
+      voice: useCustomCharacterVoice ? (hasSavedVoiceSample(character) ? 'custom:replicate' : `custom:${character?.voice_id}`) : voice,
       audio_url: url,
       audio_source_text: item.text,
       audio_voice: voice,
@@ -208,7 +225,7 @@ export default function FotoPlayAudioPanel({ boxes, characters = [], segment, pr
       const playable = next.filter((box) => box.text?.trim() && box.audio_url);
       const { file, timeline } = await combineToWav(playable);
       const uploaded = await base44.integrations.Core.UploadFile({ file });
-      const signature = JSON.stringify(next.map((box) => ({ id: box.id, order: box.order, text: box.text, voice: resolveVoice(box), characterVoiceId: usesCharacterVoice(box) ? (resolveCharacter(box)?.voice_id || savedVoiceSample(resolveCharacter(box)) || '') : '', language: resolveLanguage(box), pause: box.pause_after ?? 0.35 })));
+      const signature = JSON.stringify(next.map((box) => ({ id: box.id, order: box.order, text: box.text, voice: resolveVoice(box), characterVoiceId: usesCharacterVoice(box) ? (resolveCharacter(box)?.voice_id || savedVoiceSample(resolveCharacter(box), resolveLanguage(box)) || '') : '', language: resolveLanguage(box), pause: box.pause_after ?? 0.35 })));
       await onPersist({ text_boxes: next, narration_url: uploaded.file_url, audio_sequence: timeline, audio_source_text: signature, audio_voice: 'multi', audio_stale: false, status: 'draft' });
       toast.success(totalCharged > 0 ? `${t('fotoplay.audio.audio_generated', 'FotoPlay final audio generated')} · ${totalCharged} ${t('fotoplay.audio.credits', 'credits')} ${t('fotoplay.audio.charged', 'charged')}` : t('fotoplay.audio.audio_assembled', 'FotoPlay final audio assembled · no new credits charged'));
     } finally {
@@ -271,8 +288,8 @@ export default function FotoPlayAudioPanel({ boxes, characters = [], segment, pr
 
         <div className="grid grid-cols-2 gap-2">
           <label className="text-[10px] font-black uppercase text-white/50">{t('fotoplay.audio.voice', 'Voice')}
-            <select value={box.voice || (usesCharacterVoice(box, character) ? (savedVoiceSample(character) ? 'custom:replicate' : `custom:${character.voice_id}`) : voice)} onChange={(e) => patchBox(box.id, { voice: e.target.value })} className={`${control} mt-1`}>
-              {savedVoiceSample(character) && <option value="custom:replicate" className="text-black">{character.name || character.role_name} · AI Pilots voice</option>}
+            <select value={box.voice || (usesCharacterVoice(box, character) ? (hasSavedVoiceSample(character) ? 'custom:replicate' : `custom:${character.voice_id}`) : voice)} onChange={(e) => patchBox(box.id, { voice: e.target.value })} className={`${control} mt-1`}>
+              {hasSavedVoiceSample(character) && <option value="custom:replicate" className="text-black">{character.name || character.role_name} · {character.source === 'ai_pilot' ? t('fotoplay.setup.pilot_voice', 'AI Pilot voice') : t('fotoplay.voice.custom_sample_linked', 'Custom voice sample linked')}</option>}
               {character?.voice_id && <option value={`custom:${character.voice_id}`} className="text-black">{character.name || character.role_name} · AI Pilots voice</option>}
               {VOICE_NAMES.map((name) => <option key={name} value={name} className="text-black">{name}</option>)}
             </select>

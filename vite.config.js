@@ -67,7 +67,7 @@ const fotoPlayPageWorkspace = {
 
     next = next.replace(
       "import StoryImageFileActions from './StoryImageFileActions';",
-      "import StoryImageFileActions from './StoryImageFileActions';\nimport { FotoPlayPreviewModal, FotoPlayExportModal, FotoPlayPublishModal } from './FotoPlayProjectActions';\nimport FotoPlayAudioPanel from './FotoPlayAudioPanel';"
+      "import StoryImageFileActions from './StoryImageFileActions';\nimport { FotoPlayPreviewModal, FotoPlayExportModal, FotoPlayPublishModal } from './FotoPlayProjectActions';"
     )
 
     next = next.replace(
@@ -187,12 +187,10 @@ const fotoPlayPageWorkspace = {
       "{selected.image_url && <button onClick={() => selectMaster(selected.image_url, 'panel', `Segment ${segment.number} · frame ${selectedPanel + 1}`)} className={`${action} w-full ${active.master_reference_url === selected.image_url ? 'border-[#23c7be] bg-[#23c7be]/15 text-[#23c7be]' : 'bg-[#1b1f24]'}`}>{active.master_reference_url === selected.image_url ? '✓ Sequence master selected' : active.master_reference_url ? 'Replace sequence master with this frame' : 'Use selected frame as sequence master'}</button>}"
     )
 
-    // New ordered, multi-voice audio panel. Narration/dialogue boxes define the
-    // reading order, per-line speaker/voice, pauses and synchronized playback.
-    next = next.replace(
-      "{tool === 'voice' && <><VoicePicker value={segment.narrator_voice || ''} onChange={(value) => change({ narrator_voice: value, audio_stale: Boolean(segment.narration_url) })} language={segment.narrator_language || project.production_settings?.narrator_language || 'en'} onLanguageChange={(value) => change({ narrator_language: value, audio_stale: Boolean(segment.narration_url) })} disabled={Boolean(busy)} />{segment.narration_url && <audio controls src={segment.narration_url} className=\"w-full\" />}<button onClick={generateAudio} disabled={busy === 'audio'} className={`${action} w-full bg-[#23c7be] text-black`}><Volume2 size={14} /> {segment.narration_url ? 'Regenerate' : 'Generate'} audio · {pricing.tts ?? '—'}</button></>}",
-      "{tool === 'voice' && <FotoPlayAudioPanel boxes={boxes} characters={project.characters} segment={segment} project={project} pricing={pricing} busy={busy} setBusy={setBusy} onBoxesChange={(nextBoxes) => change({ text_boxes: nextBoxes, audio_stale: true, status: 'draft' })} onPersist={persist} />}"
-    )
+    // The ordered audio panel is now mounted directly in the workspace source.
+    if (!next.includes("{tool === 'voice' && <><FotoPlayAudioPanel")) {
+      throw new Error('FotoPlay ordered audio panel is not mounted.');
+    }
 
     next = next.replace(
       '{showMasterVault && <VaultPickerModal',
