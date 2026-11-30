@@ -230,6 +230,27 @@ for (const scenario of [
 }
 console.log('AI Pilot admin voice routing behavior passed.');
 
+// Execute the actual new-pilot mutation against a mocked database boundary.
+const pilotCreationSource = read('src/components/admin/AdminAIPilots.jsx');
+const pilotSeedMatch = pilotCreationSource.match(/^const emptyPilot = (.*);$/m);
+const pilotCreateMatch = pilotCreationSource.match(/  const createPilot = useMutation\(\{\n    mutationFn: (async \(\) => \{[\s\S]*?\n    \}),\n    onSuccess:/);
+if (!pilotSeedMatch || !pilotCreateMatch) throw new Error('AI Pilot creation handler missing');
+const createPilotSeed = new Function('return (' + pilotSeedMatch[1] + ');')();
+const pilotCreationCalls = [];
+const createPilotMutation = new Function('emptyPilot', 'supabase', 'return (' + pilotCreateMatch[1] + ');')(createPilotSeed, {
+  from: table => ({ insert: payload => ({
+    select: () => ({ single: async () => {
+      pilotCreationCalls.push({ table, payload });
+      if (table === 'ai_pilots' && payload.asset_subcategory_id !== null) return { error: new Error('Private pilot must have a null subcategory') };
+      return { data: { id: table === 'ai_pilots' ? 'test-pilot' : 'test-version', ...payload } };
+    } }),
+  }) }),
+});
+const createdPilot = await createPilotMutation();
+if (pilotCreationCalls.length !== 2 || pilotCreationCalls[0].table !== 'ai_pilots' || pilotCreationCalls[0].payload.distribution_mode !== 'private' || pilotCreationCalls[0].payload.asset_subcategory_id !== null || pilotCreationCalls[1].table !== 'ai_pilot_versions' || pilotCreationCalls[1].payload.ai_pilot_id !== createdPilot.pilot.id || pilotCreationCalls[1].payload.version_number !== 1 || createdPilot.version.id !== 'test-version') throw new Error('New AI Pilot creation behavior failed');
+console.log('AI Pilot creation with nullable subcategory passed.');
+
+
 const fotoPlayWorkspace = read('src/components/studio/AuthorProductionWorkspacePage.jsx');
 for (const marker of [
   "mediaType=\"audio\"",
