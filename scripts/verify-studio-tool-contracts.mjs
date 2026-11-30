@@ -191,6 +191,45 @@ for (const marker of [
   "provider: 'replicate'",
 ]) requireMarker('Voice Creator server', voiceCreatorServer, marker);
 
+
+// Exercise the actual AI Pilot admin generation handler with a mocked Supabase
+// boundary. Both languages must forward an authorized speech model, never text.
+const pilotAdminSource = read('src/components/admin/AIPilotCharacters.jsx');
+const pilotHandlerMatch = pilotAdminSource.match(/  const designCharacterVoice = (async \(\) => \{[\s\S]*?\n  \});\n\n  const saveDesignedVoice/);
+if (!pilotHandlerMatch) throw new Error('AI Pilot admin voice generation handler missing');
+const pilotHandlerFactory = new Function('scope', 'with (scope) { return (' + pilotHandlerMatch[1] + '); }');
+const speechOption = { kind: 'speech', model_key: 'test/authorized-speech', recommended: true };
+const textOption = { kind: 'text', model_key: 'test/text', recommended: true };
+for (const scenario of [
+  { language: 'en', options: [textOption, { kind: 'speech', model_key: 'test/other' }, speechOption], expected: speechOption.model_key },
+  { language: 'fr', options: [speechOption, textOption], expected: speechOption.model_key },
+  { language: 'en', options: [textOption], expected: null },
+  { language: 'fr', options: [], expected: null },
+  { language: 'en', options: [speechOption], error: new Error('Model lookup failed'), expected: null },
+]) {
+  const calls = [], alerts = [], busy = [], previews = [];
+  const character = { id: 'test-character', voice_preview_text: 'English reference' };
+  const handler = pilotHandlerFactory({
+    draft: character, readOnly: false, voiceDesigning: false, french: scenario.language === 'fr',
+    voiceLanguage: scenario.language, frenchReferenceText: 'French reference',
+    setVoiceDesigning: value => busy.push(value), setVoicePreviews: value => previews.push(value),
+    persistCharacter: async () => character, alert: message => alerts.push(message), t: (key, fallback) => fallback,
+    supabase: { functions: { invoke: async (name, { body }) => {
+      calls.push({ name, body });
+      if (name === 'ai-price-quote') return { data: { options: scenario.options }, error: scenario.error };
+      return { data: { preview: { audio_url: 'https://example.invalid/sample.wav' } } };
+    } } },
+  });
+  await handler();
+  const lookup = calls[0], generated = calls[1];
+  if (lookup?.name !== 'ai-price-quote' || lookup.body.action !== 'options' || lookup.body.service !== 'designCharacterVoice' || lookup.body.kind !== 'speech') throw new Error('AI Pilot voice must resolve authorized speech models');
+  if (scenario.expected) {
+    if (calls.length !== 2 || generated?.name !== 'designCharacterVoice' || generated.body.model_key !== scenario.expected || generated.body.language !== scenario.language || generated.body.character_id !== character.id || generated.body.preview_text !== (scenario.language === 'fr' ? 'French reference' : 'English reference') || alerts.length || previews.at(-1)?.[0]?.audio_url !== 'https://example.invalid/sample.wav') throw new Error('AI Pilot voice generation contract failed: ' + scenario.language);
+  } else if (calls.length !== 1 || !alerts.length) throw new Error('AI Pilot voice must stop when no authorized speech model is available');
+  if (busy.join(',') !== 'true,false') throw new Error('AI Pilot voice busy state not released');
+}
+console.log('AI Pilot admin voice routing behavior passed.');
+
 const fotoPlayWorkspace = read('src/components/studio/AuthorProductionWorkspacePage.jsx');
 for (const marker of [
   "mediaType=\"audio\"",

@@ -283,6 +283,14 @@ const AIPilotCharacters = forwardRef(function AIPilotCharacters({ version, readO
     setVoiceDesigning(true);
     setVoicePreviews([]);
     try {
+      // Resolve the current authorized speech model before invoking the shared voice service.
+      const { data: modelData, error: modelError } = await supabase.functions.invoke('ai-price-quote', {
+        body: { action: 'options', service: 'designCharacterVoice', kind: 'speech', input: {} },
+      });
+      if (modelError) throw modelError;
+      const modelOptions = (modelData?.options || []).filter(model => model.kind === 'speech' && model.model_key);
+      const effectiveModel = modelOptions.find(model => model.recommended)?.model_key || modelOptions[0]?.model_key;
+      if (!effectiveModel) throw new Error(t('No model configured', 'No model configured'));
       let character = draft;
       if (!character.id) {
         character = await persistCharacter();
@@ -294,7 +302,7 @@ const AIPilotCharacters = forwardRef(function AIPilotCharacters({ version, readO
         character = await persistCharacter();
       }
       const { data, error } = await supabase.functions.invoke('designCharacterVoice', {
-        body: { action: 'design', character_id: character.id, mode: 'voice_design', language: french ? 'fr' : 'en', preview_text: french ? frenchReferenceText : character.voice_preview_text || '' },
+        body: { action: 'design', character_id: character.id, mode: 'voice_design', language: french ? 'fr' : 'en', preview_text: french ? frenchReferenceText : character.voice_preview_text || '', model_key: effectiveModel },
       });
       if (error) throw error;
       if (!data?.preview?.audio_url) throw new Error(data?.error || 'Replicate did not return a voice sample.');
