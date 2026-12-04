@@ -118,3 +118,56 @@ test('AI Pilot reference append preserves existing images, revision, draft and a
   await assert.rejects(()=>callTool('attach_ai_pilot_character_reference',args,ctx),/Published AI Pilot/);
   assert.equal(updates.length,1);
 });
+
+test('studio shop editorial edits are scoped and cannot alter commercial fields',async()=>{
+  const row={id:'asset',updated_at:'rev',status:'published',title:'Old',creator_name:null};
+  const filters=[],patches=[];
+  const db={from(){let patch;return {select(){return this;},or(v){filters.push(v);return this;},eq(){return this;},update(v){patch=v;patches.push(v);return this;},maybeSingle(){return Promise.resolve({data:patch?{...row,...patch}:row,error:null});}};}};
+  const ctx={db,user:{id:'owner',app_metadata:{role:'admin'}}};
+  const args={asset_id:'asset',expected_revision:'rev',fields:{creator_name:'Ai Stage One',description:'A character sheet'}};
+  const result=await callTool('update_studio_shop_item',args,ctx);
+  assert.equal(result.creator_name,'Ai Stage One');assert.equal(result.status,'published');
+  assert.ok(filters.every(f=>f.includes('owner_id.eq."owner"')&&f.includes('owner_id.is.null')));
+  assert.deepEqual(Object.keys(patches[0]).sort(),['creator_name','description','updated_at']);
+  await assert.rejects(()=>callTool('update_studio_shop_item',{...args,fields:{owner_id:'other'}},ctx));
+  await assert.rejects(()=>callTool('update_studio_shop_item',{...args,fields:{credit_cost:1}},ctx));
+  await assert.rejects(()=>callTool('update_studio_shop_item',{...args,expected_revision:'old'},ctx),/Record changed/);
+  await assert.rejects(()=>callTool('update_studio_shop_item',args,{...ctx,user:{id:'owner'}}),/administrator/);
+  assert.equal(patches.length,1);
+});
+test('ownerless standard references require exact verified storage ownership',async()=>{
+  const row={id:'asset',owner_id:null,title:'Roman',rights_confirmed:true,featured_image:imageUrl,preview_images:[projectUrl+'/storage/v1/object/public/media/other/unowned.png']};
+  const db=shopDb(row);
+  db.rpc=async(name,args)=>{assert.equal(name,'owned_legacy_catalog_reference_urls');assert.equal(args.p_asset_id,'asset');return {data:[imageUrl],error:null};};
+  const result=await callTool('get_assets_shop_item',{asset_id:'asset'},{db,user:{id:'owner',app_metadata:{role:'admin'}},projectUrl});
+  assert.deepEqual(result.reference_images,[{url:imageUrl,name:'Roman'}]);assert.equal(result.studio_owned_reference,true);
+  const denied=await callTool('get_assets_shop_item',{asset_id:'asset'},{db,user:{id:'owner'},projectUrl});
+  assert.equal(denied.preview_only,true);
+  db.rpc=async()=>({data:null,error:{code:'unavailable'}});
+  const failed=await callTool('get_assets_shop_item',{asset_id:'asset'},{db,user:{id:'owner',app_metadata:{role:'admin'}},projectUrl});
+  assert.equal(failed.preview_only,true);
+});
+test('Vault publication uses the existing transactional RPC only after explicit approval and current price',async()=>{
+  const calls=[];
+  const rows={asset_category:[{id:'character'}],asset_subcategory:[{id:'roman',category_id:'character'}],asset_standard_price:[{category_id:'character',credits:300}]};
+  const db={from(table){return {select(){return this;},eq(){return this;},order(){return this;},then(resolve){return Promise.resolve({data:rows[table],error:null}).then(resolve);}};},rpc:async(name,args)=>{calls.push({name,args});return {data:{ok:true,asset_id:'new',status:'published'},error:null};}};
+  const ctx={db,user:{id:'owner',app_metadata:{role:'admin'}}};
+  const args={vault_asset_id:'vault',category_id:'character',subcategory_id:'roman',title:'Livia',description:'Roman merchant',language:'en',creator_name:'Ai Stage One',tags:['rome'],expected_credits:300,rights_confirmed:true,confirmed:true};
+  await assert.rejects(()=>callTool('publish_vault_asset_to_shop',{...args,confirmed:false},ctx));
+  await assert.rejects(()=>callTool('publish_vault_asset_to_shop',{...args,expected_credits:20},ctx),/Sale price changed/);
+  await assert.rejects(()=>callTool('publish_vault_asset_to_shop',{...args,rights_confirmed:false},ctx));
+  assert.equal(calls.length,0);
+  const result=await callTool('publish_vault_asset_to_shop',args,ctx);
+  assert.equal(result.status,'published');assert.equal(calls[0].name,'submit_vault_asset_to_shop_complete');
+  assert.equal(calls[0].args.p_expected_credits,300);assert.equal(calls[0].args.p_rights,true);
+});
+test('paid generation resolves authorized Shop references before invoking provider',async()=>{
+  const row={id:'asset',owner_id:'owner',title:'Roman',rights_confirmed:true,featured_image:imageUrl};
+  const db=shopDb(row);const calls=[];
+  db.functions={invoke:async(name,body)=>{calls.push({name,body});return {data:{ok:true},error:null};}};
+  const args={prompt:'test',confirmed:true,request_id:'123e4567-e89b-42d3-a456-426614174000',reference_shop_assets:[{asset_id:'asset'}]};
+  await assert.rejects(()=>callTool('generate_image',args,{db,user:{id:'other'},projectUrl}),/No authorized/);
+  assert.equal(calls.length,0);
+  await callTool('generate_image',args,{db,user:{id:'owner'},projectUrl});
+  assert.deepEqual(calls[0].body.body.reference_image_urls,[imageUrl]);
+});
