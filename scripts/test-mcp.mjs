@@ -73,3 +73,48 @@ test('unpublished or inaccessible Assets Shop item cannot be resolved',async()=>
   const q={select(){return this;},eq(){return this;},maybeSingle(){return Promise.resolve({data:null,error:null});}};
   await assert.rejects(()=>callTool('get_assets_shop_item',{asset_id:'item'},{db:{from(){return q;}},user:{id:'buyer'}}),/not found or not accessible/);
 });
+
+const projectUrl='https://project.supabase.co';
+const imageUrl=projectUrl+'/storage/v1/object/public/media/owner/reference.png';
+function shopDb(row,licenses=[]){
+  return {from(table){return {select(){return this;},eq(){return this;},maybeSingle(){return Promise.resolve({data:row,error:null});},then(resolve){return Promise.resolve({data:licenses,error:null}).then(resolve);}};}};
+}
+test('only authorized standard catalog images become usable references',async()=>{
+  const row={id:'asset',owner_id:'owner',title:'Reference',rights_confirmed:true,featured_image:imageUrl,preview_images:[imageUrl]};
+  for(const [user,licenses,allowed] of [
+    ['owner',[],true],['buyer',[{expiration_date:null}],true],['buyer',[{expiration_date:'2000-01-01'}],false],['buyer',[],false]
+  ]){
+    const result=await callTool('get_assets_shop_item',{asset_id:'asset'},{db:shopDb(row,licenses),user:{id:user},projectUrl});
+    assert.equal(result.preview_only,!allowed);
+    assert.deepEqual(result.reference_images,allowed?[{url:imageUrl,name:'Reference'}]:undefined);
+    assert.equal(result.owner_id,undefined);
+  }
+  for(const change of [{is_digital_download:true},{is_product_placement:true},{rights_confirmed:false},{featured_image:'https://untrusted.example/x.png',preview_images:[]}]){
+    const result=await callTool('get_assets_shop_item',{asset_id:'asset'},{db:shopDb({...row,...change}),user:{id:'owner'},projectUrl});
+    assert.equal(result.preview_only,true);assert.equal(result.reference_images,undefined);
+  }
+});
+test('AI Pilot reference append preserves existing images, revision, draft and admin rules',async()=>{
+  const previous={url:projectUrl+'/storage/v1/object/public/media/owner/previous.png',name:'Previous'};
+  const row={id:'character',version_id:'version',updated_at:'revision',reference_images:[previous]};
+  const updates=[];
+  let published=false;
+  const db={from(table){let patch=null;return {
+    select(){return this;},eq(){return this;},or(){return this;},
+    update(value){patch=value;updates.push(value);return this;},
+    maybeSingle(){return Promise.resolve({error:null,data:table==='ai_pilot_characters'?(patch?{...row,...patch,updated_at:'next'}:row):table==='ai_pilot_versions'?{id:'version',is_published:published}:{id:'vault',name:'Reference',media_type:'image',url:imageUrl}});}
+  };}};
+  const args={character_id:'character',source:'vault',asset_id:'vault',expected_revision:'revision'};
+  const ctx={db,user:{id:'owner',app_metadata:{role:'admin'}},projectUrl};
+  const result=await callTool('attach_ai_pilot_character_reference',args,ctx);
+  assert.deepEqual(result.reference_images,[previous,{url:imageUrl,name:'Reference'}]);
+  assert.deepEqual(updates,[{reference_images:result.reference_images}]);
+  row.reference_images=result.reference_images;
+  await callTool('attach_ai_pilot_character_reference',args,ctx);
+  assert.equal(updates.length,1);
+  await assert.rejects(()=>callTool('attach_ai_pilot_character_reference',{...args,expected_revision:'stale'},ctx),/Record changed/);
+  await assert.rejects(()=>callTool('attach_ai_pilot_character_reference',args,{...ctx,user:{id:'owner'}}),/administrator/);
+  published=true;
+  await assert.rejects(()=>callTool('attach_ai_pilot_character_reference',args,ctx),/Published AI Pilot/);
+  assert.equal(updates.length,1);
+});
