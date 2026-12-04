@@ -152,7 +152,7 @@ test('Vault publication uses the existing transactional RPC only after explicit 
   const rows={asset_category:[{id:'character'}],asset_subcategory:[{id:'roman',category_id:'character'}],asset_standard_price:[{category_id:'character',credits:300}]};
   const db={from(table){return {select(){return this;},eq(){return this;},order(){return this;},then(resolve){return Promise.resolve({data:rows[table],error:null}).then(resolve);}};},rpc:async(name,args)=>{calls.push({name,args});return {data:{ok:true,asset_id:'new',status:'published'},error:null};}};
   const ctx={db,user:{id:'owner',app_metadata:{role:'admin'}}};
-  const args={vault_asset_id:'vault',category_id:'character',subcategory_id:'roman',title:'Livia',description:'Roman merchant',language:'en',creator_name:'Ai Stage One',tags:['rome'],expected_credits:300,rights_confirmed:true,confirmed:true};
+  const args={vault_asset_id:'vault',category_id:'character',subcategory_id:'roman',title:'Livia',description:'Roman merchant',description_fr:'Marchande romaine',description_en:'Roman merchant',language:'en',creator_name:'Ai Stage One',tags:['rome'],expected_credits:300,rights_confirmed:true,confirmed:true};
   await assert.rejects(()=>callTool('publish_vault_asset_to_shop',{...args,confirmed:false},ctx));
   await assert.rejects(()=>callTool('publish_vault_asset_to_shop',{...args,expected_credits:20},ctx),/Sale price changed/);
   await assert.rejects(()=>callTool('publish_vault_asset_to_shop',{...args,rights_confirmed:false},ctx));
@@ -171,3 +171,6 @@ test('paid generation resolves authorized Shop references before invoking provid
   await callTool('generate_image',args,{db,user:{id:'owner'},projectUrl});
   assert.deepEqual(calls[0].body.body.reference_image_urls,[imageUrl]);
 });
+
+
+test('catalog descriptions display requested locale and preserve original fallback', async()=>{const {assetDescriptionForLocale,completeAssetDescriptions}=await import('../src/lib/assetDescriptions.js');const row={description:'Bonjour',original_language:'fr',description_fr:'Bonjour',description_en:'Hello'};assert.equal(assetDescriptionForLocale(row,'en'),'Hello');assert.equal(assetDescriptionForLocale(row,'fr'),'Bonjour');assert.equal(assetDescriptionForLocale({description:'Original'},'en'),'Original');assert.deepEqual(await completeAssetDescriptions(row,()=>{throw Error('unexpected provider call');}),row);const translated=await completeAssetDescriptions({description:'Bonjour',original_language:'fr'},async(s,from,to)=>{assert.equal(s,'Bonjour');assert.equal(from,'fr');assert.equal(to,'en');return 'Hello';});assert.deepEqual(translated,row);});

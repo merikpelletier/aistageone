@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Box, Sparkles, X } from 'lucide-react';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
+import { assetDescriptionForLocale } from '@/lib/assetDescriptions';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
 
 export default function QuickViewModal({ asset, category, onClose }) {
@@ -22,7 +23,7 @@ export default function QuickViewModal({ asset, category, onClose }) {
                 {category && <p className="text-xs font-black uppercase tracking-[0.22em] text-cyan-400">{language === 'fr' ? (category.label_fr || t('catalog.category.'+category.key, category.label_en || category.key)) : (category.label_en || category.label_fr || category.key)}</p>}
                 <h2 className="mt-3 text-3xl font-black leading-tight text-white">{asset.title}</h2>
                 {asset.creator_name && <p className="mt-3 text-sm text-zinc-500">{t('catalog.by', 'By')} {asset.creator_name}</p>}
-                <p className="mt-6 leading-relaxed text-zinc-300">{asset.description || t('catalog.fallbackDesc', 'Production-ready creative asset.')}</p>
+                <p className="mt-6 leading-relaxed text-zinc-300">{assetDescriptionForLocale(asset, language) || t('catalog.fallbackDesc', 'Production-ready creative asset.')}</p>
                 {Array.isArray(asset.tags) && asset.tags.length > 0 && <div className="mt-6 flex flex-wrap gap-2">{asset.tags.slice(0, 8).map((tag) => <span key={tag} className="rounded-full bg-zinc-800 px-3 py-1 text-xs text-zinc-300">{tag}</span>)}</div>}
                 <div className="mt-8 flex items-center justify-between border-y border-white/10 py-4">
                   <span className="text-sm text-zinc-500">{t('catalog.usage', 'Usage')}</span>

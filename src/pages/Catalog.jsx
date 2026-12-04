@@ -104,7 +104,7 @@ export default function Catalog({ embedded = false, onOpenAsset = null }) {
       if (filters.subcategory !== 'all' && asset.subcategory_id !== filters.subcategory) return false;
       if (filters.creator !== 'all' && asset.creator_name !== filters.creator) return false;
       if (!term) return true;
-      return [asset.title, asset.creator_name, asset.description, ...(Array.isArray(asset.tags) ? asset.tags : [])].some((value) => String(value || '').toLowerCase().includes(term));
+      return [asset.title, asset.creator_name, asset.description, asset.description_fr, asset.description_en, ...(Array.isArray(asset.tags) ? asset.tags : [])].some((value) => String(value || '').toLowerCase().includes(term));
     });
     if (filters.sort === 'random') return shuffle(result);
     result = [...result];

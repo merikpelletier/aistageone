@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Box, Eye, Sparkles } from 'lucide-react';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
+import { assetDescriptionForLocale } from '@/lib/assetDescriptions';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
 
 export default function AssetCard({ asset, category, onQuickView, onOpenAsset = null }) {
@@ -33,7 +34,7 @@ export default function AssetCard({ asset, category, onQuickView, onOpenAsset = 
           {t('catalog.by', 'By')} {asset.creator_name || 'AISTAGE.ONE'}
           {asset.created_at ? ` · ${new Date(asset.created_at).toLocaleDateString()}` : ''}
         </p>
-        <p className="mt-3 line-clamp-2 min-h-10 text-sm leading-relaxed text-zinc-400">{asset.description || t('catalog.fallbackDesc', 'Production-ready creative asset.')}</p>
+        <p className="mt-3 line-clamp-2 min-h-10 text-sm leading-relaxed text-zinc-400">{assetDescriptionForLocale(asset, language) || t('catalog.fallbackDesc', 'Production-ready creative asset.')}</p>
         {Array.isArray(asset.tags) && asset.tags.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {asset.tags.slice(0, 5).map((tag) => (

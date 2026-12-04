@@ -4,6 +4,7 @@ import { useAssetPublicationTaxonomy, catalogLabel } from '@/hooks/useAssetPubli
 import { base44, supabase } from '@/api/base44Client';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
+import { completeAssetDescriptions, translateAssetDescription, otherAssetLanguage } from '@/lib/assetDescriptions';
 import { X, Folder, FolderPlus, Check, ExternalLink, Loader2, Volume2 } from 'lucide-react';
 
 const FOLDER_COLORS = [
@@ -31,6 +32,9 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
   const [previewIds, setPreviewIds] = useState([]);
   const availableSubcategories = subcategories.filter(item => item.category_id === category);
   const [description, setDescription] = useState('');
+  const [translatedDescription, setTranslatedDescription] = useState('');
+  const [translationPrice, setTranslationPrice] = useState(null);
+  useEffect(() => { if (!publish) return; let active=true; supabase.from('tool_pricing').select('token_cost').eq('tool_id','ai_text').eq('is_active',true).order('updated_date',{ascending:false}).limit(1).maybeSingle().then(({data,error})=>{if(active) setTranslationPrice(!error && data && Number.isFinite(Number(data.token_cost)) ? Number(data.token_cost) : null);}); return ()=>{active=false;}; },[publish]);
   const [rights, setRights] = useState(false);
   const [publishError, setPublishError] = useState('');
   const [savedAsset, setSavedAsset] = useState(null);
@@ -118,12 +122,15 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
     setSavedAsset(saved);
     setPublishError('');
     try {
+      if (!translatedDescription.trim() && translationPrice === null) throw new Error('translation_price_unavailable');
+      const bilingual = await completeAssetDescriptions({description, original_language:listingLanguage, ['description_'+otherAssetLanguage(listingLanguage)]:translatedDescription}, (...args)=>translateAssetDescription(supabase,...args));
+      setTranslatedDescription(bilingual['description_'+otherAssetLanguage(listingLanguage)]);
       const { data, error } = await supabase.rpc('submit_vault_asset_to_shop_complete', {
         p_vault_id:saved.id, p_category_id:category, p_subcategory_id:subcategory || null,
         p_title:name.trim(), p_description:description.trim(), p_language:listingLanguage,
         p_rights:rights, p_expected_credits:selectedPrice?.credits,
         p_creator_name:creatorName.trim(), p_tags:[...new Set(tags.split(/[,\n]/).map(tag=>tag.trim()).filter(Boolean))],
-        p_preview_ids:previewIds
+        p_preview_ids:previewIds, p_description_fr:bilingual.description_fr, p_description_en:bilingual.description_en
       });
       if(error || !data?.ok) throw error || new Error('publication');
       setPublicationStatus(data.status);
@@ -216,9 +223,12 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
                         {availableSubcategories.map(item=><option style={{backgroundColor:"#15181c",color:"#f4f4f5"}} key={item.id} value={item.id}>{catalogLabel(item,language)}</option>)}
                       </select></label>}
                     <label className="block text-xs">{t('shop.creatorname','Public creator name')}<input className="studio-input mt-1 w-full p-2" value={creatorName} maxLength={200} disabled={saving} onChange={e=>setCreatorName(e.target.value)} /></label>
-                    <label className="block text-xs">{t('shop.original_language','Original language')}<select style={{colorScheme:"dark",backgroundColor:"#15181c",color:"#f4f4f5"}} className="studio-input mt-1 w-full p-2" value={listingLanguage} disabled={saving} onChange={e=>setListingLanguage(e.target.value)}><option style={{backgroundColor:"#15181c",color:"#f4f4f5"}} value="fr">{t('French','French')}</option><option style={{backgroundColor:"#15181c",color:"#f4f4f5"}} value="en">{t('English','English')}</option></select></label>
+                    <label className="block text-xs">{t('shop.original_language','Original language')}<select style={{colorScheme:"dark",backgroundColor:"#15181c",color:"#f4f4f5"}} className="studio-input mt-1 w-full p-2" value={listingLanguage} disabled={saving} onChange={e=>{setListingLanguage(e.target.value);setTranslatedDescription('');}}><option style={{backgroundColor:"#15181c",color:"#f4f4f5"}} value="fr">{t('French','French')}</option><option style={{backgroundColor:"#15181c",color:"#f4f4f5"}} value="en">{t('English','English')}</option></select></label>
                     <label className="block text-xs">{t('shop.description','Description')}</label>
-                    <textarea className="studio-input w-full p-2" value={description} maxLength={10000} disabled={saving} onChange={e=>setDescription(e.target.value)} />
+                    <textarea className="studio-input w-full p-2" value={description} maxLength={10000} disabled={saving} onChange={e=>{setDescription(e.target.value);setTranslatedDescription('');}} />
+                    <label className="block text-xs">{t('shop.description_'+otherAssetLanguage(listingLanguage), otherAssetLanguage(listingLanguage)==='fr'?'Description française':'English description')}</label>
+                    <textarea className="studio-input w-full p-2" value={translatedDescription} maxLength={10000} disabled={saving} onChange={e=>setTranslatedDescription(e.target.value)} />
+                    <p className="text-xs opacity-75">{t('shop.translation_note','Missing translations are generated when publishing. You can also enter both versions manually.')} {!translatedDescription.trim() && (translationPrice===null?'':`${translationPrice} ${t('shop.credit','credits')}`)}</p>
                     <label className="block text-xs">{t('shop.tags','Keywords (comma separated)')}<textarea className="studio-input mt-1 w-full p-2" rows={2} value={tags} maxLength={1200} disabled={saving} onChange={e=>setTags(e.target.value)}/></label>
                     <div className="text-xs">{t('shop.standardprice','Fixed category price')}: <strong>{selectedPrice ? selectedPrice.credits+' '+t('shop.credit','credits') : '—'}</strong></div>
                     <div className="space-y-2 text-xs"><p>{t('shop.additionalpreviews','Additional previews from Vault (optional, up to 8)')}</p>
@@ -324,7 +334,7 @@ export default function SaveToVaultModal({ userEmail, imageUrl, mediaType = 'ima
         <div className="flex-shrink-0 border-t border-[var(--studio-border)] bg-[var(--studio-surface)] px-4 sm:px-5 py-3 flex items-center justify-end">
           <button
             onClick={submitted ? () => onSaved(savedAsset) : handleSave}
-            disabled={saving || (publish && !submitted && (!selectedPrice || !rights || !name.trim() || name.length > 200 || !creatorName.trim() || !description.trim() || !tags.trim() || (availableSubcategories.length > 0 && !subcategory) || loadingOptions))}
+            disabled={saving || (publish && !submitted && (!selectedPrice || !rights || !name.trim() || name.length > 200 || !creatorName.trim() || !description.trim() || (!translatedDescription.trim() && translationPrice===null) || !tags.trim() || (availableSubcategories.length > 0 && !subcategory) || loadingOptions))}
             className="studio-button studio-button-primary w-full sm:w-auto sm:min-w-[180px]"
           >
             {saving ? <Loader2 size={17} className="animate-spin" /> : <Check size={17} />}

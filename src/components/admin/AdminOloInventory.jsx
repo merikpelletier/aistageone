@@ -22,6 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { fetchTranslationDictionary, translationLookup, translatedLabel, getPlatformLanguage } from '@/lib/translationDictionary';
+import { assetDescriptionPair, completeAssetDescriptions, translateAssetDescription, otherAssetLanguage } from '@/lib/assetDescriptions';
 import AdminAssetCommerce from '@/components/admin/AdminAssetCommerce';
 import AdminOloTaxonomyManager from '@/components/admin/AdminOloTaxonomyManager';
 
@@ -156,11 +157,14 @@ export default function AdminOloInventory() {
 
   const saveMutation = useMutation({
     mutationFn: async (asset) => {
+      const previous = assets.find(item => item.id === asset.id);
+      const needsTranslation = !previous || asset.description !== previous.description || asset.original_language !== previous.original_language || asset.status === 'published';
+      const bilingual = needsTranslation && asset.description?.trim() ? await completeAssetDescriptions(asset, (...args) => translateAssetDescription(supabase, ...args)) : assetDescriptionPair(asset);
+      if (asset.status === 'published' && (!bilingual.description_fr || !bilingual.description_en)) throw new Error(t('shop.translation_required'));
       const payload = {
         title: asset.title.trim(),
         creator_name: asset.creator_name?.trim() || null,
-        description: asset.description?.trim() || null,
-        original_language: asset.original_language || 'fr',
+        ...bilingual,
         category_id: asset.category_id || null,
         subcategory_id: asset.subcategory_id || null,
         tags: Array.isArray(asset.tags) ? asset.tags : splitList(asset.tags),
@@ -222,7 +226,7 @@ export default function AdminOloInventory() {
       if (statusFilter !== 'all' && asset.status !== statusFilter) return false;
       if (categoryFilter !== 'all' && asset.category_id !== categoryFilter) return false;
       if (!term) return true;
-      return [asset.title, asset.creator_name, asset.description, ...(Array.isArray(asset.tags) ? asset.tags : [])]
+      return [asset.title, asset.creator_name, asset.description, asset.description_fr, asset.description_en, ...(Array.isArray(asset.tags) ? asset.tags : [])]
         .some((value) => String(value || '').toLowerCase().includes(term));
     });
   }, [assets, categoryFilter, search, statusFilter]);
@@ -240,6 +244,7 @@ export default function AdminOloInventory() {
     setEditingAsset({
       ...EMPTY_ASSET,
       ...asset,
+      ...assetDescriptionPair(asset),
       tags: Array.isArray(asset.tags) ? asset.tags.join(', ') : '',
       preview_images: Array.isArray(asset.preview_images) ? asset.preview_images.join('\n') : '',
     });
@@ -408,8 +413,9 @@ export default function AdminOloInventory() {
               <section className="grid gap-4 md:grid-cols-2">
                 <div className="md:col-span-2"><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">Titre *</label><Input value={editingAsset.title} onChange={(event) => setEditingAsset({ ...editingAsset, title: event.target.value })} className="border-white/10 bg-zinc-900" /></div>
                 <div><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">Créateur</label><Input value={editingAsset.creator_name || ''} onChange={(event) => setEditingAsset({ ...editingAsset, creator_name: event.target.value })} className="border-white/10 bg-zinc-900" /></div>
-                <div><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">Langue originale</label><Input value={editingAsset.original_language || 'fr'} onChange={(event) => setEditingAsset({ ...editingAsset, original_language: event.target.value })} className="border-white/10 bg-zinc-900" /></div>
-                <div className="md:col-span-2"><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">Description</label><Textarea rows={4} value={editingAsset.description || ''} onChange={(event) => setEditingAsset({ ...editingAsset, description: event.target.value })} className="border-white/10 bg-zinc-900" /></div>
+                <div><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">{t('shop.original_language')}</label><Select value={editingAsset.original_language} onValueChange={value => setEditingAsset(current => ({...current, original_language:value, description:current['description_'+value] || current.description, ['description_'+otherAssetLanguage(value)]:current['description_'+otherAssetLanguage(value)] || ''}))}><SelectTrigger className="border-white/10 bg-zinc-900"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="fr">FR</SelectItem><SelectItem value="en">EN</SelectItem></SelectContent></Select></div>
+                <div className="md:col-span-2"><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">{t('shop.description_'+editingAsset.original_language)}</label><Textarea rows={4} value={editingAsset.description || ''} onChange={event => setEditingAsset(current => ({...current, description:event.target.value, ['description_'+current.original_language]:event.target.value, ['description_'+otherAssetLanguage(current.original_language)]:''}))} className="border-white/10 bg-zinc-900" /></div>
+                <div className="md:col-span-2"><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">{t('shop.description_'+otherAssetLanguage(editingAsset.original_language))}</label><Textarea rows={4} value={editingAsset['description_'+otherAssetLanguage(editingAsset.original_language)] || ''} onChange={event => setEditingAsset(current => ({...current, ['description_'+otherAssetLanguage(current.original_language)]:event.target.value}))} className="border-white/10 bg-zinc-900" /><p className="mt-1 text-xs text-zinc-400">{t('shop.translation_note')}</p></div>
                 <div><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">Catégorie</label><Select value={editingAsset.category_id || 'none'} onValueChange={(value) => setEditingAsset({ ...editingAsset, category_id: value === 'none' ? null : value, subcategory_id: null })}><SelectTrigger className="border-white/10 bg-zinc-900"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Non classé</SelectItem>{categories.map((item) => <SelectItem key={item.id} value={item.id}>{item.label_fr || item.label_en}</SelectItem>)}</SelectContent></Select></div>
                 <div><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">Sous-catégorie</label><Select value={editingAsset.subcategory_id || 'none'} onValueChange={(value) => setEditingAsset({ ...editingAsset, subcategory_id: value === 'none' ? null : value })}><SelectTrigger className="border-white/10 bg-zinc-900"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Aucune</SelectItem>{availableSubcategories.map((item) => <SelectItem key={item.id} value={item.id}>{item.label_fr || item.label_en}</SelectItem>)}</SelectContent></Select></div>
                 <div className="md:col-span-2"><label className="mb-2 block text-xs font-bold uppercase tracking-wider text-zinc-400">Tags, séparés par des virgules</label><Input value={editingAsset.tags || ''} onChange={(event) => setEditingAsset({ ...editingAsset, tags: event.target.value })} className="border-white/10 bg-zinc-900" /></div>

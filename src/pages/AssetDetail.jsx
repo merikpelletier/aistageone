@@ -6,6 +6,8 @@ import { supabase } from '@/api/supabaseClient';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/AuthContext';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
+import { getPlatformLanguage } from '@/lib/translationDictionary';
+import { assetDescriptionForLocale } from '@/lib/assetDescriptions';
 
 function MediaThumb({ item }) {
   const t = useStudioTranslation();
@@ -379,10 +381,10 @@ export default function AssetDetail({ assetId: assetIdProp = null, embedded = fa
                 {!aiPilot && images.length > 0 && <p><span className="text-zinc-200">{t("catalog.detail.filesLabel", "Files:")}</span> {images.length}</p>}
               </div>
 
-              {asset.description && (
+              {assetDescriptionForLocale(asset, getPlatformLanguage()) && (
                 <div className="mt-6">
-                  <p className={`${aiPilot && !showFullDescription ? 'line-clamp-4' : ''} leading-relaxed text-zinc-300`}>{asset.description}</p>
-                  {aiPilot && asset.description.length > 220 && (
+                  <p className={`${aiPilot && !showFullDescription ? 'line-clamp-4' : ''} leading-relaxed text-zinc-300`}>{assetDescriptionForLocale(asset, getPlatformLanguage())}</p>
+                  {aiPilot && assetDescriptionForLocale(asset, getPlatformLanguage()).length > 220 && (
                     <button type="button" onClick={() => setShowFullDescription((current) => !current)} className="mt-3 text-sm font-black uppercase tracking-wide text-cyan-300 hover:text-cyan-200">
                       {showFullDescription ? t('catalog.detail.less', 'Less') : t('catalog.detail.more', 'More')}
                     </button>
