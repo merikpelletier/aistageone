@@ -21,6 +21,7 @@ import MyProjectsPage from './pages/MyProjects';
 import MyAIPilotsPage from './pages/MyAIPilots';
 import CampaignSubscribePage from './pages/CampaignSubscribe';
 import LoginPage from './pages/Login';
+import McpConsent from './pages/McpConsent';
 import ResetPasswordPage from './pages/ResetPassword';
 import PitchDeckSharePage from './pages/PitchDeckShare';
 import MobileDossierPlayer from './components/mobile/MobileDossierPlayer';
@@ -191,6 +192,7 @@ const AuthenticatedApp = () => {
       <Route path="/MyAIPilots" element={<PrivateRoute><LayoutWrapper currentPageName="MyAIPilots"><MyAIPilotsPage /></LayoutWrapper></PrivateRoute>} />
       <Route path="/CampaignSubscribe" element={<PrivateRoute><LayoutWrapper currentPageName="CampaignSubscribe"><CampaignSubscribePage /></LayoutWrapper></PrivateRoute>} />
       <Route path="/Login" element={<LoginPage />} />
+      <Route path="/oauth/mcp" element={<PrivateRoute><McpConsent /></PrivateRoute>} />
       <Route path="/ResetPassword" element={<ResetPasswordPage />} />
       <Route path="/PitchDeckShare" element={<PitchDeckSharePage />} />
       <Route path="/mobile/:mobileId" element={<MobileDossierPlayer />} />

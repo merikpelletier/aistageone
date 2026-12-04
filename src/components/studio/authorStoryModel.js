@@ -1,4 +1,4 @@
-export { VOICE_NAMES as AUTHOR_VOICES } from '@/lib/voiceCatalog.js';
+export { VOICE_NAMES as AUTHOR_VOICES } from '../../lib/voiceCatalog.js';
 
 export const IMAGE_TYPES = ['Wide shot', 'Full shot', 'Medium shot', 'Close-up', 'Detail shot', 'Aerial view', 'Other'];
 export const TIME_OPTIONS = ['Dawn', 'Morning', 'Afternoon', 'Evening', 'Night', 'Late night'];
