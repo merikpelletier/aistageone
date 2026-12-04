@@ -23,6 +23,8 @@ export default function McpConsent(){
     async function load(){
       try{
         if(!clientId||!redirectUri||!authorizationId)throw new Error('Configuration unavailable');
+        const verified=await supabase.auth.getUser();
+        if(verified.error||verified.data?.user?.app_metadata?.role!=='admin'||verified.data?.user?.is_anonymous)throw new Error('Administrator permission required');
         const {data,error}=await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
         if(error)throw error;
         const actualClient=data?.client?.id||data?.client_id;
@@ -37,6 +39,8 @@ export default function McpConsent(){
   async function decide(approve){
     setBusy(true);setError('');
     try{
+      const verified=await supabase.auth.getUser();
+      if(verified.error||verified.data?.user?.app_metadata?.role!=='admin'||verified.data?.user?.is_anonymous)throw new Error('Administrator permission required');
       const result=approve?await supabase.auth.oauth.approveAuthorization(authorizationId,{skipBrowserRedirect:true}):await supabase.auth.oauth.denyAuthorization(authorizationId,{skipBrowserRedirect:true});
       if(result.error||!trustedRedirect(result.data?.redirect_url))throw new Error('Invalid callback');
       window.location.assign(result.data.redirect_url);

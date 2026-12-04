@@ -30,12 +30,9 @@ async function authenticate(req){
   // Supabase Auth verifies the JWT before any decoded claims are trusted.
   const {data,error}=await db.auth.getUser(token);
   const user=data?.user;
-  if(error||!validClaims(parseClaims(token),user,clientId,issuer,resource))return null;
-  if(!['admin','guest'].includes(user.app_metadata?.role)||!user.email)return null;
-  if(user.app_metadata?.role!=='admin'){
-    const access=await db.rpc('get_my_account_access');
-    if(access.error||access.data?.[0]?.status!=='active')return null;
-  }
+  const claims=parseClaims(token);
+  if(error||!validClaims(claims,user,clientId,issuer,resource)||claims.app_metadata?.role!=='admin'||claims.is_anonymous!==false)return null;
+  if(user.app_metadata?.role!=='admin'||!user.email||user.is_anonymous)return null;
   return {db,user,projectUrl};
 }
 export default async function handler(req,res){
