@@ -39,3 +39,37 @@ test('identity, issuer, resource, expiration and OAuth client binding',()=>{
 test('nested input constraints are enforced',()=>{
   assert.throws(()=>validate({type:'object',properties:{x:{type:'string'}},additionalProperties:false},{x:4}));
 });
+
+test('Assets Shop tools expose read-only authenticated discovery',()=>{
+  for(const name of ['list_assets_shop_categories','search_assets_shop','get_assets_shop_item']){
+    const tool=TOOLS.find(t=>t.name===name);
+    assert.ok(tool);assert.equal(tool.annotations.readOnlyHint,true);
+    assert.equal(tool.securitySchemes[0].type,'oauth2');
+  }
+});
+test('Assets Shop search scopes results to published previews and filters safely',async()=>{
+  const calls=[];
+  const q={select(v){calls.push(['select',v]);return this;},eq(k,v){calls.push(['eq',k,v]);return this;},ilike(k,v){calls.push(['ilike',k,v]);return this;},order(){return this;},range(a,b){calls.push(['range',a,b]);return Promise.resolve({data:[],error:null});}};
+  const db={from(t){calls.push(['table',t]);return q;}};
+  const result=await callTool('search_assets_shop',{query:'Richy',category_id:'characters',limit:5,offset:10},{db,user:{id:'u'}});
+  assert.deepEqual(result,{records:[],next_offset:null,preview_only:true});
+  assert.ok(calls.some(x=>x[0]==='eq'&&x[1]==='status'&&x[2]==='published'));
+  assert.ok(calls.some(x=>x[0]==='eq'&&x[1]==='category_id'&&x[2]==='characters'));
+  assert.ok(calls.some(x=>x[0]==='ilike'&&x[1]==='title'&&x[2]==='%Richy%'));
+  assert.ok(calls.some(x=>x[0]==='range'&&x[1]===10&&x[2]===14));
+  assert.ok(calls.filter(x=>x[0]==='select').every(x=>!x[1].includes('*')&&!x[1].includes('download_url')&&!x[1].includes('file_url')));
+});
+test('Assets Shop item checks the requesting buyer only and excludes expired licenses',async()=>{
+  const calls=[];const db={from(table){
+    const q={select(){return this;},eq(k,v){calls.push([table,k,v]);return this;},maybeSingle(){return Promise.resolve({data:{id:'item',title:'Richy',owner_id:'seller'},error:null});},then(resolve){return Promise.resolve({data:[{expiration_date:'2000-01-01'}],error:null}).then(resolve);}};
+    return q;
+  }};
+  const result=await callTool('get_assets_shop_item',{asset_id:'item'},{db,user:{id:'buyer'}});
+  assert.equal(result.active_standard_license,false);assert.equal(result.owned_by_user,false);assert.equal(result.preview_only,true);assert.equal(result.owner_id,undefined);
+  assert.ok(calls.some(x=>x.join(':')==='asset_license:buyer_id:buyer'));
+  assert.ok(calls.some(x=>x.join(':')==='catalog_asset:status:published'));
+});
+test('unpublished or inaccessible Assets Shop item cannot be resolved',async()=>{
+  const q={select(){return this;},eq(){return this;},maybeSingle(){return Promise.resolve({data:null,error:null});}};
+  await assert.rejects(()=>callTool('get_assets_shop_item',{asset_id:'item'},{db:{from(){return q;}},user:{id:'buyer'}}),/not found or not accessible/);
+});

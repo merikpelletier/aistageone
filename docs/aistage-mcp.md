@@ -47,3 +47,7 @@ authenticated end-to-end tests are satisfied.
 ## Administrator-only activation
 
 The dedicated, manually registered public PKCE client is restricted to administrators in the consent screen and MCP endpoint. The Supabase custom access token hook `public.aistage_mcp_access_token_hook` must be enabled before authorizing ChatGPT. It preserves ordinary login claims, rejects non-admin token issuance for the dedicated client, and adds the signed `mcp_resource` claim. Its SQL tests and execute privileges were checked in the target project. Native Supabase OAuth tokens carry the signed-in administrator's existing database privileges; this is a trusted private integration, not a public or narrowly scoped token broker. Do not enable it for other users without further security review. Authenticate and test the real connection before relying on it for production creative work.
+
+## Assets Shop discovery
+
+The same authenticated creative connector exposes `list_assets_shop_categories`, `search_assets_shop` and `get_assets_shop_item`. These read the published catalog and active category labels, and report the signed-in buyer's active standard license status without modifying licensing, billing, publication or ownership. Returned media are catalog previews only; a preview is not authorization to use an original. No purchase, original-file delivery or generation is performed by these tools.
