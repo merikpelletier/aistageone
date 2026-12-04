@@ -46,6 +46,7 @@ import PitchDecks from '@/pages/PitchDecks';
 import PitchDeckEditor from '@/pages/PitchDeckEditor';
 import PitchDeckDetail from '@/pages/PitchDeckDetail';
 import AiConnections from '@/pages/AiConnections';
+import CreativeRoom from '@/components/studio/CreativeRoom';
 import MyAIPilots from '@/pages/MyAIPilots';
 import ThreeDStudio from '@/components/studio/ThreeDStudio';
 import BlenderBridgeWorkspace from '@/components/studio/BlenderBridgeWorkspace';
@@ -182,7 +183,10 @@ function ToolAccordionSection({ section, activeKey, onTool, open, onToggle, t = 
   );
 }
 
-function UnifiedStudioShell({ activeKey, onTool, title, subtitle, children, t = (_, fallback) => fallback }) {
+function UnifiedStudioShell({ activeKey, onTool, title, subtitle, children, isAdmin = false, t = (_, fallback) => fallback }) {
+  const roomTool = { key: 'creative_room', label: 'Creative Room', icon: Users, action: 'workspace' };
+  const sections = STUDIO_TOOL_SECTIONS.map(section => section.key === 'ai_direction' && isAdmin ? {...section, tools: [...section.tools, roomTool]} : section);
+  const shellTools = sections.flatMap(section=>section.tools);
   const brandLabel = t('studio.brand.name', 'AISTAGE.ONE');
   const [showMobileTools, setShowMobileTools] = useState(false);
   const [menuCollapsed, setMenuCollapsed] = useState(false);
@@ -190,7 +194,7 @@ function UnifiedStudioShell({ activeKey, onTool, title, subtitle, children, t = 
   const mobilePrimaryKeys = ['fotoplay', 'actor', 'vault', 'ai_video'];
 
   useEffect(() => {
-    const activeSection = STUDIO_TOOL_SECTIONS.find((section) => section.tools.some((tool) => tool.key === activeKey));
+    const activeSection = sections.find((section) => section.tools.some((tool) => tool.key === activeKey));
     if (activeSection) setOpenSectionKey(activeSection.key);
   }, [activeKey]);
 
@@ -204,7 +208,7 @@ function UnifiedStudioShell({ activeKey, onTool, title, subtitle, children, t = 
     window.addEventListener('resize', updateToolbarMetrics);
     return () => window.removeEventListener('resize', updateToolbarMetrics);
   }, [menuCollapsed]);
-  const primaryMobile = mobilePrimaryKeys.map((key) => STUDIO_SHELL_TOOLS.find((tool) => tool.key === key)).filter(Boolean);
+  const primaryMobile = mobilePrimaryKeys.map((key) => shellTools.find((tool) => tool.key === key)).filter(Boolean);
 
   const toggleSection = (sectionKey) => {
     setOpenSectionKey((current) => current === sectionKey ? null : sectionKey);
@@ -243,7 +247,7 @@ function UnifiedStudioShell({ activeKey, onTool, title, subtitle, children, t = 
         <aside className={`hidden lg:block sticky z-[5000] top-14 self-start h-[calc(100vh-3.5rem)] flex-shrink-0 bg-[#17191d] border-r border-white/10 overflow-y-auto transition-[width] duration-200 ${menuCollapsed ? 'w-[64px]' : 'w-[210px]'}`}>
           {menuCollapsed ? (
             <div className="py-2">
-              {STUDIO_SHELL_TOOLS.map((tool) => {
+              {shellTools.map((tool) => {
                 const Icon = tool.icon;
                 const active = activeKey === tool.key;
                 return (
@@ -261,7 +265,7 @@ function UnifiedStudioShell({ activeKey, onTool, title, subtitle, children, t = 
               })}
             </div>
           ) : (
-            STUDIO_TOOL_SECTIONS.map((section) => (
+            sections.map((section) => (
               <ToolAccordionSection
                 key={section.key}
                 section={section}
@@ -315,7 +319,7 @@ function UnifiedStudioShell({ activeKey, onTool, title, subtitle, children, t = 
             exit={{ opacity: 0, y: 18 }}
             className="lg:hidden fixed z-[4990] left-0 right-0 bottom-[var(--studio-mobile-nav-height)] max-h-[72dvh] overflow-y-auto bg-[#202328] border-t border-white/10"
           >
-            {STUDIO_TOOL_SECTIONS.map((section) => (
+            {sections.map((section) => (
               <ToolAccordionSection
                 key={section.key}
                 section={section}
@@ -792,13 +796,16 @@ export default function Studio() {
   return (
     <UnifiedStudioShell
       activeKey={activeShellKey}
+      isAdmin={user?.role === 'admin'}
       onTool={handleShellTool}
       title={activeShellTitle}
       subtitle={studioT('studio.shell.instruction', 'Choose a tool — it uses the full workspace while the toolbar stays available')}
       t={studioT}
     >
       <div className="min-h-[calc(100vh-4rem)] relative" style={activeViewBg ? { backgroundImage: `url(${activeViewBg})`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' } : undefined}>
-      {activeToolPanel === 'dossiers' ? (
+      {activeToolPanel === 'creative_room' ? (
+        <CreativeRoom user={user} />
+      ) : activeToolPanel === 'dossiers' ? (
         <div className="min-h-[calc(100vh-4rem)] bg-[#202328] px-4 pb-6 md:px-6">
           <DesktopDossierPublishing userEmail={user?.email} />
         </div>
