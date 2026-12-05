@@ -242,3 +242,11 @@ test('editorial updates preserve published status and use the existing revision 
   const row=await callTool('update_direction_entry',{id:'entry',expected_revision:'v1',fields:{editorial_needs:['withdraw'],editorial_notes:'Review first'}},ctx);
   assert.equal(row.status,'published');assert.equal(row.progress,100);assert.deepEqual(written,{editorial_needs:['withdraw'],editorial_notes:'Review first'});
 });
+
+test('production metrics are scoped to returned entries and unavailable is not zero',async()=>{
+ const row={id:'entry',kind:'production',status:'published'};
+ const ctx={user:{id:'owner',app_metadata:{role:'admin'}},db:{from(){return {select(){return this;},eq(){return this;},maybeSingle(){return Promise.resolve({data:row,error:null});}};},rpc(name,args){assert.equal(name,'creative_direction_dossier_metrics');assert.deepEqual(args,{p_entry_ids:['entry']});return Promise.resolve({data:[{entry_id:'entry',views:4,likes:2,comments:1}],error:null});}}};
+ assert.deepEqual((await callTool('get_direction_entry',{id:'entry'},ctx)).metrics,{views:4,likes:2,comments:1});
+ ctx.db.rpc=async()=>({data:null,error:{message:'unavailable'}});
+ assert.equal((await callTool('get_direction_entry',{id:'entry'},ctx)).metrics,null);
+});

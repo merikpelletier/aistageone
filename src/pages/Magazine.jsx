@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import { resolveAppearance,appearanceStyle } from '@/lib/dossierAppearance';
 import DossierViewer from '@/components/DossierViewer';
+import { recordDossierView } from '@/lib/dossierEngagement';
 import DossierCoverActions from '@/components/DossierCoverActions';
 import { ChevronDown, ChevronUp, LayoutGrid } from 'lucide-react';
 import { useSearchParams, Link } from 'react-router-dom';
@@ -175,6 +176,7 @@ export default function Magazine() {
 
     const freshPages = await base44.entities.DossierPage.filter({ dossier_id: dossier.id }, 'order');
     setViewingDossier({ ...dossier, pages: freshPages });
+    if(freshPages?.some(p=>!p.is_hidden_from_public))recordDossierView(dossier.id);
   };
 
   if (isLoading) {

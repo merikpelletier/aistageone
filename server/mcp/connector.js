@@ -65,7 +65,14 @@ const directionTime={type:'string',pattern:'^([01]\\d|2[0-3]):[0-5]\\d$'};
 const directionStatuses={schedule:['planned','active','blocked','done','archived'],journal:['done','archived'],production:['planned','active','blocked','done','published','archived'],projects:['idea','planned','active','blocked','done','archived']};
 const editorialNeeds=en('up_to_date','review','reedit','translate','dub','complete','withdraw');
 const directionFields={editorial_needs:arr(editorialNeeds,7),editorial_notes:str(),title:str(200),entry_date:directionDate,entry_time:directionTime,owner:en('creator','elio','both'),priority:en('low','normal','high','urgent'),status:en('planned','active','blocked','done','published','idea','archived'),progress:num(0,100),details:str(),blockers:str(),project_name:str(200)};
-const directionColumns='id,kind,title,entry_date,entry_time,owner,priority,status,progress,details,blockers,project_name,recurring_key,editorial_needs,editorial_notes,created_date,updated_date';
+const directionColumns='id,kind,title,entry_date,entry_time,owner,priority,status,progress,details,blockers,project_name,recurring_key,editorial_needs,editorial_notes,dossier_id,created_date,updated_date';
+async function directionMetrics(db,records){
+  if(!records.length)return records;
+  const {data,error}=await db.rpc('creative_direction_dossier_metrics',{p_entry_ids:records.map(r=>r.id)});
+  if(error) return records.map(r=>({...r,metrics:null}));
+  const map=new Map((data||[]).map(({entry_id,...metrics})=>[entry_id,metrics]));
+  return records.map(r=>({...r,metrics:map.get(r.id)||null}));
+}
 function directionScope(db,user){
   if(user?.app_metadata?.role!=='admin'||!user.id)bad('Creative Room is private to its administrator');
   return db.from('creative_direction_entry');
@@ -456,11 +463,11 @@ export async function callTool(name,args,ctx){
       if(a.editorial_need){if(a.kind!=='production')bad('Editorial filters are only for production entries');q=a.editorial_need==='unassessed'?q.eq('editorial_needs','{}'):q.contains('editorial_needs',[a.editorial_need]);}
       if(!a.include_archived)q=q.neq('status','archived');
       const records=checked(await q.order('entry_date',{ascending:a.kind==='schedule'||a.kind==='journal',nullsFirst:false}).order('entry_time',{ascending:true,nullsFirst:false}).order('updated_date',{ascending:false}).order('id').range(offset,offset+limit-1));
-      return {records,next_offset:records.length===limit?offset+limit:null};
+      return {records:a.kind==='production'?await directionMetrics(db,records):records,next_offset:records.length===limit?offset+limit:null};
     }
     case 'get_direction_entry': {
       const row=checked(await directionScope(db,user).select(directionColumns).eq('created_by_id',user.id).eq('id',a.id).maybeSingle());
-      if(!row)bad('Direction entry not found or not accessible');return row;
+      if(!row)bad('Direction entry not found or not accessible');return row.kind==='production'?(await directionMetrics(db,[row]))[0]:row;
     }
     case 'create_direction_entry': {
       const q=directionScope(db,user);

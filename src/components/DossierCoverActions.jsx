@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Star, MessageCircle, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { base44 } from '@/api/base44Client';
+import DossierLikeButton from '@/components/DossierLikeButton';
 
 export default function DossierCoverActions({ dossierId }) {
   const [showComments, setShowComments] = useState(false);
@@ -123,6 +124,7 @@ export default function DossierCoverActions({ dossierId }) {
         ))}
       </div>
 
+      <DossierLikeButton dossierId={dossierId}/>
       {/* Comment Button */}
       <button
         onClick={handleShowComments}
