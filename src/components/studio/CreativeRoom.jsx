@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/api/supabaseClient';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
-import { Plus, Save, RefreshCw, MessagesSquare } from 'lucide-react';
+import { Plus, Save, RefreshCw, MessagesSquare, CalendarDays, BookOpen, Clapperboard, Lightbulb } from 'lucide-react';
 
 const modes=['discussion','analysis','production','validation'];
 const states=['proposed','approved','in_progress','done','verified','deferred'];
@@ -15,7 +15,7 @@ const fresh=()=>({title:'',mode:'discussion',agenda:'',user_notes:'',elio_notes:
 const control='w-full rounded-md border border-white/15 bg-black/30 p-3 text-white';
 export default function CreativeRoom({user}) {
   if(user?.role!=='admin') return null;
-  return <Room key={user.id} user={user}/>;
+  return <DirectionWorkspace key={user.id} user={user}/>;
 }
 function Room({user}) {
   const tr=useStudioTranslation();
@@ -130,4 +130,90 @@ function MeetingDialogue({meeting,t,onNote}) {
     <form className="space-y-2" onSubmit={e=>{e.preventDefault();void send();}}><textarea className={control} rows={3} maxLength={20000} value={input} disabled={sending||!!pending} onChange={e=>setInput(e.target.value)} placeholder={t('message','Share an idea or ask Élio…','Partage une idée ou parle à Élio…')} aria-label={t('message','Share an idea or ask Élio…','Partage une idée ou parle à Élio…')}/><button type="submit" disabled={sending||!!pending||isLoading||isError||!selected||!input.trim()} className="inline-flex gap-2 items-center bg-teal-500 text-black rounded-md px-4 py-2 disabled:opacity-40"><Send size={16}/>{t('send','Send','Envoyer')}</button></form>
     {error&&<p role="alert" className="text-red-300 text-sm">{error}</p>}{pending&&!sending&&<button className="text-teal-300 underline" onClick={retrySave}>{t('retry_save','Retry saving','Réessayer l’enregistrement')}</button>}
   </section>;
+}
+
+const boards=[
+  {kind:'schedule',icon:CalendarDays,key:'schedule',en:'Schedule',fr:'Horaire',desc:'Daily tasks and responsibilities',descFr:'Tâches et responsabilités quotidiennes',descKey:'schedule_desc',statuses:['planned','active','blocked','done','archived']},
+  {kind:'journal',icon:BookOpen,key:'journal',en:'Performance journal',fr:'Journal de rendement',desc:'Daily accomplishments, results and blockers',descFr:'Bilan quotidien, résultats et difficultés',descKey:'journal_desc',statuses:['done','archived']},
+  {kind:'production',icon:Clapperboard,key:'production_board',en:'Production',fr:'Production',desc:'Track ongoing productions and publication dates',descFr:'Suivi des productions et dates de publication',descKey:'production_desc',statuses:['planned','active','blocked','done','published','archived']},
+  {kind:'projects',icon:Lightbulb,key:'projects',en:'Projects',fr:'Projets',desc:'Ideas and future development',descFr:'Idées et développements à venir',descKey:'projects_desc',statuses:['idea','planned','active','blocked','done','archived']}
+];
+const statusNames={planned:['Planned','Planifié'],active:['In progress','En cours'],blocked:['Blocked','Bloqué'],done:['Completed','Terminé'],published:['Published','Publié'],idea:['Idea','Idée'],archived:['Archived','Archivé']};
+const priorityNames={low:['Low','Faible'],normal:['Normal','Normale'],high:['High','Élevée'],urgent:['Urgent','Urgente']};
+const dayKey=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
+const entryFields=['title','entry_date','entry_time','owner','priority','status','progress','details','blockers','project_name'];
+const entryButton='inline-flex items-center gap-2 rounded-md border border-white/15 px-3 py-2 text-sm hover:bg-white/10 disabled:opacity-40';
+function DirectionWorkspace({user}){
+  const tr=useStudioTranslation();
+  const t=(key,en,fr)=>tr('creative_room.'+key,getPlatformLanguage()==='fr'?fr:en);
+  const [tab,setTab]=useState('schedule');
+  return <section className="min-h-screen bg-[#202328] text-white p-4 md:p-7 pb-24">
+    <header className="mb-5"><p className="text-xs tracking-widest uppercase text-teal-300">{t('private','Private direction room','Espace privé de direction')}</p><h2 className="text-3xl font-bold mt-2 flex items-center gap-2"><MessagesSquare/>{t('title','Creative Room','Salle de création')}</h2><p className="text-sm text-white/65 mt-2">{t('entry_free','Planning and documentation do not consume credits.','La planification et la documentation ne consomment aucun crédit.')}</p></header>
+    <nav className="grid grid-cols-2 xl:grid-cols-5 gap-2 mb-6" aria-label={t('title','Creative Room','Salle de création')}>
+      {[...boards,{kind:'meetings',icon:MessagesSquare,key:'meetings',en:'Meetings',fr:'Réunions'}].map(b=><button type="button" key={b.kind} aria-pressed={tab===b.kind} onClick={()=>setTab(b.kind)} className={'flex items-center gap-2 p-3 text-sm text-left rounded-lg border '+(tab===b.kind?'bg-teal-500/15 border-teal-400 text-teal-200':'border-white/10 hover:bg-white/5')}><b.icon size={19} className="shrink-0"/><span>{t(b.key,b.en,b.fr)}</span></button>)}
+    </nav>
+    {boards.map(b=><div key={b.kind} hidden={tab!==b.kind}><DirectionBoard board={b} user={user} t={t}/></div>)}
+    <div hidden={tab!=='meetings'}><Room user={user}/></div>
+  </section>;
+}
+function DirectionBoard({board,user,t}){
+  const daily=['schedule','journal'].includes(board.kind);
+  const [date,setDate]=useState(daily?dayKey():'');
+  const [archived,setArchived]=useState(false);
+  const [search,setSearch]=useState('');
+  const [page,setPage]=useState(0);
+  const [draft,setDraft]=useState(null);
+  const [original,setOriginal]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState('');
+  const [failed,setFailed]=useState(false);
+  const lock=useRef(false);
+  const qc=useQueryClient();
+  const prefix=['creative-direction',user.id,board.kind];
+  const key=[...prefix,date,archived,search,page];
+  const statusLabel=v=>t('entry_'+v,...statusNames[v]);
+  const ownerLabel=v=>v==='elio'?'Élio':v==='creator'?t('creator','Creative director','Direction créative'):t('both','Together','Ensemble');
+  const priorityLabel=v=>t('entry_'+v,...priorityNames[v]);
+  const {data,isLoading,isError,refetch}=useQuery({queryKey:key,queryFn:async()=>{
+    let q=supabase.from('creative_direction_entry').select('*',{count:'exact'}).eq('created_by_id',user.id).eq('kind',board.kind);
+    if(date)q=q.eq('entry_date',date);
+    if(!archived)q=q.neq('status','archived');
+    if(search.trim())q=q.ilike('title','%'+search.trim().replace(/[%_]/g,'')+'%');
+    const {data:rows,error,count}=await q.order('entry_date',{ascending:daily,nullsFirst:false}).order('entry_time',{ascending:true,nullsFirst:false}).order('updated_date',{ascending:false}).order('id').range(page*50,page*50+49);
+    if(error)throw error;return {rows:rows||[],count:count||0};
+  },retry:false});
+  const rows=data?.rows||[];
+  const dirty=JSON.stringify(draft)!==JSON.stringify(original);
+  const choose=row=>{
+    if(lock.current||(dirty&&!window.confirm(t('entry_unsaved','Discard unsaved changes?','Abandonner les modifications non enregistrées ?'))))return;
+    setNotice('');setFailed(false);
+    setOriginal(row?structuredClone(row):null);
+    setDraft(row?structuredClone(row):{title:'',entry_date:date||(daily?dayKey():''),entry_time:'',owner:'both',priority:'normal',status:board.kind==='projects'?'idea':board.kind==='journal'?'done':'planned',progress:board.kind==='journal'?100:0,details:'',blockers:'',project_name:''});
+  };
+  const patch=(k,v)=>setDraft(old=>({...old,[k]:v}));
+  const cancel=()=>{if(!dirty||window.confirm(t('entry_unsaved','Discard unsaved changes?','Abandonner les modifications non enregistrées ?'))){setDraft(null);setOriginal(null);setNotice('');}};
+  const save=async()=>{
+    if(lock.current||!draft?.title.trim()||(daily&&!draft.entry_date))return;
+    lock.current=true;setBusy(true);setNotice('');setFailed(false);
+    try{
+      const payload=Object.fromEntries(entryFields.map(k=>[k,draft[k]]));payload.title=payload.title.trim();payload.entry_date=payload.entry_date||null;payload.entry_time=board.kind==='schedule'?(payload.entry_time||null):null;
+      const q=supabase.from('creative_direction_entry');
+      const result=await (draft.id?q.update(payload).eq('id',draft.id).eq('created_by_id',user.id).eq('kind',board.kind).eq('updated_date',original.updated_date).select('*').maybeSingle():q.insert({...payload,kind:board.kind,created_by_id:user.id}).select('*').single());
+      if(result.error)throw result.error;
+      if(!result.data){setFailed(true);setNotice(t('entry_conflict','Entry changed elsewhere. Your changes have been retained.','La fiche a changé ailleurs. Tes modifications sont conservées.'));return;}
+      setOriginal(structuredClone(result.data));setDraft(result.data);setNotice(t('saved','Saved','Enregistré'));await qc.invalidateQueries({queryKey:prefix});
+    }catch{setFailed(true);setNotice(t('entry_error','Unable to save. Refresh if the entry was changed elsewhere.','Impossible d’enregistrer. Actualise si la fiche a été modifiée ailleurs.'));}finally{lock.current=false;setBusy(false);}
+  };
+  const dateLabel=board.kind==='production'?t('release_date','Planned publication','Publication prévue'):board.kind==='projects'?t('target_date','Target date','Date cible'):t('entry_date','Date','Date');
+  const label=(k,en,fr)=>t('entry_'+k,en,fr);
+  return <div className="space-y-4">
+    <div className="flex flex-wrap justify-between items-start gap-3"><div><h3 className="text-2xl font-bold">{t(board.key,board.en,board.fr)}</h3><p className="text-white/60 text-sm mt-1">{t(board.descKey,board.desc,board.descFr)}</p></div><div className="flex gap-2"><button className={entryButton+' bg-teal-600'} disabled={busy} onClick={()=>choose(null)}><Plus size={16}/>{label('new','New entry','Nouvelle fiche')}</button><button className={entryButton} onClick={()=>refetch()} aria-label={t('refresh','Refresh','Actualiser')}><RefreshCw size={16}/></button></div></div>
+    <div className="flex items-end gap-3 flex-wrap border border-white/10 rounded-lg p-3"><label className="text-xs space-y-1">{dateLabel}<input type="date" className={control} value={date} onChange={e=>{setDate(e.target.value);setPage(0);}}/></label>{daily&&<button className={entryButton} onClick={()=>{setDate(dayKey());setPage(0);}}>{label('today','Today',"Aujourd'hui")}</button>}<button className={entryButton} onClick={()=>{setDate('');setPage(0);}}>{label('all','All dates','Toutes les dates')}</button><label className="text-xs flex-1 min-w-[160px] space-y-1">{label('search','Search titles','Rechercher par titre')}<input className={control} maxLength={200} value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}}/></label><label className="text-sm flex gap-2 items-center pb-2"><input type="checkbox" checked={archived} onChange={e=>{setArchived(e.target.checked);setPage(0);}}/>{label('show_archived','Show archived','Afficher les archives')}</label></div>
+    <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4">
+      <div className="space-y-2 min-w-0"><p className="text-sm text-white/60">{label('count','Entries','Fiches')}: {data?.count??'—'}</p>{isLoading&&<p>{t('loading','Loading…','Chargement…')}</p>}{isError&&<p role="alert" className="text-red-300">{t('error','Unable to complete this operation.','Impossible de terminer cette opération.')}</p>}{!isLoading&&!isError&&!rows.length&&<p className="text-white/55 p-4">{label('empty','No entries yet.','Aucune fiche pour le moment.')}</p>}
+      {rows.map(row=><button key={row.id} type="button" disabled={busy} onClick={()=>choose(row)} className={'w-full text-left p-3 border rounded-lg space-y-2 '+(draft?.id===row.id?'border-teal-400 bg-teal-400/10':'border-white/10 bg-black/10 hover:bg-white/5')}><div className="flex gap-3 items-start justify-between"><span className="font-semibold break-words min-w-0">{row.title}</span><span className={'text-xs shrink-0 '+(row.status==='blocked'?'text-red-300':['done','published'].includes(row.status)?'text-green-300':'text-teal-200')}>{statusLabel(row.status)}</span></div><div className="text-xs text-white/60 flex flex-wrap gap-x-3 gap-y-1">{row.entry_date&&<span>{row.entry_date}{row.entry_time?' · '+row.entry_time.slice(0,5):''}</span>}<span>{ownerLabel(row.owner)}</span>{board.kind!=='journal'&&<span>{priorityLabel(row.priority)}</span>}{row.project_name&&<span>{row.project_name}</span>}</div>{board.kind==='production'&&<div className="flex items-center gap-2"><div className="flex-1 h-1.5 rounded bg-white/10"><div className="h-full rounded bg-teal-400" style={{width:row.progress+'%'}}/></div><span className="text-xs">{row.progress}%</span></div>}{row.details&&<p className="text-xs text-white/60 line-clamp-2 whitespace-pre-wrap">{row.details}</p>}</button>)}
+      <div className="flex gap-2">{page>0&&<button className={entryButton} onClick={()=>setPage(p=>p-1)}>←</button>}{(page+1)*50<(data?.count||0)&&<button className={entryButton} onClick={()=>setPage(p=>p+1)}>{label('load_more','Load more','Charger la suite')}</button>}</div></div>
+      {draft&&<form className="border border-white/10 rounded-lg p-4 space-y-3 min-w-0" onSubmit={e=>{e.preventDefault();void save();}}><fieldset disabled={busy} className="space-y-3"><label className="block text-sm">{label('title','Title','Titre')}<input required className={control} value={draft.title} maxLength={200} onChange={e=>patch('title',e.target.value)}/></label><div className="grid grid-cols-2 gap-2"><label className="text-sm">{dateLabel}<input type="date" required={daily} className={control} value={draft.entry_date||''} onChange={e=>patch('entry_date',e.target.value)}/></label>{board.kind==='schedule'&&<label className="text-sm">{label('time','Time','Heure')}<input type="time" className={control} value={draft.entry_time?.slice(0,5)||''} onChange={e=>patch('entry_time',e.target.value)}/></label>}<label className="text-sm">{label('owner','Assigned to','Responsable')}<select className={control} value={draft.owner} onChange={e=>patch('owner',e.target.value)}>{owners.map(o=><option key={o} value={o}>{ownerLabel(o)}</option>)}</select></label><label className="text-sm">{t('status','Status','État')}<select className={control} value={draft.status} onChange={e=>patch('status',e.target.value)}>{board.statuses.map(v=><option key={v} value={v}>{statusLabel(v)}</option>)}</select></label>{board.kind!=='journal'&&<label className="text-sm">{label('priority','Priority','Priorité')}<select className={control} value={draft.priority} onChange={e=>patch('priority',e.target.value)}>{Object.keys(priorityNames).map(v=><option key={v} value={v}>{priorityLabel(v)}</option>)}</select></label>}{board.kind==='production'&&<label className="text-sm">{label('progress','Progress (%)','Progression (%)')}<input type="number" min="0" max="100" required className={control} value={draft.progress} onChange={e=>patch('progress',Number(e.target.value))}/></label>}</div><label className="block text-sm">{label('project','Related project','Projet associé')}<input className={control} maxLength={200} value={draft.project_name} onChange={e=>patch('project_name',e.target.value)}/></label><label className="block text-sm">{label('details','Details / results','Détails / résultats')}<textarea rows={5} className={control} maxLength={20000} value={draft.details} onChange={e=>patch('details',e.target.value)}/></label><label className="block text-sm">{label('blockers','Blockers / next steps','Difficultés / prochaines étapes')}<textarea rows={3} className={control} maxLength={20000} value={draft.blockers} onChange={e=>patch('blockers',e.target.value)}/></label></fieldset><div className="flex flex-wrap gap-2"><button type="submit" className={entryButton+' bg-teal-600'} disabled={busy||!dirty||!draft.title.trim()||(daily&&!draft.entry_date)}><Save size={16}/>{label('save','Save','Enregistrer')}</button><button type="button" className={entryButton} disabled={busy} onClick={cancel}>{label('cancel','Cancel','Annuler')}</button></div>{notice&&<p role={failed?'alert':'status'} className={failed?'text-red-300':'text-teal-300'}>{notice}</p>}</form>}
+    </div>
+  </div>;
 }
