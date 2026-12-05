@@ -174,3 +174,27 @@ test('paid generation resolves authorized Shop references before invoking provid
 
 
 test('catalog descriptions display requested locale and preserve original fallback', async()=>{const {assetDescriptionForLocale,completeAssetDescriptions}=await import('../src/lib/assetDescriptions.js');const row={description:'Bonjour',original_language:'fr',description_fr:'Bonjour',description_en:'Hello'};assert.equal(assetDescriptionForLocale(row,'en'),'Hello');assert.equal(assetDescriptionForLocale(row,'fr'),'Bonjour');assert.equal(assetDescriptionForLocale({description:'Original'},'en'),'Original');assert.deepEqual(await completeAssetDescriptions(row,()=>{throw Error('unexpected provider call');}),row);const translated=await completeAssetDescriptions({description:'Bonjour',original_language:'fr'},async(s,from,to)=>{assert.equal(s,'Bonjour');assert.equal(from,'fr');assert.equal(to,'en');return 'Hello';});assert.deepEqual(translated,row);});
+
+test('direction workspace tools reject non-admins and forbidden fields before database access',async()=>{
+  const db={from(){throw Error('unexpected database access');}};
+  const user={id:'member',app_metadata:{role:'member'}};
+  await assert.rejects(()=>callTool('list_direction_entries',{kind:'schedule'},{db,user}),/private/);
+  await assert.rejects(()=>callTool('create_direction_entry',{kind:'projects',fields:{title:'Idea',created_by_id:'other'}},{db,user:{id:'admin',app_metadata:{role:'admin'}}}));
+  await assert.rejects(()=>callTool('list_direction_entries',{kind:'unknown'},{db,user}));
+});
+test('direction workspace creation scopes ownership and validates day and status',async()=>{
+  let inserted;
+  const db={from(table){assert.equal(table,'creative_direction_entry');return {insert(v){inserted=v;return this;},select(){return this;},single(){return Promise.resolve({data:inserted,error:null});}};}};
+  const ctx={db,user:{id:'owner',app_metadata:{role:'admin'}}};
+  await assert.rejects(()=>callTool('create_direction_entry',{kind:'schedule',fields:{title:'Task'}},ctx),/date is required/);
+  await assert.rejects(()=>callTool('create_direction_entry',{kind:'schedule',fields:{title:'Task',entry_date:'2026-02-30'}},ctx),/Invalid calendar date/);
+  await assert.rejects(()=>callTool('create_direction_entry',{kind:'projects',fields:{title:'Task',status:'published'}},ctx),/Invalid status/);
+  const entry=await callTool('create_direction_entry',{kind:'schedule',fields:{title:'Task',entry_date:'2026-12-05',entry_time:'09:30',owner:'elio'}},ctx);
+  assert.equal(entry.created_by_id,'owner');assert.equal(entry.kind,'schedule');assert.equal(entry.status,'planned');assert.equal(entry.owner,'elio');
+  const journal=await callTool('create_direction_entry',{kind:'journal',fields:{title:'Daily review',entry_date:'2026-12-05'}},ctx);
+  assert.equal(journal.status,'done');assert.equal(journal.progress,100);
+});
+test('direction entry update rejects stale revision',async()=>{
+  const db={from(){return {select(){return this;},eq(){return this;},maybeSingle(){return Promise.resolve({data:{id:'entry',kind:'schedule',entry_date:'2026-12-05',updated_date:'new'},error:null});}};}};
+  await assert.rejects(()=>callTool('update_direction_entry',{id:'entry',expected_revision:'old',fields:{title:'Changed'}},{db,user:{id:'owner',app_metadata:{role:'admin'}}}),/changed or permission denied/);
+});
