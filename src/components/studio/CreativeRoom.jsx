@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/api/supabaseClient';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
-import { Plus, Save, RefreshCw, MessagesSquare, CalendarDays, BookOpen, Clapperboard, Lightbulb } from 'lucide-react';
+import { Plus, Save, RefreshCw, MessagesSquare, CalendarDays, BookOpen, Clapperboard, Lightbulb, LayoutDashboard, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 
 const modes=['discussion','analysis','production','validation'];
 const states=['proposed','approved','in_progress','done','verified','deferred'];
@@ -146,22 +146,28 @@ const entryButton='inline-flex items-center gap-2 rounded-md border border-white
 function DirectionWorkspace({user}){
   const tr=useStudioTranslation();
   const t=(key,en,fr)=>tr('creative_room.'+key,getPlatformLanguage()==='fr'?fr:en);
-  const [tab,setTab]=useState('schedule');
+  const [tab,setTab]=useState('dashboard');
+  const [selectedDay,setSelectedDay]=useState(dayKey());
   return <section className="min-h-screen bg-[#202328] text-white p-4 md:p-7 pb-24">
     <header className="mb-5"><p className="text-xs tracking-widest uppercase text-teal-300">{t('private','Private direction room','Espace privé de direction')}</p><h2 className="text-3xl font-bold mt-2 flex items-center gap-2"><MessagesSquare/>{t('title','Creative Room','Salle de création')}</h2><p className="text-sm text-white/65 mt-2">{t('entry_free','Planning and documentation do not consume credits.','La planification et la documentation ne consomment aucun crédit.')}</p></header>
-    <nav className="grid grid-cols-2 xl:grid-cols-5 gap-2 mb-6" aria-label={t('title','Creative Room','Salle de création')}>
-      {[...boards,{kind:'meetings',icon:MessagesSquare,key:'meetings',en:'Meetings',fr:'Réunions'}].map(b=><button type="button" key={b.kind} aria-pressed={tab===b.kind} onClick={()=>setTab(b.kind)} className={'flex items-center gap-2 p-3 text-sm text-left rounded-lg border '+(tab===b.kind?'bg-teal-500/15 border-teal-400 text-teal-200':'border-white/10 hover:bg-white/5')}><b.icon size={19} className="shrink-0"/><span>{t(b.key,b.en,b.fr)}</span></button>)}
+    <nav className="grid grid-cols-2 xl:grid-cols-6 gap-2 mb-6" aria-label={t('title','Creative Room','Salle de création')}>
+      {[{kind:'dashboard',icon:LayoutDashboard,key:'dashboard',en:'Dashboard',fr:'Tableau de bord'},...boards,{kind:'meetings',icon:MessagesSquare,key:'meetings',en:'Meetings',fr:'Réunions'}].map(b=><button type="button" key={b.kind} aria-pressed={tab===b.kind} onClick={()=>setTab(b.kind)} className={'flex items-center gap-2 p-3 text-sm text-left rounded-lg border '+(tab===b.kind?'bg-teal-500/15 border-teal-400 text-teal-200':'border-white/10 hover:bg-white/5')}><b.icon size={19} className="shrink-0"/><span>{t(b.key,b.en,b.fr)}</span></button>)}
     </nav>
-    {boards.map(b=><div key={b.kind} hidden={tab!==b.kind}><DirectionBoard board={b} user={user} t={t}/></div>)}
+    <div hidden={tab!=='dashboard'}><DirectionDashboard user={user} t={t} open={setTab}/></div>
+    <div hidden={tab!=='schedule'}><WeeklyDirection user={user} t={t} selectedDay={selectedDay} selectDay={setSelectedDay}/></div>
+    {boards.map(b=><div key={b.kind} hidden={tab!==b.kind}><DirectionBoard board={b} user={user} t={t} selectedDay={b.kind==='schedule'?selectedDay:undefined} selectDay={b.kind==='schedule'?setSelectedDay:undefined}/></div>)}
     <div hidden={tab!=='meetings'}><Room user={user}/></div>
   </section>;
 }
-function DirectionBoard({board,user,t}){
+function DirectionBoard({board,user,t,selectedDay,selectDay}){
   const daily=['schedule','journal'].includes(board.kind);
-  const [date,setDate]=useState(daily?dayKey():'');
+  const [localDate,setLocalDate]=useState(daily?dayKey():'');
+  const date=selectedDay===undefined?localDate:selectedDay;
+  const setDate=selectDay||setLocalDate;
   const [archived,setArchived]=useState(false);
   const [search,setSearch]=useState('');
   const [page,setPage]=useState(0);
+  useEffect(()=>setPage(0),[date]);
   const [draft,setDraft]=useState(null);
   const [original,setOriginal]=useState(null);
   const [busy,setBusy]=useState(false);
@@ -201,7 +207,7 @@ function DirectionBoard({board,user,t}){
       const result=await (draft.id?q.update(payload).eq('id',draft.id).eq('created_by_id',user.id).eq('kind',board.kind).eq('updated_date',original.updated_date).select('*').maybeSingle():q.insert({...payload,kind:board.kind,created_by_id:user.id}).select('*').single());
       if(result.error)throw result.error;
       if(!result.data){setFailed(true);setNotice(t('entry_conflict','Entry changed elsewhere. Your changes have been retained.','La fiche a changé ailleurs. Tes modifications sont conservées.'));return;}
-      setOriginal(structuredClone(result.data));setDraft(result.data);setNotice(t('saved','Saved','Enregistré'));await qc.invalidateQueries({queryKey:prefix});
+      setOriginal(structuredClone(result.data));setDraft(result.data);setNotice(t('saved','Saved','Enregistré'));await qc.invalidateQueries({queryKey:['creative-direction',user.id]});
     }catch{setFailed(true);setNotice(t('entry_error','Unable to save. Refresh if the entry was changed elsewhere.','Impossible d’enregistrer. Actualise si la fiche a été modifiée ailleurs.'));}finally{lock.current=false;setBusy(false);}
   };
   const dateLabel=board.kind==='production'?t('release_date','Planned publication','Publication prévue'):board.kind==='projects'?t('target_date','Target date','Date cible'):t('entry_date','Date','Date');
@@ -216,4 +222,111 @@ function DirectionBoard({board,user,t}){
       {draft&&<form className="border border-white/10 rounded-lg p-4 space-y-3 min-w-0" onSubmit={e=>{e.preventDefault();void save();}}><fieldset disabled={busy} className="space-y-3"><label className="block text-sm">{label('title','Title','Titre')}<input required className={control} value={draft.title} maxLength={200} onChange={e=>patch('title',e.target.value)}/></label><div className="grid grid-cols-2 gap-2"><label className="text-sm">{dateLabel}<input type="date" required={daily} className={control} value={draft.entry_date||''} onChange={e=>patch('entry_date',e.target.value)}/></label>{board.kind==='schedule'&&<label className="text-sm">{label('time','Time','Heure')}<input type="time" className={control} value={draft.entry_time?.slice(0,5)||''} onChange={e=>patch('entry_time',e.target.value)}/></label>}<label className="text-sm">{label('owner','Assigned to','Responsable')}<select className={control} value={draft.owner} onChange={e=>patch('owner',e.target.value)}>{owners.map(o=><option key={o} value={o}>{ownerLabel(o)}</option>)}</select></label><label className="text-sm">{t('status','Status','État')}<select className={control} value={draft.status} onChange={e=>patch('status',e.target.value)}>{board.statuses.map(v=><option key={v} value={v}>{statusLabel(v)}</option>)}</select></label>{board.kind!=='journal'&&<label className="text-sm">{label('priority','Priority','Priorité')}<select className={control} value={draft.priority} onChange={e=>patch('priority',e.target.value)}>{Object.keys(priorityNames).map(v=><option key={v} value={v}>{priorityLabel(v)}</option>)}</select></label>}{board.kind==='production'&&<label className="text-sm">{label('progress','Progress (%)','Progression (%)')}<input type="number" min="0" max="100" required className={control} value={draft.progress} onChange={e=>patch('progress',Number(e.target.value))}/></label>}</div><label className="block text-sm">{label('project','Related project','Projet associé')}<input className={control} maxLength={200} value={draft.project_name} onChange={e=>patch('project_name',e.target.value)}/></label><label className="block text-sm">{label('details','Details / results','Détails / résultats')}<textarea rows={5} className={control} maxLength={20000} value={draft.details} onChange={e=>patch('details',e.target.value)}/></label><label className="block text-sm">{label('blockers','Blockers / next steps','Difficultés / prochaines étapes')}<textarea rows={3} className={control} maxLength={20000} value={draft.blockers} onChange={e=>patch('blockers',e.target.value)}/></label></fieldset><div className="flex flex-wrap gap-2"><button type="submit" className={entryButton+' bg-teal-600'} disabled={busy||!dirty||!draft.title.trim()||(daily&&!draft.entry_date)}><Save size={16}/>{label('save','Save','Enregistrer')}</button><button type="button" className={entryButton} disabled={busy} onClick={cancel}>{label('cancel','Cancel','Annuler')}</button></div>{notice&&<p role={failed?'alert':'status'} className={failed?'text-red-300':'text-teal-300'}>{notice}</p>}</form>}
     </div>
   </div>;
+}
+
+const weekThemes=[
+ ['Programming and development','Programmation et développement'],
+ ['Artistic production','Production artistique'],
+ ['Social and marketing','Social et marketing'],
+ ['Assets Shop and publications','Assets Shop et publications'],
+ ['Direction and strategy','Direction et stratégie'],
+ ['Creative exploration','Créativité libre'],
+ ['Free day','Journée libre']
+];
+const weekDays=[['Monday','Lundi'],['Tuesday','Mardi'],['Wednesday','Mercredi'],['Thursday','Jeudi'],['Friday','Vendredi'],['Saturday','Samedi'],['Sunday','Dimanche']];
+const weekResponsibilities=[
+ [['Platform stability','Stabilité de la plateforme'],['Fixes and improvements','Corrections et améliorations'],['Regression tests','Tests de non-régression'],['New features','Nouvelles fonctionnalités']],
+ [['AI Pilots','AI Pilots'],['Series and episodes','Séries et épisodes'],['Characters and sets','Personnages et décors'],['Audiovisual productions','Productions audiovisuelles']],
+ [['Social networks','Réseaux sociaux'],['Promotional campaigns','Campagnes promotionnelles'],['Community development','Développement de la communauté'],['Performance analysis','Analyse du rendement']],
+ [['Catalog enrichment','Enrichissement du catalogue'],['FR/EN descriptions','Descriptions FR/EN'],['Quality control','Contrôle de qualité'],['New publications','Nouvelles publications']],
+ [['Finances and revenue','Finances et revenus'],['Platform statistics','Statistiques de la plateforme'],['Weekly review','Bilan hebdomadaire'],['Plan next week','Planification de la prochaine semaine']],[],[]
+];
+const weekColors=['#60a5fa','#c084fc','#f472b6','#fbbf24','#34d399','#94a3b8','#94a3b8'];
+function shiftDate(date,days){const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
+function mondayOf(date){const d=new Date(date+'T12:00:00Z');return shiftDate(date,-((d.getUTCDay()+6)%7));}
+function defaultWeekday(i,t){return {weekday:i+1,theme:t('week_default_theme_'+(i+1),...weekThemes[i]),department:'',responsibilities:weekResponsibilities[i].map((v,j)=>({id:'default-'+(i+1)+'-'+(j+1),title:t('week_resp_'+(i+1)+'_'+(j+1),...v),owner:'both'}))};}
+function useWeekdays(user,t){
+ const query=useQuery({queryKey:['creative-direction',user.id,'weekdays'],queryFn:async()=>{const {data,error}=await supabase.from('creative_direction_weekday').select('*').eq('created_by_id',user.id);if(error)throw error;return data||[];},retry:false});
+ return {...query,days:weekDays.map((_,i)=>query.data?.find(d=>d.weekday===i+1)||defaultWeekday(i,t))};
+}
+async function countDirection(user,kind,filter){
+ let q=supabase.from('creative_direction_entry').select('id',{head:true,count:'exact'}).eq('created_by_id',user.id).eq('kind',kind);
+ q=filter(q);const {count,error}=await q;if(error)throw error;return count||0;
+}
+function useWeekStats(user,start){
+ return useQuery({queryKey:['creative-direction',user.id,'weekly-stats',start],queryFn:async()=>Promise.all(Array.from({length:7},async(_,i)=>{
+  const date=shiftDate(start,i);
+  const [total,done]=await Promise.all([countDirection(user,'schedule',q=>q.eq('entry_date',date).neq('status','archived')),countDirection(user,'schedule',q=>q.eq('entry_date',date).eq('status','done'))]);
+  return {date,total,done};
+ })),retry:false});
+}
+function DirectionDashboard({user,t,open}){
+ const today=dayKey(),start=mondayOf(today);
+ const themes=useWeekdays(user,t),stats=useWeekStats(user,start);
+ const cards=[
+  {key:'week_today',en:"Today's tasks",fr:'Tâches du jour',kind:'schedule',icon:CalendarDays,filter:q=>q.eq('entry_date',today).neq('status','archived')},
+  {key:'week_overdue',en:'Overdue tasks',fr:'Tâches en retard',kind:'schedule',icon:CalendarDays,filter:q=>q.lt('entry_date',today).in('status',['planned','active','blocked'])},
+  {key:'week_active_productions',en:'Active productions',fr:'Productions actives',kind:'production',icon:Clapperboard,filter:q=>q.in('status',['planned','active','blocked'])},
+  {key:'week_future_projects',en:'Upcoming projects',fr:'Projets à venir',kind:'projects',icon:Lightbulb,filter:q=>q.in('status',['idea','planned','active','blocked'])}
+ ];
+ const counts=useQuery({queryKey:['creative-direction',user.id,'dashboard',today],queryFn:()=>Promise.all(cards.map(c=>countDirection(user,c.kind,c.filter))),retry:false});
+ return <div className="space-y-5"><div className="flex justify-between items-center"><h3 className="text-2xl font-bold">{t('pulse','Aistage one at a glance','Le pouls d’aistage one')}</h3><button className={entryButton} onClick={()=>{counts.refetch();stats.refetch();themes.refetch();}} aria-label={t('refresh','Refresh','Actualiser')}><RefreshCw size={16}/></button></div>
+ <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">{cards.map((c,i)=><button key={c.key} onClick={()=>open(c.kind)} className="text-left border border-white/10 bg-black/15 hover:bg-white/5 rounded-lg p-4 space-y-2"><c.icon size={20} className="text-teal-300"/><div className="text-3xl font-bold">{counts.data?.[i]??'—'}</div><p className="text-sm text-white/70">{t(c.key,c.en,c.fr)}</p></button>)}</div>
+ {(counts.isError||stats.isError||themes.isError)&&<p role="alert" className="text-red-300">{t('error','Unable to complete this operation.','Impossible de terminer cette opération.')}</p>}
+ <section className="border border-white/10 rounded-lg p-4 space-y-3"><h4 className="font-semibold">{t('week_coverage','Weekly coverage','Couverture hebdomadaire')} · {start}</h4><p className="text-xs text-white/50">{t('week_coverage_note','Coverage reflects scheduled and completed tasks, not an automatic assessment of business performance.','La couverture reflète les tâches planifiées et terminées, et non une évaluation automatique du rendement de l’entreprise.')}</p>
+ {themes.days.map((d,i)=>{const n=stats.data?.[i];return <div key={i} className="grid grid-cols-[minmax(0,1fr)_100px_72px] items-center gap-3"><div className="min-w-0 text-sm"><span style={{color:weekColors[i]}}>{weekDays[i][getPlatformLanguage()==='fr'?1:0]}</span><span className="block text-white/70 break-words">{d.theme}</span></div><div className="h-2 bg-white/10 rounded overflow-hidden"><div className="h-full bg-teal-400" style={{width:(n?.total?100*n.done/n.total:0)+'%'}}/></div><span className="text-xs text-right">{n?n.done+' / '+n.total:'—'}</span></div>})}</section>
+ </div>;
+}
+function WeeklyDirection({user,t,selectedDay,selectDay}){
+ const [start,setStart]=useState(()=>mondayOf(dayKey()));
+ const [editing,setEditing]=useState(null);
+ const [original,setOriginal]=useState(null);
+ const [busy,setBusy]=useState(false);
+ const [notice,setNotice]=useState('');
+ const [failed,setFailed]=useState(false);
+ const qc=useQueryClient(),lock=useRef(false);
+ const themes=useWeekdays(user,t),stats=useWeekStats(user,start);
+ const dates=Array.from({length:7},(_,i)=>shiftDate(start,i));
+ const scheduled=useQuery({queryKey:['creative-direction',user.id,'recurring-keys',start],queryFn:async()=>{
+  const keys=[];
+  for(let offset=0;;offset+=500){const {data,error}=await supabase.from('creative_direction_entry').select('entry_date,recurring_key').eq('created_by_id',user.id).eq('kind','schedule').gte('entry_date',start).lte('entry_date',shiftDate(start,6)).not('recurring_key','is',null).order('id').range(offset,offset+499);if(error)throw error;keys.push(...(data||[]));if((data||[]).length<500)break;}
+  return keys;
+ },retry:false});
+ const changeWeek=next=>{if(lock.current)return;setStart(next);selectDay(next);};
+ const edit=day=>{if(lock.current)return; if(editing&&!window.confirm(t('entry_unsaved','Discard unsaved changes?','Abandonner les modifications non enregistrées ?')))return;setOriginal(day);setEditing(structuredClone(day));setNotice('');};
+ const saveTheme=async()=>{
+  if(lock.current||!editing?.theme.trim()||editing.responsibilities.some(r=>!r.title?.trim()))return;
+  lock.current=true;setBusy(true);setFailed(false);setNotice('');
+  try{
+   const payload={theme:editing.theme.trim(),department:editing.department.trim(),responsibilities:editing.responsibilities.map(r=>({id:r.id,title:r.title.trim(),owner:r.owner}))};
+   const q=supabase.from('creative_direction_weekday');
+   const result=await (original.updated_date?q.update(payload).eq('created_by_id',user.id).eq('weekday',editing.weekday).eq('updated_date',original.updated_date).select('*').maybeSingle():q.insert({...payload,created_by_id:user.id,weekday:editing.weekday}).select('*').single());
+   if(result.error||!result.data)throw Error('save');
+   setEditing(null);setOriginal(null);setNotice(t('saved','Saved','Enregistré'));await qc.invalidateQueries({queryKey:['creative-direction',user.id]});
+  }catch{setFailed(true);setNotice(t('entry_error','Unable to save. Refresh if the entry was changed elsewhere.','Impossible d’enregistrer. Actualise si la fiche a été modifiée ailleurs.'));}finally{lock.current=false;setBusy(false);}
+ };
+ const plan=async(day,resp,date)=>{
+  if(lock.current||scheduled.isError||scheduled.isLoading)return;
+  lock.current=true;setBusy(true);setFailed(false);setNotice('');
+  try{
+   const {error}=await supabase.from('creative_direction_entry').insert({created_by_id:user.id,kind:'schedule',entry_date:date,title:resp.title,owner:resp.owner,priority:'normal',status:'planned',project_name:day.department||day.theme,recurring_key:resp.id});
+   if(error){if(error.code==='23505'){setNotice(t('week_duplicate','This responsibility is already scheduled for this date.','Cette responsabilité est déjà planifiée à cette date.'));}else throw error;}else{selectDay(date);setNotice(t('saved','Saved','Enregistré'));}
+   await qc.invalidateQueries({queryKey:['creative-direction',user.id]});
+  }catch{setFailed(true);setNotice(t('entry_error','Unable to save. Refresh if the entry was changed elsewhere.','Impossible d’enregistrer. Actualise si la fiche a été modifiée ailleurs.'));}finally{lock.current=false;setBusy(false);}
+ };
+ const updateResp=(id,k,v)=>setEditing(old=>({...old,responsibilities:old.responsibilities.map(r=>r.id===id?{...r,[k]:v}:r)}));
+ return <section className="mb-6 border border-white/10 rounded-xl p-4 space-y-4">
+ <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-xl font-semibold">{t('weekly','Weekly schedule','Horaire hebdomadaire')}</h3><div className="flex items-center gap-2"><button className={entryButton} onClick={()=>changeWeek(shiftDate(start,-7))} aria-label={t('week_previous','Previous week','Semaine précédente')}><ChevronLeft size={18}/></button><span className="text-sm">{start} – {shiftDate(start,6)}</span><button className={entryButton} onClick={()=>changeWeek(shiftDate(start,7))} aria-label={t('week_next','Next week','Semaine suivante')}><ChevronRight size={18}/></button><button className={entryButton} onClick={()=>{setStart(mondayOf(dayKey()));selectDay(dayKey());}}>{t('week_current','Current week','Cette semaine')}</button></div></div>
+ {(themes.isError||stats.isError||scheduled.isError)&&<p role="alert" className="text-red-300">{t('error','Unable to complete this operation.','Impossible de terminer cette opération.')} <button onClick={()=>{themes.refetch();stats.refetch();scheduled.refetch();}}>{t('refresh','Refresh','Actualiser')}</button></p>}
+ <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2">{themes.days.map((day,i)=>{const date=dates[i],n=stats.data?.[i];return <article key={day.weekday} className={'min-w-0 rounded-lg border p-2 space-y-2 '+(selectedDay===date?'border-teal-400 bg-teal-400/5':'border-white/10 bg-black/10')}>
+ <button className="text-left w-full" onClick={()=>selectDay(date)} title={t('week_select_day','View tasks for this day','Voir les tâches de cette journée')}><p className="text-xs font-semibold" style={{color:weekColors[i]}}>{weekDays[i][getPlatformLanguage()==='fr'?1:0]}</p><p className="text-xs text-white/50">{date}</p><p className="text-sm font-bold break-words mt-1">{day.theme}</p><p className="text-xs text-white/60">{n?n.done+' / '+n.total:'—'}</p></button>
+ <button className="text-xs text-teal-300 flex gap-1 items-center" disabled={busy||themes.isError||themes.isLoading} onClick={()=>edit(day)}><Pencil size={12}/>{t('week_edit','Edit weekly theme','Modifier la thématique')}</button>
+ <div className="space-y-1">{day.responsibilities.map(r=>{const exists=scheduled.data?.some(x=>x.entry_date===date&&x.recurring_key===r.id);return <button key={r.id} className="w-full text-left flex items-start gap-1 text-xs rounded p-1 hover:bg-white/10 disabled:opacity-50" title={exists?t('week_planned','Already scheduled','Déjà planifiée'):t('week_plan','Schedule this responsibility','Planifier cette responsabilité')} disabled={busy||exists||themes.isError||themes.isLoading||scheduled.isError||scheduled.isLoading} onClick={()=>plan(day,r,date)}><span className="text-teal-300 shrink-0">{exists?'✓':'+'}</span><span className="break-words min-w-0">{r.title}</span></button>})}</div>
+ </article>})}</div>
+ {editing&&<form onSubmit={e=>{e.preventDefault();void saveTheme();}} className="border border-teal-500/30 rounded-lg p-4 space-y-3"><fieldset disabled={busy} className="space-y-3"><h4 className="font-semibold">{weekDays[editing.weekday-1][getPlatformLanguage()==='fr'?1:0]} · {t('week_edit','Edit weekly theme','Modifier la thématique')}</h4><div className="grid md:grid-cols-2 gap-2"><label className="text-sm">{t('week_theme','Theme','Thématique')}<input className={control} required maxLength={200} value={editing.theme} onChange={e=>setEditing(o=>({...o,theme:e.target.value}))}/></label><label className="text-sm">{t('week_department','Department','Département')}<input className={control} maxLength={200} value={editing.department} onChange={e=>setEditing(o=>({...o,department:e.target.value}))}/></label></div>
+ <p className="text-sm">{t('week_responsibilities','Recurring responsibilities','Responsabilités récurrentes')}</p>{editing.responsibilities.map(r=><div key={r.id} className="flex gap-2 items-center"><input className={control} required maxLength={200} value={r.title} onChange={e=>updateResp(r.id,'title',e.target.value)}/><select className="bg-black/30 border border-white/15 rounded p-2" value={r.owner} onChange={e=>updateResp(r.id,'owner',e.target.value)}>{owners.map(o=><option key={o} value={o}>{o==='elio'?'Élio':o==='creator'?t('creator','Creative director','Direction créative'):t('both','Together','Ensemble')}</option>)}</select><button type="button" className={entryButton} onClick={()=>setEditing(o=>({...o,responsibilities:o.responsibilities.filter(x=>x.id!==r.id)}))} aria-label={t('week_remove_responsibility','Remove responsibility','Retirer la responsabilité')}>×</button></div>)}
+ <button type="button" className={entryButton} disabled={editing.responsibilities.length>=30} onClick={()=>setEditing(o=>({...o,responsibilities:[...o.responsibilities,{id:crypto.randomUUID(),title:'',owner:'both'}]}))}><Plus size={16}/>{t('week_add_responsibility','Add responsibility','Ajouter une responsabilité')}</button></fieldset>
+ <div className="flex gap-2"><button type="submit" className={entryButton+' bg-teal-600'} disabled={busy}><Save size={16}/>{t('week_save','Save theme','Enregistrer la thématique')}</button><button type="button" className={entryButton} disabled={busy} onClick={()=>{setEditing(null);setOriginal(null);}}>{t('entry_cancel','Cancel','Annuler')}</button></div></form>}
+ {notice&&<p role={failed?'alert':'status'} className={failed?'text-red-300':'text-teal-300'}>{notice}</p>}
+ </section>;
 }
