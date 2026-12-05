@@ -285,3 +285,25 @@ test('creative navigation is isolated per user and safely handles disabled stora
  assert.equal(readCreativeWorkspace('one','tab','dashboard',blocked),'dashboard');
  assert.doesNotThrow(()=>writeCreativeWorkspace('one','tab','writer',blocked));
 });
+
+import {writerNotes,addWriterNote,editWriterNote} from '../src/lib/writerNotes.js';
+test('independent writer notes preserve legacy text, identity and dates',()=>{
+ const now='2026-12-05T19:00:00Z',later='2026-12-05T20:00:00Z';
+ let raw=addWriterNote('Old text\n\nAnother paragraph',{id:'new',content:'New note',now});
+ assert.equal(writerNotes(raw)[0].content,'Old text\n\nAnother paragraph');
+ assert.equal(writerNotes(raw)[0].created_at,null);
+ raw=editWriterNote(raw,'new',{status:'archived',content:'Edited'},later);
+ assert.deepEqual(writerNotes(raw)[1],{id:'new',content:'Edited',status:'archived',created_at:now,updated_at:later});
+ assert.equal(writerNotes(raw).length,2);
+ assert.throws(()=>editWriterNote(raw,'missing',{status:'validated'},later));
+ assert.throws(()=>addWriterNote(raw,{id:'huge',content:'x'.repeat(20000),now}));
+});
+test('connector appends and archives independent notes without overwriting chapter or legacy text',async()=>{
+ let current={id:'section',updated_date:'r1',content:'Original',author_notes:'Author note',elio_notes:'Legacy',created_by_id:'owner'},patch=null;
+ const ctx={user:{id:'owner',app_metadata:{role:'admin'}},db:{from(table){assert.equal(table,'creative_manuscript_section');return {select(){return this;},eq(){return this;},update(v){patch=v;return this;},maybeSingle(){if(patch){current={...current,...patch};patch=null;}return Promise.resolve({data:current,error:null});}};}}};
+ const add=await callTool('update_writer_record',{type:'section',id:'section',expected_revision:'r1',fields:{note_add:{author:'elio',content:'New'}}},ctx);
+ const notes=writerNotes(add.elio_notes);assert.equal(notes.length,2);assert.equal(notes[0].content,'Legacy');assert.equal(add.content,'Original');
+ await assert.rejects(()=>callTool('update_writer_record',{type:'section',id:'section',expected_revision:'r1',fields:{elio_notes:'Overwrite'}},ctx),/preserve independent notes/);
+ const edit=await callTool('update_writer_record',{type:'section',id:'section',expected_revision:'r1',fields:{note_update:{author:'elio',id:notes[1].id,status:'archived'}}},ctx);
+ assert.equal(writerNotes(edit.elio_notes)[1].status,'archived');assert.equal(edit.author_notes,'Author note');
+});
