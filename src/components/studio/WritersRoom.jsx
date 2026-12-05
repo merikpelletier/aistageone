@@ -3,6 +3,7 @@ import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Plus,Save,RefreshCw,BookOpen,History,Copy} from 'lucide-react';
 import {supabase} from '@/api/supabaseClient';
 import {getPlatformLanguage} from '@/lib/translationDictionary';
+import {readCreativeWorkspace,writeCreativeWorkspace} from '@/lib/creativeWorkspaceState';
 
 const formats={short_story:['Short story','Nouvelle'],novel:['Novel','Roman'],screenplay:['Screenplay','Scénario']};
 const kinds={chapter:['Chapter','Chapitre'],scene:['Scene','Scène'],character:['Character','Personnage'],world:['World','Univers'],timeline:['Timeline','Chronologie'],research:['Research','Recherche'],note:['Notes','Notes']};
@@ -19,7 +20,8 @@ export default function WritersRoom({user,t,active}){
  const qc=useQueryClient(),prefix=['creative-writer',user.id];
  const [m,setM]=useState(null),[mOriginal,setMOriginal]=useState(null),[s,setS]=useState(null),[sOriginal,setSOriginal]=useState(null);
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[failed,setFailed]=useState(false),[archived,setArchived]=useState(false),[version,setVersion]=useState(null),[historyPage,setHistoryPage]=useState(0);
- const lock=useRef(false);
+ const lock=useRef(false),restoreAttempted=useRef(false);
+ const rememberSelection=(manuscript,section)=>writeCreativeWorkspace(user.id,'writer-selection',{manuscript,section});
  const md=!same(m,mOriginal),sd=!same(s,sOriginal),dirty=md||sd;
  const l=(key,en,fr)=>t('writer_'+key,en,fr);
  const formatLabel=k=>l(k,...formats[k]),kindLabel=k=>l(k,...kinds[k]);
@@ -31,15 +33,34 @@ export default function WritersRoom({user,t,active}){
  const conflictText=l('conflict','Changed elsewhere. Your draft is retained; copy it before reloading.','Modifié ailleurs. Ton brouillon est conservé ; copie-le avant d’actualiser.');
  const discard=()=>!dirty||window.confirm(l('discard','Discard unsaved changes?','Abandonner les modifications non enregistrées ?'));
  const clearNotice=()=>{setNotice('');setFailed(false);};
- const chooseM=row=>{if(lock.current||!discard())return;clearNotice();setM(row?structuredClone(row):freshManuscript());setMOriginal(row?structuredClone(row):null);setS(null);setSOriginal(null);setVersion(null);setHistoryPage(0);};
+ const chooseM=row=>{if(lock.current||!discard())return;if(row?.id)rememberSelection(row.id,null);clearNotice();setM(row?structuredClone(row):freshManuscript());setMOriginal(row?structuredClone(row):null);setS(null);setSOriginal(null);setVersion(null);setHistoryPage(0);};
  const chooseS=async row=>{
   if(lock.current||md||(sd&&!window.confirm(l('discard','Discard unsaved changes?','Abandonner les modifications non enregistrées ?'))))return;
   clearNotice();setVersion(null);setHistoryPage(0);
-  if(!row){setS(freshSection(m.format,Math.min(1000000,Math.max(0,...(sections.data||[]).map(v=>v.position))+1)));setSOriginal(null);return;}
+  if(!row){rememberSelection(m.id,null);setS(freshSection(m.format,Math.min(1000000,Math.max(0,...(sections.data||[]).map(v=>v.position))+1)));setSOriginal(null);return;}
   lock.current=true;setBusy(true);
-  try{const result=checked(await supabase.from('creative_manuscript_section').select('*').eq('created_by_id',user.id).eq('manuscript_id',m.id).eq('id',row.id).single());setS(result);setSOriginal(structuredClone(result));}
+  try{const result=checked(await supabase.from('creative_manuscript_section').select('*').eq('created_by_id',user.id).eq('manuscript_id',m.id).eq('id',row.id).single());setS(result);setSOriginal(structuredClone(result));rememberSelection(m.id,result.id);}
   catch{setFailed(true);setNotice(errorText);}finally{lock.current=false;setBusy(false);}
  };
+ useEffect(()=>{
+  if(!active||restoreAttempted.current)return;
+  restoreAttempted.current=true;
+  const selection=readCreativeWorkspace(user.id,'writer-selection');
+  if(!selection?.manuscript)return;
+  lock.current=true;setBusy(true);
+  (async()=>{
+   try{
+    const mr=checked(await supabase.from('creative_manuscript').select('*').eq('created_by_id',user.id).eq('id',selection.manuscript).maybeSingle());
+    if(!mr)return;
+    if(mr.status==='archived')setArchived(true);
+    setM(mr);setMOriginal(structuredClone(mr));
+    if(selection.section){
+     const sr=checked(await supabase.from('creative_manuscript_section').select('*').eq('created_by_id',user.id).eq('manuscript_id',mr.id).eq('id',selection.section).maybeSingle());
+     if(sr){if(sr.status==='archived')setArchived(true);setS(sr);setSOriginal(structuredClone(sr));}
+    }
+   }catch{setFailed(true);setNotice(errorText);}finally{lock.current=false;setBusy(false);}
+  })();
+ },[active,user.id,errorText]);
  const patchM=(k,v)=>setM(old=>({...old,[k]:v})),patchS=(k,v)=>setS(old=>({...old,[k]:v}));
  useEffect(()=>{if(!dirty)return;const fn=e=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',fn);return()=>window.removeEventListener('beforeunload',fn);},[dirty]);
  const save=async(isSection)=>{
@@ -51,7 +72,7 @@ export default function WritersRoom({user,t,active}){
    const q=supabase.from(isSection?'creative_manuscript_section':'creative_manuscript');
    const res=checked(await(draft.id?q.update(payload).eq('id',draft.id).eq('created_by_id',user.id).eq('updated_date',original.updated_date).select('*').maybeSingle():q.insert({...payload,created_by_id:user.id,...(isSection?{manuscript_id:m.id}:{})}).select('*').single()));
    if(!res){setFailed(true);setNotice(conflictText);return;}
-   if(isSection){setS(res);setSOriginal(structuredClone(res));setHistoryPage(0);setVersion(null);}else{setM(res);setMOriginal(structuredClone(res));}
+   if(isSection){setS(res);setSOriginal(structuredClone(res));setHistoryPage(0);setVersion(null);rememberSelection(m.id,res.id);}else{setM(res);setMOriginal(structuredClone(res));rememberSelection(res.id,s?.id||null);}
    setNotice(l('saved','Saved','Enregistré'));await qc.invalidateQueries({queryKey:prefix});
   }catch{setFailed(true);setNotice(errorText);}finally{lock.current=false;setBusy(false);}
  };

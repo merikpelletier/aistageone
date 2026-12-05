@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import WritersRoom from './WritersRoom';
+import {readCreativeWorkspace,writeCreativeWorkspace} from '@/lib/creativeWorkspaceState';
 import { useAiModelOptions } from '@/hooks/useAiModelOptions';
 import { Send, Bot, Volume2, Square } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -151,7 +152,11 @@ const entryButton='inline-flex items-center gap-2 rounded-md border border-white
 function DirectionWorkspace({user}){
   const tr=useStudioTranslation();
   const t=(key,en,fr)=>tr('creative_room.'+key,getPlatformLanguage()==='fr'?fr:en);
-  const [tab,setTab]=useState('dashboard');
+  const [tab,changeTab]=useState(()=>{
+    const saved=readCreativeWorkspace(user.id,'tab','dashboard');
+    return ['dashboard','writer','meetings',...boards.map(b=>b.kind)].includes(saved)?saved:'dashboard';
+  });
+  const setTab=next=>{changeTab(next);writeCreativeWorkspace(user.id,'tab',next);};
   const [selectedDay,setSelectedDay]=useState(dayKey());
   return <section className="min-h-screen bg-[#202328] text-white p-4 md:p-7 pb-24">
     <header className="mb-5"><p className="text-xs tracking-widest uppercase text-teal-300">{t('private','Private direction room','Espace privé de direction')}</p><h2 className="text-3xl font-bold mt-2 flex items-center gap-2"><MessagesSquare/>{t('title','Creative Room','Salle de création')}</h2><p className="text-sm text-white/65 mt-2">{t('entry_free','Planning and documentation do not consume credits.','La planification et la documentation ne consomment aucun crédit.')}</p></header>

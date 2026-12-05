@@ -274,3 +274,14 @@ test('writer proposals are separate and revision checked',async()=>{
  const row=await callTool('update_writer_record',{type:'section',id:'section',expected_revision:'r1',fields:{proposal:'Suggestion',elio_notes:'Note'}},ctx);
  assert.equal(row.content,'Original');assert.equal(row.proposal,'Suggestion');assert.deepEqual(patch,{proposal:'Suggestion',elio_notes:'Note'});
 });
+
+import {readCreativeWorkspace,writeCreativeWorkspace} from '../src/lib/creativeWorkspaceState.js';
+test('creative navigation is isolated per user and safely handles disabled storage',()=>{
+ const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+ writeCreativeWorkspace('one','writer-selection',{manuscript:'m',section:'s'},storage);
+ assert.deepEqual(readCreativeWorkspace('one','writer-selection',null,storage),{manuscript:'m',section:'s'});
+ assert.equal(readCreativeWorkspace('two','writer-selection',null,storage),null);
+ const blocked={getItem(){throw Error('blocked');},setItem(){throw Error('blocked');}};
+ assert.equal(readCreativeWorkspace('one','tab','dashboard',blocked),'dashboard');
+ assert.doesNotThrow(()=>writeCreativeWorkspace('one','tab','writer',blocked));
+});

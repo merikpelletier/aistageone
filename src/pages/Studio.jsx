@@ -47,6 +47,7 @@ import PitchDeckEditor from '@/pages/PitchDeckEditor';
 import PitchDeckDetail from '@/pages/PitchDeckDetail';
 import AiConnections from '@/pages/AiConnections';
 import CreativeRoom from '@/components/studio/CreativeRoom';
+import {readCreativeWorkspace,writeCreativeWorkspace} from '@/lib/creativeWorkspaceState';
 import MyAIPilots from '@/pages/MyAIPilots';
 import ThreeDStudio from '@/components/studio/ThreeDStudio';
 import BlenderBridgeWorkspace from '@/components/studio/BlenderBridgeWorkspace';
@@ -474,6 +475,12 @@ export default function Studio() {
   }, []);
   const [activeTab, setActiveTab] = useState(null);
   const [activeToolPanel, setActiveToolPanel] = useState(null);
+  const creativeRestoreUser=React.useRef(null);
+  useEffect(()=>{
+    if(!user?.id||user.role!=='admin'||creativeRestoreUser.current===user.id)return;
+    creativeRestoreUser.current=user.id;
+    if(!searchParams.toString()&&readCreativeWorkspace(user.id,'open',false)===true)setActiveToolPanel('creative_room');
+  },[user?.id,user?.role,searchParams]);
   const [pilotStoryTool, setPilotStoryTool] = useState(null);
   const [activeAssetId, setActiveAssetId] = useState(null);
   const [pitchView, setPitchView] = useState('list');
@@ -757,6 +764,7 @@ export default function Studio() {
   };
 
   const handleShellTool = (tool) => {
+    if(user?.role==='admin')writeCreativeWorkspace(user.id,'open',tool.action==='workspace'&&tool.key==='creative_room');
     setPilotStoryTool(null);
     closeAllStudioTools();
     if (tool.action === 'fotoplay') { setActiveTab('stories'); return; }
@@ -804,7 +812,7 @@ export default function Studio() {
     >
       <div className="min-h-[calc(100vh-4rem)] relative" style={activeViewBg ? { backgroundImage: `url(${activeViewBg})`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' } : undefined}>
       {activeToolPanel === 'creative_room' ? (
-        <CreativeRoom user={user} />
+        <CreativeRoom key={user?.id} user={user} />
       ) : activeToolPanel === 'dossiers' ? (
         <div className="min-h-[calc(100vh-4rem)] bg-[#202328] px-4 pb-6 md:px-6">
           <DesktopDossierPublishing userEmail={user?.email} />
