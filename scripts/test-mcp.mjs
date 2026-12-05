@@ -198,3 +198,24 @@ test('direction entry update rejects stale revision',async()=>{
   const db={from(){return {select(){return this;},eq(){return this;},maybeSingle(){return Promise.resolve({data:{id:'entry',kind:'schedule',entry_date:'2026-12-05',updated_date:'new'},error:null});}};}};
   await assert.rejects(()=>callTool('update_direction_entry',{id:'entry',expected_revision:'old',fields:{title:'Changed'}},{db,user:{id:'owner',app_metadata:{role:'admin'}}}),/changed or permission denied/);
 });
+
+test('recurring weekday edits are admin owned, revision checked and reject duplicate responsibility ids',async()=>{
+  const rows={weekday:1,theme:'Programming',department:'Development',responsibilities:[],updated_date:'v1'};
+  let written=null;
+  const db={from(table){assert.equal(table,'creative_direction_weekday');return {select(){return this;},eq(k,v){if(k==='created_by_id')assert.equal(v,'owner');return this;},maybeSingle(){return Promise.resolve({data:written||rows,error:null});},update(v){written={...rows,...v};return this;}};}};
+  const fields={theme:'Development',department:'Engineering',responsibilities:[{id:'default-1-1',title:'Stability',owner:'both'}]};
+  const ctx={db,user:{id:'owner',app_metadata:{role:'admin'}}};
+  await assert.rejects(()=>callTool('save_direction_weekday',{weekday:1,fields},ctx),/changed/);
+  await assert.rejects(()=>callTool('save_direction_weekday',{weekday:1,expected_revision:'v1',fields:{...fields,responsibilities:[fields.responsibilities[0],fields.responsibilities[0]]}},ctx),/Invalid weekday/);
+  await assert.rejects(()=>callTool('save_direction_weekday',{weekday:1,fields},{db:null,user:{id:'member',app_metadata:{role:'member'}}}),/private/);
+  const saved=await callTool('save_direction_weekday',{weekday:1,expected_revision:'v1',fields},ctx);
+  assert.equal(saved.theme,'Development');assert.equal(saved.responsibilities[0].id,'default-1-1');
+});
+test('recurring task keys are scoped to the schedule section',async()=>{
+ let inserted;
+ const db={from(){return {insert(v){inserted=v;return this;},select(){return this;},single(){return Promise.resolve({data:inserted,error:null});}};}};
+ const ctx={db,user:{id:'owner',app_metadata:{role:'admin'}}};
+ await assert.rejects(()=>callTool('create_direction_entry',{kind:'journal',fields:{title:'Review',entry_date:'2026-12-05'},recurring_key:'default-1-1'},ctx),/only for schedule/);
+ const row=await callTool('create_direction_entry',{kind:'schedule',fields:{title:'Review',entry_date:'2026-12-07'},recurring_key:'default-1-1'},ctx);
+ assert.equal(row.recurring_key,'default-1-1');assert.equal(row.created_by_id,'owner');
+});
