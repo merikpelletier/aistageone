@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import WritersRoom from './WritersRoom';
 import { useAiModelOptions } from '@/hooks/useAiModelOptions';
 import { Send, Bot, Volume2, Square } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -154,12 +155,13 @@ function DirectionWorkspace({user}){
   const [selectedDay,setSelectedDay]=useState(dayKey());
   return <section className="min-h-screen bg-[#202328] text-white p-4 md:p-7 pb-24">
     <header className="mb-5"><p className="text-xs tracking-widest uppercase text-teal-300">{t('private','Private direction room','Espace privé de direction')}</p><h2 className="text-3xl font-bold mt-2 flex items-center gap-2"><MessagesSquare/>{t('title','Creative Room','Salle de création')}</h2><p className="text-sm text-white/65 mt-2">{t('entry_free','Planning and documentation do not consume credits.','La planification et la documentation ne consomment aucun crédit.')}</p></header>
-    <nav className="grid grid-cols-2 xl:grid-cols-6 gap-2 mb-6" aria-label={t('title','Creative Room','Salle de création')}>
-      {[{kind:'dashboard',icon:LayoutDashboard,key:'dashboard',en:'Dashboard',fr:'Tableau de bord'},...boards,{kind:'meetings',icon:MessagesSquare,key:'meetings',en:'Meetings',fr:'Réunions'}].map(b=><button type="button" key={b.kind} aria-pressed={tab===b.kind} onClick={()=>setTab(b.kind)} className={'flex items-center gap-2 p-3 text-sm text-left rounded-lg border '+(tab===b.kind?'bg-teal-500/15 border-teal-400 text-teal-200':'border-white/10 hover:bg-white/5')}><b.icon size={19} className="shrink-0"/><span>{t(b.key,b.en,b.fr)}</span></button>)}
+    <nav className="grid grid-cols-2 xl:grid-cols-7 gap-2 mb-6" aria-label={t('title','Creative Room','Salle de création')}>
+      {[{kind:'dashboard',icon:LayoutDashboard,key:'dashboard',en:'Dashboard',fr:'Tableau de bord'},...boards,{kind:'writer',icon:Pencil,key:'writer',en:"Writer's Room",fr:'Atelier d’écriture'},{kind:'meetings',icon:MessagesSquare,key:'meetings',en:'Meetings',fr:'Réunions'}].map(b=><button type="button" key={b.kind} aria-pressed={tab===b.kind} onClick={()=>setTab(b.kind)} className={'flex items-center gap-2 p-3 text-sm text-left rounded-lg border '+(tab===b.kind?'bg-teal-500/15 border-teal-400 text-teal-200':'border-white/10 hover:bg-white/5')}><b.icon size={19} className="shrink-0"/><span>{t(b.key,b.en,b.fr)}</span></button>)}
     </nav>
     <div hidden={tab!=='dashboard'}><DirectionDashboard user={user} t={t} open={setTab}/></div>
     <div hidden={tab!=='schedule'}><WeeklyDirection user={user} t={t} selectedDay={selectedDay} selectDay={setSelectedDay}/></div>
     {boards.map(b=><div key={b.kind} hidden={tab!==b.kind}><DirectionBoard board={b} user={user} t={t} selectedDay={b.kind==='schedule'?selectedDay:undefined} selectDay={b.kind==='schedule'?setSelectedDay:undefined}/></div>)}
+    <div hidden={tab!=='writer'}><WritersRoom user={user} t={t} active={tab==='writer'}/></div>
     <div hidden={tab!=='meetings'}><Room user={user}/></div>
   </section>;
 }

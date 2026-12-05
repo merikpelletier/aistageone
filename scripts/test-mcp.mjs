@@ -258,3 +258,19 @@ test('linked production reads the current dossier title without overwriting trac
  const result=await callTool('get_direction_entry',{id:'entry'},ctx);
  assert.equal(result.title,'New title');assert.deepEqual(result.editorial_needs,['translate']);assert.deepEqual(result.dossier_audio_languages,['fr']);
 });
+
+test('writer records require admin and reject ownership or version changes',async()=>{
+ const db={from(){throw Error('unexpected database access');}};
+ await assert.rejects(()=>callTool('list_writer_records',{type:'manuscript'},{db,user:{id:'member',app_metadata:{role:'member'}}}),/private/);
+ const ctx={user:{id:'owner',app_metadata:{role:'admin'}},db:{from(){return {};}}};
+ await assert.rejects(()=>callTool('create_writer_record',{type:'manuscript',fields:{title:'A',format:'novel',language:'fr',created_by_id:'other'}},ctx));
+ await assert.rejects(()=>callTool('update_writer_record',{type:'version',id:'version',expected_revision:'r',fields:{content:'x'}},ctx));
+});
+test('writer proposals are separate and revision checked',async()=>{
+ const current={id:'section',updated_date:'r1',content:'Original',proposal:'',created_by_id:'owner'};
+ let patch=null;
+ const ctx={user:{id:'owner',app_metadata:{role:'admin'}},db:{from(table){assert.equal(table,'creative_manuscript_section');return {select(){return this;},eq(){return this;},update(v){patch=v;return this;},maybeSingle(){return Promise.resolve({data:patch?{...current,...patch}:current,error:null});}};}}};
+ await assert.rejects(()=>callTool('update_writer_record',{type:'section',id:'section',expected_revision:'stale',fields:{proposal:'Suggestion'}},ctx),/changed/);
+ const row=await callTool('update_writer_record',{type:'section',id:'section',expected_revision:'r1',fields:{proposal:'Suggestion',elio_notes:'Note'}},ctx);
+ assert.equal(row.content,'Original');assert.equal(row.proposal,'Suggestion');assert.deepEqual(patch,{proposal:'Suggestion',elio_notes:'Note'});
+});
