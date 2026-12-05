@@ -1,0 +1,72 @@
+create table public.creative_direction_entry (
+ id uuid primary key default gen_random_uuid(), created_by_id text not null default auth.uid()::text,
+ created_date timestamptz not null default now(), updated_date timestamptz not null default now(),
+ kind text not null check(kind in ('schedule','journal','production','projects')),
+ title text not null check(char_length(btrim(title)) between 1 and 200),
+ entry_date date, entry_time time, owner text not null default 'both' check(owner in ('creator','elio','both')),
+ priority text not null default 'normal' check(priority in ('low','normal','high','urgent')),
+ status text not null default 'planned' check(status in ('planned','active','blocked','done','published','idea','archived')),
+ progress integer not null default 0 check(progress between 0 and 100),
+ details text not null default '' check(char_length(details)<=20000),
+ blockers text not null default '' check(char_length(blockers)<=20000),
+ project_name text not null default '' check(char_length(project_name)<=200),
+ check(kind not in ('schedule','journal') or entry_date is not null),
+ check(entry_time is null or kind='schedule')
+);
+create index creative_direction_entry_owner_kind_date on public.creative_direction_entry(created_by_id,kind,entry_date,updated_date desc);
+alter table public.creative_direction_entry enable row level security;
+revoke all on public.creative_direction_entry from anon,authenticated;
+grant select,insert,update on public.creative_direction_entry to authenticated;
+create policy direction_select on public.creative_direction_entry for select to authenticated using ((select auth.uid())::text=created_by_id and (select auth.jwt()->'app_metadata'->>'role')='admin');
+create policy direction_insert on public.creative_direction_entry for insert to authenticated with check ((select auth.uid())::text=created_by_id and (select auth.jwt()->'app_metadata'->>'role')='admin');
+create policy direction_update on public.creative_direction_entry for update to authenticated using ((select auth.uid())::text=created_by_id and (select auth.jwt()->'app_metadata'->>'role')='admin') with check ((select auth.uid())::text=created_by_id and (select auth.jwt()->'app_metadata'->>'role')='admin');
+create trigger creative_direction_entry_updated before update on public.creative_direction_entry for each row execute function public.set_updated_date();
+insert into public.translation_dictionary(namespace,source_key,translations) values
+('ui','creative_room.schedule','{"en":"Schedule","fr":"Horaire"}'::jsonb),
+('ui','creative_room.journal','{"en":"Performance journal","fr":"Journal de rendement"}'::jsonb),
+('ui','creative_room.production_board','{"en":"Production","fr":"Production"}'::jsonb),
+('ui','creative_room.projects','{"en":"Projects","fr":"Projets"}'::jsonb),
+('ui','creative_room.meetings','{"en":"Meetings","fr":"Réunions"}'::jsonb),
+('ui','creative_room.schedule_desc','{"en":"Daily tasks and responsibilities","fr":"Tâches et responsabilités quotidiennes"}'::jsonb),
+('ui','creative_room.journal_desc','{"en":"Daily accomplishments, results and blockers","fr":"Bilan quotidien, résultats et difficultés"}'::jsonb),
+('ui','creative_room.production_desc','{"en":"Track ongoing productions and publication dates","fr":"Suivi des productions et dates de publication"}'::jsonb),
+('ui','creative_room.projects_desc','{"en":"Ideas and future development","fr":"Idées et développements à venir"}'::jsonb),
+('ui','creative_room.entry_new','{"en":"New entry","fr":"Nouvelle fiche"}'::jsonb),
+('ui','creative_room.entry_title','{"en":"Title","fr":"Titre"}'::jsonb),
+('ui','creative_room.entry_date','{"en":"Date","fr":"Date"}'::jsonb),
+('ui','creative_room.release_date','{"en":"Planned publication","fr":"Publication prévue"}'::jsonb),
+('ui','creative_room.target_date','{"en":"Target date","fr":"Date cible"}'::jsonb),
+('ui','creative_room.entry_time','{"en":"Time","fr":"Heure"}'::jsonb),
+('ui','creative_room.entry_owner','{"en":"Assigned to","fr":"Responsable"}'::jsonb),
+('ui','creative_room.entry_priority','{"en":"Priority","fr":"Priorité"}'::jsonb),
+('ui','creative_room.entry_progress','{"en":"Progress (%)","fr":"Progression (%)"}'::jsonb),
+('ui','creative_room.entry_details','{"en":"Details / results","fr":"Détails / résultats"}'::jsonb),
+('ui','creative_room.entry_blockers','{"en":"Blockers / next steps","fr":"Difficultés / prochaines étapes"}'::jsonb),
+('ui','creative_room.entry_project','{"en":"Related project","fr":"Projet associé"}'::jsonb),
+('ui','creative_room.entry_save','{"en":"Save","fr":"Enregistrer"}'::jsonb),
+('ui','creative_room.entry_cancel','{"en":"Cancel","fr":"Annuler"}'::jsonb),
+('ui','creative_room.entry_edit','{"en":"Edit","fr":"Modifier"}'::jsonb),
+('ui','creative_room.entry_empty','{"en":"No entries yet.","fr":"Aucune fiche pour le moment."}'::jsonb),
+('ui','creative_room.entry_today','{"en":"Today","fr":"Aujourd''hui"}'::jsonb),
+('ui','creative_room.entry_all','{"en":"All dates","fr":"Toutes les dates"}'::jsonb),
+('ui','creative_room.entry_planned','{"en":"Planned","fr":"Planifié"}'::jsonb),
+('ui','creative_room.entry_active','{"en":"In progress","fr":"En cours"}'::jsonb),
+('ui','creative_room.entry_blocked','{"en":"Blocked","fr":"Bloqué"}'::jsonb),
+('ui','creative_room.entry_done','{"en":"Completed","fr":"Terminé"}'::jsonb),
+('ui','creative_room.entry_published','{"en":"Published","fr":"Publié"}'::jsonb),
+('ui','creative_room.entry_idea','{"en":"Idea","fr":"Idée"}'::jsonb),
+('ui','creative_room.entry_archived','{"en":"Archived","fr":"Archivé"}'::jsonb),
+('ui','creative_room.entry_low','{"en":"Low","fr":"Faible"}'::jsonb),
+('ui','creative_room.entry_normal','{"en":"Normal","fr":"Normale"}'::jsonb),
+('ui','creative_room.entry_high','{"en":"High","fr":"Élevée"}'::jsonb),
+('ui','creative_room.entry_urgent','{"en":"Urgent","fr":"Urgente"}'::jsonb),
+('ui','creative_room.entry_count','{"en":"Entries","fr":"Fiches"}'::jsonb),
+('ui','creative_room.entry_pending','{"en":"Open","fr":"À faire"}'::jsonb),
+('ui','creative_room.entry_complete','{"en":"Completed","fr":"Terminées"}'::jsonb),
+('ui','creative_room.entry_show_archived','{"en":"Show archived","fr":"Afficher les archives"}'::jsonb),
+('ui','creative_room.entry_free','{"en":"Planning and documentation do not consume credits.","fr":"La planification et la documentation ne consomment aucun crédit."}'::jsonb),
+('ui','creative_room.entry_load_more','{"en":"Load more","fr":"Charger la suite"}'::jsonb),
+('ui','creative_room.entry_unsaved','{"en":"Discard unsaved changes?","fr":"Abandonner les modifications non enregistrées ?"}'::jsonb),
+('ui','creative_room.entry_error','{"en":"Unable to save. Refresh if the entry was changed elsewhere.","fr":"Impossible d’enregistrer. Actualise si la fiche a été modifiée ailleurs."}'::jsonb),
+('ui','creative_room.entry_conflict','{"en":"Entry changed elsewhere. Your changes have been retained.","fr":"La fiche a changé ailleurs. Tes modifications sont conservées."}'::jsonb),
+('ui','creative_room.entry_search','{"en":"Search titles","fr":"Rechercher par titre"}'::jsonb) on conflict(namespace,source_key) do nothing;
