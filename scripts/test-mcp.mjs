@@ -219,3 +219,26 @@ test('recurring task keys are scoped to the schedule section',async()=>{
  const row=await callTool('create_direction_entry',{kind:'schedule',fields:{title:'Review',entry_date:'2026-12-07'},recurring_key:'default-1-1'},ctx);
  assert.equal(row.recurring_key,'default-1-1');assert.equal(row.created_by_id,'owner');
 });
+
+test('production editorial needs are independent of publication and validated',async()=>{
+  let inserted;
+  const db={from(table){assert.equal(table,'creative_direction_entry');return {insert(v){inserted=v;return this;},select(){return this;},single(){return Promise.resolve({data:inserted,error:null});}};}};
+  const ctx={db,user:{id:'owner',app_metadata:{role:'admin'}}};
+  const create=fields=>callTool('create_direction_entry',{kind:'production',fields:{title:'Dossier',status:'published',...fields}},ctx);
+  await assert.rejects(()=>create({editorial_needs:['up_to_date','translate']}),/Invalid editorial needs/);
+  await assert.rejects(()=>create({editorial_needs:['review','review']}),/Invalid editorial needs/);
+  await assert.rejects(()=>create({editorial_needs:['unknown']}));
+  await assert.rejects(()=>callTool('create_direction_entry',{kind:'projects',fields:{title:'Project',editorial_notes:'Note'}},ctx),/only for production/);
+  const row=await create({editorial_needs:['reedit','translate'],editorial_notes:'FR audio needed'});
+  assert.equal(row.status,'published');
+  assert.deepEqual(row.editorial_needs,['reedit','translate']);
+  assert.equal(row.editorial_notes,'FR audio needed');
+});
+test('editorial updates preserve published status and use the existing revision guard',async()=>{
+  const original={id:'entry',kind:'production',status:'published',progress:100,updated_date:'v1',editorial_needs:[]};
+  let written;
+  const db={from(){return {select(){return this;},eq(){return this;},update(v){written=v;return this;},maybeSingle(){return Promise.resolve({data:written?{...original,...written}:original,error:null});}};}};
+  const ctx={db,user:{id:'owner',app_metadata:{role:'admin'}}};
+  const row=await callTool('update_direction_entry',{id:'entry',expected_revision:'v1',fields:{editorial_needs:['withdraw'],editorial_notes:'Review first'}},ctx);
+  assert.equal(row.status,'published');assert.equal(row.progress,100);assert.deepEqual(written,{editorial_needs:['withdraw'],editorial_notes:'Review first'});
+});
