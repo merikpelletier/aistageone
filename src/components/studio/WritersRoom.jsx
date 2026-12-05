@@ -108,8 +108,8 @@ export default function WritersRoom({user,t,active}){
    .writer-workspace .writer-layout {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start;}
    .writer-workspace .writer-library,.writer-workspace .writer-inspector {min-width:0;}
    .writer-workspace .writer-section-meta {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;}
-   .writer-workspace .writer-paper {display:block;width:100%;box-sizing:border-box;min-height:560px;height:calc(100dvh - 300px);max-height:none;font-size:18px;font-weight:400;line-height:1.75;padding:clamp(16px,3cqw,40px);letter-spacing:0;}
-   .writer-workspace .writer-paper.font-mono {font-size:15px;line-height:1.65;}
+   .writer-workspace .writer-paper {display:block;width:100%;box-sizing:border-box;min-height:560px;height:calc(100dvh - 300px);max-height:none;font-size:14px;font-weight:400;line-height:1.4;padding:clamp(12px,2cqw,24px);letter-spacing:0;}
+   .writer-workspace .writer-paper.font-mono {font-size:13px;line-height:1.4;}
    @container (min-width:480px) {
     .writer-workspace .writer-section-meta {grid-template-columns:minmax(0,1fr) minmax(100px,130px) 76px;}
    }
