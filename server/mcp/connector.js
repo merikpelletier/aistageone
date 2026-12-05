@@ -66,6 +66,12 @@ const directionStatuses={schedule:['planned','active','blocked','done','archived
 const editorialNeeds=en('up_to_date','review','reedit','translate','dub','complete','withdraw');
 const directionFields={editorial_needs:arr(editorialNeeds,7),editorial_notes:str(),title:str(200),entry_date:directionDate,entry_time:directionTime,owner:en('creator','elio','both'),priority:en('low','normal','high','urgent'),status:en('planned','active','blocked','done','published','idea','archived'),progress:num(0,100),details:str(),blockers:str(),project_name:str(200)};
 const directionColumns='id,kind,title,entry_date,entry_time,owner,priority,status,progress,details,blockers,project_name,recurring_key,editorial_needs,editorial_notes,dossier_id,created_date,updated_date';
+const liveDirectionColumns=directionColumns+',dossier_status,dossier_cover_image,dossier_cover_image_landscape,dossier_original_language,dossier_default_language,dossier_audio_languages,dossier_subtitle_languages,dossier_updated_date';
+async function liveDirectionRecord(db,user,row){
+ if(row.kind!=='production'||!row.dossier_id)return row;
+ const live=checked(await db.from('creative_direction_production_live').select(liveDirectionColumns).eq('created_by_id',user.id).eq('id',row.id).maybeSingle());
+ return live||row;
+}
 async function directionMetrics(db,records){
   if(!records.length)return records;
   const {data,error}=await db.rpc('creative_direction_dossier_metrics',{p_entry_ids:records.map(r=>r.id)});
@@ -80,7 +86,7 @@ function directionScope(db,user){
 function directionPatch(kind,fields,current={}){
   const f={...fields};
   if(!Object.keys(f).length||('title' in f&&!f.title.trim()))bad('Invalid direction entry fields');
-  if('title' in f)f.title=f.title.trim();
+  if('title' in f){if(current.dossier_id)bad('Linked dossier title must be edited in the original dossier');f.title=f.title.trim();}
   if(f.entry_date){const d=new Date(f.entry_date+'T00:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==f.entry_date)bad('Invalid calendar date');}
   if(f.entry_time&&kind!=='schedule')bad('Time is only for schedule entries');
   if(['schedule','journal'].includes(kind)&&!(f.entry_date||current.entry_date))bad('A date is required for daily entries');
@@ -458,7 +464,8 @@ export async function callTool(name,args,ctx){
     }
     case 'list_direction_entries': {
       const limit=Math.floor(a.limit||20),offset=Math.floor(a.offset||0);
-      let q=directionScope(db,user).select(directionColumns).eq('created_by_id',user.id).eq('kind',a.kind);
+      const scope=directionScope(db,user);
+      let q=(a.kind==='production'?db.from('creative_direction_production_live'):scope).select(a.kind==='production'?liveDirectionColumns:directionColumns).eq('created_by_id',user.id).eq('kind',a.kind);
       if(a.entry_date)q=q.eq('entry_date',a.entry_date);
       if(a.editorial_need){if(a.kind!=='production')bad('Editorial filters are only for production entries');q=a.editorial_need==='unassessed'?q.eq('editorial_needs','{}'):q.contains('editorial_needs',[a.editorial_need]);}
       if(!a.include_archived)q=q.neq('status','archived');
@@ -467,7 +474,7 @@ export async function callTool(name,args,ctx){
     }
     case 'get_direction_entry': {
       const row=checked(await directionScope(db,user).select(directionColumns).eq('created_by_id',user.id).eq('id',a.id).maybeSingle());
-      if(!row)bad('Direction entry not found or not accessible');return row.kind==='production'?(await directionMetrics(db,[row]))[0]:row;
+      if(!row)bad('Direction entry not found or not accessible');return row.kind==='production'?(await directionMetrics(db,[await liveDirectionRecord(db,user,row)]))[0]:row;
     }
     case 'create_direction_entry': {
       const q=directionScope(db,user);
@@ -485,7 +492,7 @@ export async function callTool(name,args,ctx){
       if(a.clear_date)fields.entry_date=null;if(a.clear_time)fields.entry_time=null;
       if(!Object.keys(fields).length)bad('No changes supplied');
       const row=checked(await directionScope(db,user).update(fields).eq('created_by_id',user.id).eq('id',a.id).eq('updated_date',a.expected_revision).select(directionColumns).maybeSingle());
-      if(!row)bad('Entry changed or permission denied. Read again before editing.');return row;
+      if(!row)bad('Entry changed or permission denied. Read again before editing.');return await liveDirectionRecord(db,user,row);
     }
     case 'list_creative_meetings': {
       const limit=Math.floor(a.limit||20),offset=Math.floor(a.offset||0);

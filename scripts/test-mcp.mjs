@@ -250,3 +250,11 @@ test('production metrics are scoped to returned entries and unavailable is not z
  ctx.db.rpc=async()=>({data:null,error:{message:'unavailable'}});
  assert.equal((await callTool('get_direction_entry',{id:'entry'},ctx)).metrics,null);
 });
+
+test('linked production reads the current dossier title without overwriting tracking fields',async()=>{
+ const raw={id:'entry',kind:'production',title:'Old title',dossier_id:'dossier',status:'published',editorial_needs:['translate']};
+ const live={...raw,title:'New title',dossier_status:'published',dossier_audio_languages:['fr']};
+ const ctx={user:{id:'owner',app_metadata:{role:'admin'}},db:{from(table){return {select(){return this;},eq(){return this;},maybeSingle(){return Promise.resolve({data:table==='creative_direction_production_live'?live:raw,error:null});}};},rpc(){return Promise.resolve({data:[],error:null});}}};
+ const result=await callTool('get_direction_entry',{id:'entry'},ctx);
+ assert.equal(result.title,'New title');assert.deepEqual(result.editorial_needs,['translate']);assert.deepEqual(result.dossier_audio_languages,['fr']);
+});
