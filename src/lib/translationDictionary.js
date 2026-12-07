@@ -11,8 +11,11 @@ export const getPlatformLanguage = () => {
   if (typeof window === 'undefined') return 'en';
   const param = new URLSearchParams(window.location.search).get('lang');
   if (param === 'fr' || param === 'en') return param;
-  try { return window.localStorage.getItem('aistage-landing-language') === 'fr' ? 'fr' : 'en'; }
-  catch { return 'en'; }
+  const domainDefault = ['plateau-ia.ca', 'www.plateau-ia.ca'].includes(window.location.hostname.toLowerCase()) ? 'fr' : 'en';
+  try {
+    const saved = window.localStorage.getItem('aistage-landing-language');
+    return saved === 'fr' || saved === 'en' ? saved : domainDefault;
+  } catch { return domainDefault; }
 };
 
 export const fetchTranslationDictionary = async () => {
