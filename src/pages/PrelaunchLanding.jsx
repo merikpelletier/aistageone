@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/api/base44Client';
 import { recordNavigationEvent } from '@/lib/NavigationTracker';
 import { translateLanding, localizeLandingRecord } from '@/lib/landingFrench';
+import { getPlatformLanguage } from '@/lib/translationDictionary';
 
 const ROLE_ICONS = [Users, PenTool, Code2, Handshake];
 
@@ -42,15 +43,13 @@ function CTA({ label, url, primary = false }) {
 }
 
 export default function PrelaunchLanding() {
-  const [pageLanguage, setPageLanguage] = useState(() => {
-    try { const requested = new URLSearchParams(window.location.search).get('lang'); if (requested === 'fr' || requested === 'en') return requested; return window.localStorage.getItem('aistage-landing-language') === 'fr' ? 'fr' : 'en'; } catch { return 'en'; }
-  });
+  const [pageLanguage, setPageLanguage] = useState(getPlatformLanguage);
   const selectPageLanguage = (language) => {
     setPageLanguage(language);
     try { window.localStorage.setItem('aistage-landing-language', language); } catch { /* Storage is optional. */ }
     setWaitlist(current => ({ ...current, language: language === 'fr' ? 'Français' : 'English' }));
   };
-  const [waitlist, setWaitlist] = useState({ name: '', email: '', language: 'English', interest: 'Creator / Performer' });
+  const [waitlist, setWaitlist] = useState({ name: '', email: '', language: pageLanguage === 'fr' ? 'Français' : 'English', interest: 'Creator / Performer' });
   const [team, setTeam] = useState({ name: '', email: '', role_interest: '', portfolio_url: '', message: '' });
   const [waitMessage, setWaitMessage] = useState('');
   const [teamMessage, setTeamMessage] = useState('');
