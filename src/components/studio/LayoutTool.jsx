@@ -1,4 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Check,
@@ -19,6 +20,7 @@ import Catalog from '@/pages/Catalog';
 import { useAiPriceQuote } from '@/hooks/useAiPriceQuote';
 import { useAiModelOptions } from '@/hooks/useAiModelOptions';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
+import { getPlatformLanguage } from '@/lib/translationDictionary';
 
 const CREATION_MODES = [
   { id: 'ai', label: 'AI' },
@@ -256,6 +258,46 @@ export default function LayoutTool({ user, onClose }) {
   const [composing, setComposing] = useState(false);
 
   const fileInputRef = useRef(null);
+  // Private, account-scoped prompt handoff from the existing Creative Room connector.
+  // It never starts a generation or changes any other Layout settings.
+  const appliedHandoff = useRef(null);
+  const directionEdited = useRef(false);
+  const [appliedHandoffKey, setAppliedHandoffKey] = useState(null);
+  const isFrench = getPlatformLanguage() === 'fr';
+  const { data: layoutHandoff } = useQuery({
+    queryKey: ['layout-mcp-prompt', user?.id],
+    enabled: Boolean(user?.id && user?.role === 'admin' && creationMode === 'ai'),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('creative_direction_entry')
+        .select('id,details,updated_date')
+        .eq('created_by_id', user.id)
+        .eq('kind', 'projects')
+        .eq('project_name', 'Layout / MCP')
+        .eq('owner', 'elio')
+        .eq('status', 'active')
+        .order('updated_date', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+    refetchInterval: 5000,
+    retry: false,
+  });
+  const handoffKey = layoutHandoff?.details?.trim() ? layoutHandoff.id + ':' + layoutHandoff.updated_date : null;
+  const applyLayoutHandoff = () => {
+    if (!handoffKey || generating || creationMode !== 'ai') return;
+    appliedHandoff.current = handoffKey;
+    setAppliedHandoffKey(handoffKey);
+    setDirection(layoutHandoff.details);
+  };
+  useEffect(() => {
+    if (!handoffKey || appliedHandoff.current === handoffKey || directionEdited.current ||
+        direction !== '' || generating || creationMode !== 'ai') return;
+    appliedHandoff.current = handoffKey;
+    setAppliedHandoffKey(handoffKey);
+    setDirection(layoutHandoff.details);
+  }, [handoffKey, layoutHandoff, direction, generating, creationMode]);
 
   const prompt = useMemo(() => buildPrompt({
     purpose,
@@ -669,8 +711,14 @@ export default function LayoutTool({ user, onClose }) {
 
               <div>
                 <Label>{purpose === 'image' ? t('Image prompt', 'Image prompt') : purpose === 'cover' ? t('Art direction · optional', 'Art direction · optional') : t('Art direction', 'Art direction')}</Label>
-                <textarea value={direction} onChange={(event) => setDirection(event.target.value)} rows={5} placeholder={purpose === 'image' ? t('Describe the image to create, its subjects, setting, style, light and composition', 'Describe the image to create, its subjects, setting, style, light and composition') : purpose === 'cover' ? t('Optional: add specific visual direction, setting, subject, lighting or composition', 'Optional: add specific visual direction, setting, subject, lighting or composition') : t('Describe the visual world, materials, lettering character, light and composition', 'Describe the visual world, materials, lettering character, light and composition')} className="w-full resize-none rounded-[3px] border border-white/10 bg-[#26292d] p-3 text-sm font-semibold text-white outline-none placeholder:text-white/25 focus:border-[#23c7be]/60" />
+                <textarea value={direction} onChange={(event) => { directionEdited.current = true; setDirection(event.target.value); }} rows={5} placeholder={purpose === 'image' ? t('Describe the image to create, its subjects, setting, style, light and composition', 'Describe the image to create, its subjects, setting, style, light and composition') : purpose === 'cover' ? t('Optional: add specific visual direction, setting, subject, lighting or composition', 'Optional: add specific visual direction, setting, subject, lighting or composition') : t('Describe the visual world, materials, lettering character, light and composition', 'Describe the visual world, materials, lettering character, light and composition')} className="w-full resize-none rounded-[3px] border border-white/10 bg-[#26292d] p-3 text-sm font-semibold text-white outline-none placeholder:text-white/25 focus:border-[#23c7be]/60" />
               </div>
+
+              {handoffKey && handoffKey !== appliedHandoffKey && (
+                <button type="button" onClick={applyLayoutHandoff} disabled={generating} className="w-full rounded-[3px] border border-[#23c7be]/45 bg-[#23c7be]/10 px-3 py-2.5 text-xs font-bold text-[#23c7be] disabled:opacity-40">
+                  {direction ? t('layout.mcp.replace_prompt', isFrench ? 'Remplacer par le prompt d’Élio' : 'Replace with Élio’s prompt') : t('layout.mcp.import_prompt', isFrench ? 'Insérer le prompt d’Élio' : 'Insert Élio’s prompt')}
+                </button>
+              )}
 
               {selectedUrl && (
                 <div>
