@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {writerNotes,writerNoteStatuses,hasStructuredWriterNotes,addWriterNote,editWriterNote} from '../../src/lib/writerNotes.js';
 import { newChapter, saveVersion } from '../../src/components/studio/authorStoryModel.js';
 import { audioInput } from '../../supabase/functions/_shared/studioAudioInput.js';
+import { parseDossierEditorialContent, buildDossierEditorialContent } from '../../src/lib/dossierEditorial.js';
 
 const str = (maxLength = 20000) => ({ type: 'string', maxLength });
 const id = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,128}$' };
@@ -53,6 +54,7 @@ const shopEditorialFields = {...textFields('title creator_name description descr
 const shopInventoryColumns = 'id,updated_at,title,creator_name,description,description_fr,description_en,original_language,category_id,subcategory_id,tags,personality_prompt,featured_image,preview_images,status,credit_cost,rights_confirmed,is_digital_download,is_product_placement';
 // Catalog discovery is public-preview only. Authorized standard image references are resolved individually.
 const shopColumns='id,title,description,description_fr,description_en,original_language,category_id,subcategory_id,tags,featured_image,preview_images,creator_name,is_product_placement,is_digital_download,created_at';
+const vaultImageColumns='id,updated_date,name,url,media_type,asset_category,actor_name,aspect_ratio,author_name,folder_id,tags,style_tags,color_palette,is_magazine_ready';
 const generation = { prompt: str(12000), model_key: str(200) };
 const segmentFields = {...textFields('summary narration_text narrator_voice image_type transition_notes exact_area environment_direction fixed_set_elements camera_angle camera_composition foreground_background focus_direction continuity_match intentional_changes forbidden_elements image_instruction'), character_ids:arr(id,50), location_ids:arr(id,50), time_periods:arr(str(100),10)};
 const meetingFields = {title:str(200),mode:en('discussion','analysis','production','validation'),...textFields('agenda user_notes elio_notes summary'),decisions:arr(obj({id:uuid,title:str(500),owner:en('creator','elio','both'),status:en('proposed','approved','in_progress','done','verified','deferred'),notes:str(4000)},['id','title','owner','status','notes']),100)};
@@ -146,6 +148,10 @@ export const TOOLS = [
   tool('list_assets_shop_categories','Browse active Assets Shop categories with French and English labels.',obj({})),
   tool('search_assets_shop','Search published Assets Shop items by title, category or subcategory. Returns public preview metadata, not licensed original files.',obj({query:str(200),category_id:id,subcategory_id:id,limit:num(1,50),offset:num(0,10000)})),
   tool('get_assets_shop_item','Read a published Assets Shop item and its license status. Return usable standard image references only for the owner or a valid licensed buyer. No purchase or digital download delivery.',obj({asset_id:id},['asset_id'])),
+  tool('search_vault_images','Search the signed-in administrator’s own Vault for images by name and optional folder. Returns only owned image assets with verified aistage one media URLs.',obj({query:str(200),folder_id:id,limit:num(1,50),offset:num(0,10000)})),
+  tool('get_vault_image','Read one owned Vault image and return its verified image URL and reference metadata.',obj({asset_id:id},['asset_id'])),
+  tool('get_dossier_editorial_sheet','Read the French and English descriptions in a Dossier Editorial Sheet, including published Dossiers. Returns the current revision for a later update.',obj({dossier_id:id},['dossier_id'])),
+  tool('update_dossier_editorial_sheet','Update only the FR and EN description fields in an owned Dossier Editorial Sheet, including published Dossiers. If linked to another language edition, the existing editorial synchronization updates both descriptions only. Audio, slideshow, images, captions, episodes and creative content remain independent. Read first and pass expected_revision when a sheet already exists.',obj({dossier_id:id,expected_revision:str(100),fr_text:str(),en_text:str()},['dossier_id']),false),
   tool('list_studio_shop_items','List studio-owned and platform-owned catalog listings, including drafts and published items. Administrator only; never returns another seller’s listings.',obj({status:en('draft','review','published','archived','rejected'),query:str(200),limit:num(1,50),offset:num(0,10000)})),
   tool('get_studio_shop_item','Read an editable studio or platform catalog listing and its revision, metadata, status and current price. Administrator only.',obj({asset_id:id},['asset_id'])),
   tool('update_studio_shop_item','Edit only editorial metadata on a studio or platform listing, including published listings. Read the revision first. Does not alter ownership, rights, price, publication status or licenses.',obj({asset_id:id,expected_revision:str(100),fields:obj(shopEditorialFields)},['asset_id','expected_revision','fields']),false),
@@ -304,6 +310,114 @@ function shopReferenceUrl(value,projectUrl){
   } catch {}
   return null;
 }
+
+async function getDossierEditorialPage(db,user,dossierId){
+  const dossier=await getRow(db,user,'dossier',dossierId);
+  if(!['draft','published'].includes(dossier.status))bad('Dossier is not editable');
+  const page=checked(await db.from('dossier_page')
+    .select('id,dossier_id,page_type,content,media_url,images,is_locked,updated_date')
+    .eq('dossier_id',dossierId)
+    .eq('page_type','editorial_presentation')
+    .maybeSingle());
+  if(page){
+    const ownedPage=await getRow(db,user,'dossier_page',page.id);
+    if(ownedPage.dossier_id!==dossierId||ownedPage.page_type!=='editorial_presentation')bad('Editorial sheet does not match this Dossier');
+    if(ownedPage.is_locked)bad('Editorial sheet is locked');
+    return {dossier,page:ownedPage};
+  }
+  return {dossier,page:null};
+}
+async function readDossierEditorialSheet(db,user,dossierId){
+  const {dossier,page}=await getDossierEditorialPage(db,user,dossierId);
+  const parsed=page
+    ? parseDossierEditorialContent(page.content||'')
+    : {frText:dossier.original_language==='fr'?(dossier.description||''):'',enText:dossier.original_language==='en'?(dossier.description||''):'',frAudioUrl:'',enAudioUrl:''};
+  return {
+    dossier_id:dossier.id,
+    dossier_title:dossier.title,
+    dossier_status:dossier.status,
+    exists:Boolean(page),
+    updated_date:page?.updated_date||null,
+    fr_text:parsed.frText,
+    en_text:parsed.enText,
+  };
+}
+async function updateDossierEditorialSheet(db,user,a){
+  if(user?.app_metadata?.role!=='admin')bad('Dossier editorial editing requires administrator permission');
+  const {dossier,page}=await getDossierEditorialPage(db,user,a.dossier_id);
+  if(!Object.hasOwn(a,'fr_text')&&!Object.hasOwn(a,'en_text'))bad('Supply fr_text, en_text or both');
+  if(page){
+    if(!a.expected_revision||page.updated_date!==a.expected_revision)bad('Editorial sheet changed. Read again before editing.');
+  }else if(a.expected_revision)bad('Editorial sheet changed. Read again before creating it.');
+  const current=page
+    ? parseDossierEditorialContent(page.content||'')
+    : {frText:dossier.original_language==='fr'?(dossier.description||''):'',enText:dossier.original_language==='en'?(dossier.description||''):'',frAudioUrl:'',enAudioUrl:''};
+  const next={
+    ...current,
+    frText:Object.hasOwn(a,'fr_text')?a.fr_text:current.frText,
+    enText:Object.hasOwn(a,'en_text')?a.en_text:current.enText,
+  };
+  const content=buildDossierEditorialContent(next);
+  const mediaUrl=page?.media_url||'';
+  const images=Array.isArray(page?.images)?page.images:[];
+  const savedCount=checked(await db.rpc('save_dossier_editorial_sheet',{
+    p_dossier_id:dossier.id,
+    p_content:content,
+    p_media_url:mediaUrl,
+    p_images:images,
+  }));
+  const membership=checked(await db.from('dossier_editorial_group_member')
+    .select('group_id').eq('dossier_id',dossier.id).maybeSingle());
+  let dossierIds=[dossier.id];
+  if(membership?.group_id){
+    const members=checked(await db.from('dossier_editorial_group_member')
+      .select('dossier_id').eq('group_id',membership.group_id));
+    dossierIds=[...new Set((members||[]).map(row=>row.dossier_id))];
+  }
+  const [dossiers,pages]=await Promise.all([
+    db.from('dossier').select('id,title,original_language').in('id',dossierIds),
+    db.from('dossier_page').select('dossier_id,content,updated_date').in('dossier_id',dossierIds).eq('page_type','editorial_presentation'),
+  ]);
+  const dossierRows=checked(dossiers)||[];
+  const pageRows=checked(pages)||[];
+  const pageMap=new Map(pageRows.map(row=>[row.dossier_id,row]));
+  const synchronizedProductions=dossierRows.map(row=>{
+    const editorial=pageMap.get(row.id);
+    if(!editorial)bad('Unable to verify every linked Editorial Sheet after saving');
+    const text=parseDossierEditorialContent(editorial.content||'');
+    if(text.frText!==next.frText||text.enText!==next.enText)bad('Editorial descriptions did not synchronize to every linked production');
+    return {dossier_id:row.id,title:row.title,original_language:row.original_language,updated_date:editorial.updated_date};
+  });
+  if(synchronizedProductions.length!==dossierIds.length||savedCount!==dossierIds.length)bad('Editorial save completed but linked production verification was incomplete');
+  return {
+    saved:true,
+    synchronized_count:savedCount,
+    fr_text:next.frText,
+    en_text:next.enText,
+    productions:synchronizedProductions,
+  };
+}
+async function searchVaultImages(db,user,a,projectUrl){
+  const s=spec('vault_asset');
+  const limit=Math.floor(a.limit||20),offset=Math.floor(a.offset||0);
+  let q=restrict(db.from('vault_asset').select(vaultImageColumns),s,user).eq('media_type','image');
+  if(a.folder_id)q=q.eq('folder_id',a.folder_id);
+  if(a.query?.trim()){
+    const literal=a.query.trim().replace(/[\\%_*]/g,c=>'\\'+c);
+    q=q.ilike('name','%'+literal+'%');
+  }
+  const rows=checked(await q.order('updated_date',{ascending:false,nullsFirst:false}).order('id').range(offset,offset+limit-1));
+  return {
+    records:(rows||[]).map(row=>({...row,url:safeImageUrl(row.url,projectUrl)})),
+    next_offset:(rows||[]).length===limit?offset+limit:null,
+  };
+}
+async function getVaultImage(db,user,assetId,projectUrl){
+  const row=await getRow(db,user,'vault_asset',assetId);
+  if(row.media_type!=='image')bad('Vault asset is not an image');
+  return {...row,url:safeImageUrl(row.url,projectUrl)};
+}
+
 async function getShopItem(db,user,assetId,projectUrl){
   const row=checked(await db.from('catalog_asset').select(shopColumns+',owner_id,rights_confirmed').eq('id',assetId).eq('status','published').maybeSingle());
   if(!row)bad('Published catalog item not found or not accessible');
@@ -604,6 +718,10 @@ export async function callTool(name,args,ctx){
       return {records:rows,next_offset:rows.length===limit?offset+limit:null,preview_only:true};
     }
     case 'get_assets_shop_item':return getShopItem(db,user,a.asset_id,projectUrl);
+    case 'search_vault_images':return searchVaultImages(db,user,a,projectUrl);
+    case 'get_vault_image':return getVaultImage(db,user,a.asset_id,projectUrl);
+    case 'get_dossier_editorial_sheet':return readDossierEditorialSheet(db,user,a.dossier_id);
+    case 'update_dossier_editorial_sheet':return updateDossierEditorialSheet(db,user,a);
     case 'list_studio_shop_items': {
       const limit=Math.floor(a.limit||20),offset=Math.floor(a.offset||0);
       let q=studioShopScope(db.from('catalog_asset').select(shopInventoryColumns),user);
