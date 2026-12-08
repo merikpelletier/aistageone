@@ -6,6 +6,7 @@ import { resolveAppearance,appearanceStyle } from '@/lib/dossierAppearance';
 import DossierViewer from '@/components/DossierViewer';
 import { recordDossierView } from '@/lib/dossierEngagement';
 import DossierCoverActions from '@/components/DossierCoverActions';
+import { LayoutGrid } from 'lucide-react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useAppContext } from '@/lib/AppContext';
 
@@ -223,6 +224,18 @@ export default function Magazine() {
           style={appearanceStyle(resolveAppearance(currentDossier?.appearance))}
           onClick={() => openDossier(currentDossier)}
         >
+          {/* Content Library shortcut — kept on the left, clear of the app control bar */}
+          <Link
+            to="/Index"
+            onClick={(e) => e.stopPropagation()}
+            aria-label="Content Library"
+            title="Content Library"
+            className="absolute left-5 z-30 w-11 h-11 bg-yellow-400 rounded-full flex items-center justify-center hover:bg-yellow-300 transition-colors shadow-lg"
+            style={{ top: 'calc(76px + env(safe-area-inset-top))' }}
+          >
+            <LayoutGrid size={20} className="text-black" />
+          </Link>
+
           {/* Cover Image/Video */}
           {activeCoverVideo ? (
             <video
