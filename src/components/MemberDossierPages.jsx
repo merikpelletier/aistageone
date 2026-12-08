@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import DossierQuizEditor, { parseDossierQuiz } from '@/components/DossierQuizEditor';
 import VaultPickerModal from '@/components/studio/VaultPickerModal';
+import DossierEditorialEditor from '@/components/DossierEditorialEditor';
 import CloudflareStreamVideo, { isCloudflareStreamUrl } from '@/components/CloudflareStreamVideo';
 
 const isVideoMedia = (url = '') => isCloudflareStreamUrl(url) || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url);
@@ -117,6 +118,9 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
         <button onClick={onClose} className="flex h-7 w-7 items-center justify-center border border-white/15" aria-label={t("Close dossier manager","Close dossier manager")}><X size={18} /></button>
       </div>
 
+      <div className="px-2 pt-2">
+        <DossierEditorialEditor dossier={dossier} />
+      </div>
       <div className="grid w-full min-w-0 flex-1 grid-cols-1 gap-2 p-2 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start lg:gap-3">
         <aside className="flex min-h-0 min-w-0 flex-col overflow-hidden border border-white/10 bg-neutral-950 lg:sticky lg:top-2 lg:max-h-[calc(100dvh-9rem)]">
           <div className="flex flex-none flex-wrap items-center justify-between gap-1 border-b border-white/10 p-2">
