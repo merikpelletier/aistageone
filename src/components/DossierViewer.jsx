@@ -835,7 +835,7 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
         onClick={() => setShowIndex(true)}
         aria-label={t('Ouvrir le sommaire', 'Open contents')}
         title={t('Sommaire', 'Contents')}
-        className="dossier-nav fixed left-5 z-[80] w-12 h-12 flex items-center justify-center transition-colors pointer-events-auto shadow-lg"
+        className="dossier-nav fixed left-5 z-[410] w-12 h-12 flex items-center justify-center transition-colors pointer-events-auto shadow-lg"
         style={{ top: 'calc(76px + env(safe-area-inset-top))' }}
       >
         <Menu size={20} />
@@ -851,13 +851,13 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -60 }}
             transition={{ duration: 0.2 }}
-            className="dossier-navigation-panel fixed left-0 bottom-0 z-[70] w-80 max-w-[88vw] flex flex-col pointer-events-auto overflow-y-auto"
+            className="dossier-navigation-panel fixed left-0 bottom-0 z-[400] w-80 max-w-[88vw] flex flex-col pointer-events-auto overflow-y-auto"
             style={{ top: 'calc(132px + env(safe-area-inset-top))' }}
           >
             {!external && (
               <Link
                 to="/Index"
-                onClick={() => { setFullscreenImage(null); setShowIndex(false); }}
+                onClick={() => { setFullscreenImage(null); setBlockPlayerData(null); setPublishedReadingMode('classic'); setShowIndex(false); }}
                 className="w-full flex items-center gap-3 px-5 py-4 border-b border-white/10 text-white text-left hover:bg-white/5"
               >
                 <ArrowLeft size={18} />
@@ -866,7 +866,7 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
             )}
             <button
               type="button"
-              onClick={() => { setFullscreenImage(null); setShowIndex(false); onClose?.(); }}
+              onClick={() => { setFullscreenImage(null); setBlockPlayerData(null); setPublishedReadingMode('classic'); setShowIndex(false); onClose?.(); }}
               className="w-full flex items-center gap-3 px-5 py-4 border-b border-white/10 text-white text-left hover:bg-white/5"
             >
               <ArrowLeft size={18} />
@@ -889,7 +889,7 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
                 return (
                   <button
                     key={p.id || originalIndex}
-                    onClick={() => { setFullscreenImage(null); setCurrentPage(originalIndex); setShowIndex(false); }}
+                    onClick={() => { setFullscreenImage(null); setBlockPlayerData(null); setPublishedReadingMode('classic'); setCurrentPage(originalIndex); setShowIndex(false); }}
                     className={`w-full flex items-center gap-3 px-5 py-3 text-left transition-colors ${
                       isActive ? 'bg-white/10 text-white' : 'text-white hover:text-white hover:bg-white/5'
                     }`}
@@ -935,7 +935,7 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
           ? <PublishedWebtoonReader blocks={blockPlayerData.blocks} coverUrl={dossier.cover_image || dossier.cover_template_image || dossier.cover_image_landscape || ''} onClose={() => { setBlockPlayerData(null); setPublishedReadingMode('classic'); onClose?.(); }} onClassic={() => setPublishedReadingMode('classic')} />
           : <BlockPlayer blocks={blockPlayerData.blocks} characters={blockPlayerData.characters} onClose={() => { setBlockPlayerData(null); setPublishedReadingMode('classic'); onClose?.(); }} />}
         {publishedReadingMode === 'classic' && blockPlayerData.blocks.some(item => item.webtoon) && (
-          <button type="button" onClick={() => setPublishedReadingMode('webtoon')} className="fixed left-3 top-[calc(52px+env(safe-area-inset-top)+8px)] z-[340] rounded-full border border-white/25 bg-black/85 px-4 py-2 text-xs font-bold text-white shadow-lg" aria-label="Read in Webtoon mode">Webtoon · Mobile</button>
+          <button type="button" onClick={() => setPublishedReadingMode('webtoon')} className="fixed left-3 top-[calc(132px+env(safe-area-inset-top))] z-[340] rounded-full border border-white/25 bg-black/85 px-4 py-2 text-xs font-bold text-white shadow-lg" aria-label="Read in Webtoon mode">Webtoon · Mobile</button>
         )}
       </>
     )}
