@@ -6,7 +6,8 @@ import { resolveAppearance,appearanceStyle } from '@/lib/dossierAppearance';
 import DossierViewer from '@/components/DossierViewer';
 import { recordDossierView } from '@/lib/dossierEngagement';
 import DossierCoverActions from '@/components/DossierCoverActions';
-import { LayoutGrid } from 'lucide-react';
+import { Info, LayoutGrid } from 'lucide-react';
+import DossierEditorialPresentation from '@/components/DossierEditorialPresentation';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useAppContext } from '@/lib/AppContext';
 
@@ -61,6 +62,7 @@ export default function Magazine() {
   
   const [currentDossierIndex, setCurrentDossierIndex] = useState(0);
   const [viewingDossier, setViewingDossier] = useState(null);
+  const [editorialOpen, setEditorialOpen] = useState(false);
   const [lockedDossier, setLockedDossier] = useState(null);
   // True landscape: width significantly larger than height (ratio > 1.2), not just a wide tablet in portrait
   const [isLandscape, setIsLandscape] = useState(window.innerWidth / window.innerHeight > 1.2);
@@ -198,6 +200,8 @@ export default function Magazine() {
   }
 
   const currentDossier = dossiers[currentDossierIndex];
+  const editorialPage = allPages.find(page => page.dossier_id === currentDossier?.id && page.page_type === 'editorial_presentation');
+  const hasEditorialPresentation = Boolean(editorialPage || currentDossier?.description);
 
   const activeCoverVideo = isLandscape
     ? (currentDossier?.cover_video_landscape || currentDossier?.cover_video)
@@ -224,6 +228,19 @@ export default function Magazine() {
           style={appearanceStyle(resolveAppearance(currentDossier?.appearance))}
           onClick={() => openDossier(currentDossier)}
         >
+          {hasEditorialPresentation && (
+            <button
+              type="button"
+              onClick={(event) => { event.stopPropagation(); setEditorialOpen(true); }}
+              aria-label="Dossier information"
+              title="Dossier information"
+              className="dossier-nav absolute right-5 z-30 flex h-11 w-11 items-center justify-center shadow-lg transition-colors"
+              style={{ top: 'calc(76px + env(safe-area-inset-top))' }}
+            >
+              <Info size={20} className="text-white" />
+            </button>
+          )}
+
           {/* Content Library shortcut — kept on the left, clear of the app control bar */}
           <Link
             to="/Index"
@@ -375,6 +392,15 @@ export default function Magazine() {
             </div>
           </div>
         </div>
+      )}
+
+      {currentDossier && (
+        <DossierEditorialPresentation
+          open={editorialOpen}
+          onOpenChange={setEditorialOpen}
+          dossier={currentDossier}
+          page={editorialPage}
+        />
       )}
 
       {/* Dossier Viewer */}
