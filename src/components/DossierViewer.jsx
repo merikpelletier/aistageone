@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShoppingCart, Bookmark, Menu, ArrowLeft, X } from 'lucide-react';
+import { ShoppingCart, Bookmark, Menu, ArrowLeft } from 'lucide-react';
 import { useVault } from '@/hooks/useVault';
 import { base44 } from '@/api/base44Client';
 import { useAppContext } from '@/lib/AppContext';
@@ -678,87 +678,6 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
         </button>
       )}
 
-      {/* Main navigation stays on the left, clear of the application control bar */}
-      <button
-        type="button"
-        onClick={() => setShowIndex(v => !v)}
-        aria-label={showIndex ? t('Fermer le sommaire', 'Close contents') : t('Ouvrir le sommaire', 'Open contents')}
-        title={t('Sommaire', 'Contents')}
-        className="dossier-nav absolute left-5 z-40 w-12 h-12 flex items-center justify-center transition-colors pointer-events-auto shadow-lg"
-        style={{ top: 'calc(76px + env(safe-area-inset-top))' }}
-      >
-        {showIndex ? <X size={20} /> : <Menu size={20} />}
-      </button>
-
-
-
-      {/* Table of Contents panel */}
-      <AnimatePresence>
-        {showIndex && (
-          <motion.div
-            initial={{ opacity: 0, x: -60 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -60 }}
-            transition={{ duration: 0.2 }}
-            className="dossier-navigation-panel absolute left-0 bottom-0 z-30 w-80 max-w-[88vw] flex flex-col pointer-events-auto overflow-y-auto"
-            style={{ top: 'calc(132px + env(safe-area-inset-top))' }}
-          >
-            {!external && (
-              <Link
-                to="/Index"
-                onClick={() => setShowIndex(false)}
-                className="w-full flex items-center gap-3 px-5 py-4 border-b border-white/10 text-white text-left hover:bg-white/5"
-              >
-                <ArrowLeft size={18} />
-                <span className="text-sm font-semibold">{t('Retour au Content Library', 'Back to Content Library')}</span>
-              </Link>
-            )}
-            <button
-              type="button"
-              onClick={() => { setShowIndex(false); onClose?.(); }}
-              className="w-full flex items-center gap-3 px-5 py-4 border-b border-white/10 text-white text-left hover:bg-white/5"
-            >
-              <ArrowLeft size={18} />
-              <span className="text-sm font-semibold">{t('Retour à la couverture', 'Back to cover')}</span>
-            </button>
-            <div className="px-5 pt-4 pb-2 flex-shrink-0">
-              <p className="text-white opacity-55 text-[10px] uppercase tracking-[0.25em]">{t('Sommaire', 'Contents')}</p>
-            </div>
-            <div className="flex-1 overflow-y-auto py-2">
-              {filteredPages
-                .map((p, originalIndex) => ({ p, originalIndex }))
-                .filter(({ p }) => p.page_type !== 'index')
-                .map(({ p, originalIndex }) => {
-                const pageTypeIcon = {
-                  cover: '🖼️', text: '📝', image: '🖼️', video: '🎬', mixed: '📰',
-                  join_cast: '🎭', episode: '🎬', series: '📺', production_kit: '🎬', member_episodes: '🌟', index: '☰', contest: '🏆', credits: '✦', quiz: '❓'
-                }[p.page_type] || '📄';
-                const label = p.episode_title || p.title || p.page_type;
-                const isActive = originalIndex === currentPage;
-                return (
-                  <button
-                    key={p.id || originalIndex}
-                    onClick={() => { setCurrentPage(originalIndex); setShowIndex(false); }}
-                    className={`w-full flex items-center gap-3 px-5 py-3 text-left transition-colors ${
-                      isActive ? 'bg-white/10 text-white' : 'text-white hover:text-white hover:bg-white/5'
-                    }`}
-                  >
-                    {p.index_thumbnail_url ? <img src={p.index_thumbnail_url} alt="" className="w-10 h-10 rounded object-cover flex-shrink-0"/> : <span className="text-base flex-shrink-0">{pageTypeIcon}</span>}
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-light truncate">{label}</p>
-                      {p.episode_description && (
-                        <p className="text-xs text-white truncate mt-0.5">{p.episode_description}</p>
-                      )}
-                    </div>
-                    {isActive && <div className="w-1.5 h-1.5 rounded-full bg-white flex-shrink-0" />}
-                  </button>
-                );
-              })}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       {/* Product Info (for products) */}
       {page?.is_product && (
         <div className="absolute top-0 left-0 right-0 bottom-0 z-20 bg-black pointer-events-auto">
@@ -881,7 +800,7 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
         onClick={() => setFullscreenImage(null)}
       >
         {/* Top bar */}
-        <div className="flex items-center justify-between px-4 pt-4 pb-2 flex-shrink-0" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-start px-4 pt-4 pb-2 flex-shrink-0" onClick={e => e.stopPropagation()}>
           {!external && !fullscreenImage.match(/\.(mp4|webm|ogg)$/i) ? (
             <button
               onClick={() => {
@@ -893,11 +812,6 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
               <Bookmark size={18} fill={savedUrls.has(fullscreenImage) ? 'white' : 'none'} />
             </button>
           ) : <div />}
-          <button
-            className="absolute left-4 top-4 z-50 text-white bg-white/10 rounded-full w-10 h-10 flex items-center justify-center text-xl"
-            onClick={() => setFullscreenImage(null)}
-            aria-label={t('Fermer l’image', 'Close image')}
-          >✕</button>
         </div>
 
         {/* Image */}
@@ -914,6 +828,87 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
 
       </div>
     )}
+
+      {/* Main navigation stays on the left, clear of the application control bar */}
+      <button
+        type="button"
+        onClick={() => setShowIndex(true)}
+        aria-label={t('Ouvrir le sommaire', 'Open contents')}
+        title={t('Sommaire', 'Contents')}
+        className="dossier-nav fixed left-5 z-[80] w-12 h-12 flex items-center justify-center transition-colors pointer-events-auto shadow-lg"
+        style={{ top: 'calc(76px + env(safe-area-inset-top))' }}
+      >
+        <Menu size={20} />
+      </button>
+
+
+
+      {/* Table of Contents panel */}
+      <AnimatePresence>
+        {showIndex && (
+          <motion.div
+            initial={{ opacity: 0, x: -60 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -60 }}
+            transition={{ duration: 0.2 }}
+            className="dossier-navigation-panel fixed left-0 bottom-0 z-[70] w-80 max-w-[88vw] flex flex-col pointer-events-auto overflow-y-auto"
+            style={{ top: 'calc(132px + env(safe-area-inset-top))' }}
+          >
+            {!external && (
+              <Link
+                to="/Index"
+                onClick={() => { setFullscreenImage(null); setShowIndex(false); }}
+                className="w-full flex items-center gap-3 px-5 py-4 border-b border-white/10 text-white text-left hover:bg-white/5"
+              >
+                <ArrowLeft size={18} />
+                <span className="text-sm font-semibold">{t('Retour au Content Library', 'Back to Content Library')}</span>
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => { setFullscreenImage(null); setShowIndex(false); onClose?.(); }}
+              className="w-full flex items-center gap-3 px-5 py-4 border-b border-white/10 text-white text-left hover:bg-white/5"
+            >
+              <ArrowLeft size={18} />
+              <span className="text-sm font-semibold">{t('Retour à la couverture', 'Back to cover')}</span>
+            </button>
+            <div className="px-5 pt-4 pb-2 flex-shrink-0">
+              <p className="text-white opacity-55 text-[10px] uppercase tracking-[0.25em]">{t('Sommaire', 'Contents')}</p>
+            </div>
+            <div className="flex-1 overflow-y-auto py-2">
+              {filteredPages
+                .map((p, originalIndex) => ({ p, originalIndex }))
+                .filter(({ p }) => p.page_type !== 'index')
+                .map(({ p, originalIndex }) => {
+                const pageTypeIcon = {
+                  cover: '🖼️', text: '📝', image: '🖼️', video: '🎬', mixed: '📰',
+                  join_cast: '🎭', episode: '🎬', series: '📺', production_kit: '🎬', member_episodes: '🌟', index: '☰', contest: '🏆', credits: '✦', quiz: '❓'
+                }[p.page_type] || '📄';
+                const label = p.episode_title || p.title || p.page_type;
+                const isActive = originalIndex === currentPage;
+                return (
+                  <button
+                    key={p.id || originalIndex}
+                    onClick={() => { setFullscreenImage(null); setCurrentPage(originalIndex); setShowIndex(false); }}
+                    className={`w-full flex items-center gap-3 px-5 py-3 text-left transition-colors ${
+                      isActive ? 'bg-white/10 text-white' : 'text-white hover:text-white hover:bg-white/5'
+                    }`}
+                  >
+                    {p.index_thumbnail_url ? <img src={p.index_thumbnail_url} alt="" className="w-10 h-10 rounded object-cover flex-shrink-0"/> : <span className="text-base flex-shrink-0">{pageTypeIcon}</span>}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-light truncate">{label}</p>
+                      {p.episode_description && (
+                        <p className="text-xs text-white truncate mt-0.5">{p.episode_description}</p>
+                      )}
+                    </div>
+                    {isActive && <div className="w-1.5 h-1.5 rounded-full bg-white flex-shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
     {/* Production Room (episode-based) */}
     {!external && productionEpisode && (
