@@ -11,7 +11,9 @@ const ROLE_ICONS = [Users, PenTool, Code2, Handshake];
 
 function Media({ item, className = '' }) {
   if (!item?.media_url) return <div className={`bg-neutral-900 ${className}`} />;
-  if (item.media_type === 'background_video') {
+  if (item.media_type === 'background_video' || (item.section_key === 'hero' && item.media_type === 'video')) {
+    const stream = item.media_url.match(/^https:\/\/(customer-[a-z0-9]+\.cloudflarestream\.com)\/([a-f0-9]{32})\/manifest\/video\.m3u8(?:\?.*)?$/i);
+    if (stream) return <iframe src={`https://${stream[1]}/${stream[2]}/iframe?autoplay=true&muted=true&loop=true&controls=false`} title={item.title || 'Background video'} className={`h-full w-full pointer-events-none border-0 ${className}`} allow="autoplay; encrypted-media; picture-in-picture" tabIndex={-1} aria-hidden="true" />;
     return <video src={item.media_url} poster={item.poster_url || undefined} muted loop autoPlay playsInline className={`h-full w-full object-cover ${className}`} />;
   }
   if (item.media_type === 'video') {
