@@ -1,12 +1,16 @@
 import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '@/api/supabaseClient';
 import { Bookmark } from 'lucide-react';
 import { useVault } from '@/hooks/useVault';
 
-export default function SeriesPageViewer({ page, onImageClick, dossierId = '', allPages = [], onNavigateToPage, external = false }) {
+export default function SeriesPageViewer({ page, onImageClick, dossierId = '', allPages = [], onNavigateToPage, external = false, language = 'en' }) {
   const { userEmail, savedUrls, saveToVault } = useVault();
   const characters = page.series_characters || [];
   const sets = page.series_sets || [];
   const costumes = page.series_costumes || [];
+  const { data: localizedNames = [] } = useQuery({ queryKey: ['publishedDossierLocalizedNames', dossierId], enabled: !!dossierId, queryFn: async () => { const { data: membership, error: memberError } = await supabase.from('dossier_editorial_group_member').select('group_id').eq('dossier_id', dossierId).maybeSingle(); if (memberError) throw memberError; if (!membership) return []; const { data: group, error: groupError } = await supabase.from('dossier_editorial_group').select('localized_names_enabled,localized_names').eq('id', membership.group_id).single(); if (groupError) throw groupError; return group?.localized_names_enabled && Array.isArray(group.localized_names) ? group.localized_names : []; } });
+  const localizedName = (kind, name) => { const entry = localizedNames.find((item) => item.kind === kind && String(item.source || '').trim().toLowerCase() === String(name || '').trim().toLowerCase()); const lang = String(language || 'en').toLowerCase().split('-')[0]; return entry?.translations?.[lang] || name; };
 
   return (
     <div className="absolute inset-0 flex flex-col overflow-y-auto pointer-events-auto bg-black pb-24" style={{ paddingTop: 'calc(52px + env(safe-area-inset-top))' }}>
@@ -98,7 +102,7 @@ export default function SeriesPageViewer({ page, onImageClick, dossierId = '', a
                   </div>
                 )}
                 <div className="flex-1 pt-1">
-                  {char.name && <p className="text-white font-medium tracking-wide mb-1">{char.name}</p>}
+                  {char.name && <p className="text-white font-medium tracking-wide mb-1">{localizedName('character', char.name)}</p>}
                   {char.description && <p className="text-white text-sm font-light leading-relaxed">{char.description}</p>}
                   {char.photos?.length > 0 && (
                     <div className="flex gap-1 mt-2 flex-wrap">
@@ -187,7 +191,7 @@ export default function SeriesPageViewer({ page, onImageClick, dossierId = '', a
             {sets.map((set, idx) => (
               <div key={idx}>
                 {set.name && (
-                  <p className="text-white text-sm font-medium tracking-wide px-2 mb-2">{set.name}</p>
+                  <p className="text-white text-sm font-medium tracking-wide px-2 mb-2">{localizedName('set', set.name)}</p>
                 )}
                 {set.description && (
                   <p className="text-white text-xs font-light leading-relaxed px-2 mb-3">{set.description}</p>
