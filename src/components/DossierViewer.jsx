@@ -701,7 +701,7 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
             exit={{ opacity: 0, x: -60 }}
             transition={{ duration: 0.2 }}
             className="dossier-navigation-panel absolute left-0 bottom-0 z-30 w-80 max-w-[88vw] flex flex-col pointer-events-auto overflow-y-auto"
-            style={{ top: 'calc(52px + env(safe-area-inset-top))' }}
+            style={{ top: 'calc(132px + env(safe-area-inset-top))' }}
           >
             {!external && (
               <Link
