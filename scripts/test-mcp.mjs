@@ -321,7 +321,7 @@ test('published editorial updates require administrator access and a real Dossie
   await assert.rejects(()=>callTool('update_dossier_editorial_sheet',{dossier_id:'dossier',fr_text:'Bonjour'},{db:{from(){return {select(){return this;},or(){return this;},eq(){return this;},maybeSingle(){return Promise.resolve({data:null,error:null});}};}},user:{id:'admin',app_metadata:{role:'admin'}}}),/not found or not accessible/);
 });
 test('Vault image tools reject non-image records and are owner scoped',async()=>{
-  const row={id:'asset',name:'Portrait',url:imageUrl,media_type:'video',created_by_id:'owner'};
+  const row={id:'asset',name:'Portrait',url:imageUrl,media_type:'image',created_by_id:'owner'};
   const db={from(){return {select(){return this;},or(){return this;},eq(){return this;},maybeSingle(){return Promise.resolve({data:row,error:null});}};}};
   await assert.rejects(()=>callTool('get_vault_image',{asset_id:'asset'},{db,user:{id:'owner'},projectUrl}),/not an image/);
   await assert.rejects(()=>callTool('get_vault_image',{asset_id:'asset'},{db,user:{id:'other'},projectUrl}),/not accessible/);
