@@ -256,14 +256,14 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
                   <label className={fieldLabel}>{t('Category','Category')}</label>
                   <Select value={form.category || '__none__'} onValueChange={value => set('category', value === '__none__' ? '' : value)}>
                     <SelectTrigger className={selectStyle}><SelectValue placeholder={t('Category','Category')} /></SelectTrigger>
-                    <SelectContent><SelectItem value="__none__">{t('— No category —','— No category —')}</SelectItem>{categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}</SelectContent>
+                    <SelectContent><SelectItem value="__none__">{t('— No category —','— No category —')}</SelectItem>{categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{t(cat.name,cat.name,'category')}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
                 <div>
                   <label className={fieldLabel}>{t('Content type','Content type')}</label>
                   <Select value={form.class || 'Videos'} onValueChange={value => set('class', value)}>
                     <SelectTrigger className={selectStyle}><SelectValue /></SelectTrigger>
-                    <SelectContent>{classOptions.map(name => <SelectItem key={name} value={name}>{t(name,name)}</SelectItem>)}</SelectContent>
+                    <SelectContent>{classOptions.map(name => <SelectItem key={name} value={name}>{t(name,name,'class')}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
                 <div>
@@ -437,14 +437,14 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
                   <label className={fieldLabel}>{t('Category','Category')}</label>
                   <Select value={form.category || '__none__'} onValueChange={value => set('category', value === '__none__' ? '' : value)}>
                     <SelectTrigger className={selectStyle}><SelectValue placeholder={t('Category','Category')} /></SelectTrigger>
-                    <SelectContent><SelectItem value="__none__">{t('— No category —','— No category —')}</SelectItem>{categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}</SelectContent>
+                    <SelectContent><SelectItem value="__none__">{t('— No category —','— No category —')}</SelectItem>{categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{t(cat.name,cat.name,'category')}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
                 <div>
                   <label className={fieldLabel}>{t('Content type','Content type')}</label>
                   <Select value={form.class || 'Videos'} onValueChange={value => set('class', value)}>
                     <SelectTrigger className={selectStyle}><SelectValue /></SelectTrigger>
-                    <SelectContent>{classOptions.map(name => <SelectItem key={name} value={name}>{t(name,name)}</SelectItem>)}</SelectContent>
+                    <SelectContent>{classOptions.map(name => <SelectItem key={name} value={name}>{t(name,name,'class')}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
                 <div>
