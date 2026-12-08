@@ -94,7 +94,7 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
     </div>
   ) : null;
 
-  const sorted = [...pages].sort((a, b) => (a.order || 0) - (b.order || 0));
+  const sorted = pages.filter(page => page.page_type !== 'editorial_presentation').sort((a, b) => (a.order || 0) - (b.order || 0));
   const newPage = () => setEditingPage({
     page_type: 'text',
     order: sorted.length + 1,
