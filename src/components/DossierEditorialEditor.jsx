@@ -24,7 +24,10 @@ export default function DossierEditorialEditor({ dossier }) {
   const isFrench = getPlatformLanguage() === 'fr';
   const tr = (fr, en) => t(fr, isFrench ? fr : en);
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
+  const refreshOpenKey = `studio-refresh-editor-open-${dossier?.id || 'new'}`;
+  const [open, setOpen] = useState(() => {
+    try { return sessionStorage.getItem(refreshOpenKey) === '1'; } catch { return false; }
+  });
   const [uploading, setUploading] = useState('');
   const [form, setForm] = useState(emptyForm);
 
@@ -75,6 +78,7 @@ export default function DossierEditorialEditor({ dossier }) {
         queryClient.invalidateQueries({ queryKey: ['memberDossierPages', dossier.id] }),
       ]);
       toast.success(tr('Fiche editoriale enregistree', 'Editorial sheet saved'));
+      try { sessionStorage.removeItem(refreshOpenKey); } catch {}
       setOpen(false);
     },
     onError: (error) => toast.error(error?.message || tr('Enregistrement impossible', 'Unable to save editorial sheet')),
@@ -145,7 +149,7 @@ export default function DossierEditorialEditor({ dossier }) {
           <h3 className="text-sm font-semibold text-white">{tr('Fiche editoriale', 'Editorial sheet')}</h3>
           <p className="mt-1 text-xs text-white/55">{tr('Presentation publique et source commune pour les futurs contenus Marketing.', 'Public presentation and shared source for future Marketing content.')}</p>
         </div>
-        <Button type="button" variant="outline" onClick={() => setOpen(true)} disabled={isLoading} className="border-white/20 bg-transparent text-white hover:bg-white/10">
+        <Button type="button" variant="outline" onClick={() => { try { sessionStorage.setItem(refreshOpenKey, '1'); } catch {} setOpen(true); }} disabled={isLoading} className="border-white/20 bg-transparent text-white hover:bg-white/10">
           {isLoading ? <Loader2 size={15} className="mr-2 animate-spin" /> : <Images size={15} className="mr-2" />}
           {tr('Modifier la fiche', 'Edit sheet')}
         </Button>
@@ -219,7 +223,7 @@ export default function DossierEditorialEditor({ dossier }) {
             </section>
 
             <div className="flex justify-end gap-2 border-t border-white/10 pt-4">
-              <Button type="button" variant="ghost" onClick={() => setOpen(false)} className="text-white/70">{tr('Annuler', 'Cancel')}</Button>
+              <Button type="button" variant="ghost" onClick={() => { try { sessionStorage.removeItem(refreshOpenKey); } catch {} setOpen(false); }} className="text-white/70">{tr('Annuler', 'Cancel')}</Button>
               <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || !!uploading} className="bg-white text-black hover:bg-white/90">
                 {saveMutation.isPending ? <Loader2 size={15} className="mr-2 animate-spin" /> : <Save size={15} className="mr-2" />}
                 {tr('Enregistrer', 'Save')}
