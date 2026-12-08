@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TOOLS, dispatch, patchFields, callTool, validate } from '../server/mcp/connector.js';
+import { TOOLS, dispatch, patchFields, callTool, validate, validateEditorialSlides } from '../server/mcp/connector.js';
 import { validClaims } from '../api/mcp.js';
 test('tools are explicitly declared and protected',()=>{
   assert.equal(new Set(TOOLS.map(t=>t.name)).size,TOOLS.length);
