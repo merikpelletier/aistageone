@@ -230,10 +230,10 @@ export default function Magazine() {
             onClick={(e) => e.stopPropagation()}
             aria-label="Content Library"
             title="Content Library"
-            className="absolute left-5 z-30 w-11 h-11 bg-yellow-400 rounded-full flex items-center justify-center hover:bg-yellow-300 transition-colors shadow-lg"
+            className="dossier-nav absolute left-5 z-30 w-11 h-11 flex items-center justify-center shadow-lg transition-colors"
             style={{ top: 'calc(76px + env(safe-area-inset-top))' }}
           >
-            <LayoutGrid size={20} className="text-black" />
+            <LayoutGrid size={20} className="text-white" />
           </Link>
 
           {/* Cover Image/Video */}
