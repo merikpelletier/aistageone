@@ -15,6 +15,8 @@ function Media({ item, className = '' }) {
     return <video src={item.media_url} poster={item.poster_url || undefined} muted loop autoPlay playsInline className={`h-full w-full object-cover ${className}`} />;
   }
   if (item.media_type === 'video') {
+    const stream = item.media_url.match(/^https:\/\/(customer-[a-z0-9]+\.cloudflarestream\.com)\/([a-f0-9]{32})\/manifest\/video\.m3u8(?:\?.*)?$/i);
+    if (stream) return <iframe src={`https://${stream[1]}/${stream[2]}/iframe`} title={item.title || 'Video'} className={`h-full w-full bg-black ${className}`} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen />;
     return <video src={item.media_url} poster={item.poster_url || undefined} controls playsInline preload="metadata" className={`h-full w-full object-contain bg-black ${className}`} />;
   }
   if (item.media_type === 'embed') {
