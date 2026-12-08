@@ -106,9 +106,9 @@ export default function DossierEditorialEditor({ dossier }) {
     },
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['dossierEditorialPage', dossier.id] }),
+        queryClient.invalidateQueries({ queryKey: ['dossierEditorialPage'] }),
         queryClient.invalidateQueries({ queryKey: ['dossierPages'] }),
-        queryClient.invalidateQueries({ queryKey: ['memberDossierPages', dossier.id] }),
+        queryClient.invalidateQueries({ queryKey: ['memberDossierPages'] }),
       ]);
       toast.success(tr('Fiche editoriale enregistree', 'Editorial sheet saved'));
       try { sessionStorage.removeItem(refreshOpenKey); } catch {}
