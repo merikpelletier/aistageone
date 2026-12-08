@@ -9,7 +9,7 @@ import AtelierAssetPicker from '@/components/atelier/AtelierAssetPicker';
 
 // Can be used as a controlled drawer (pass open + onClose) or standalone (no props).
 // When onSelect is provided, use the same Vault picker as Layout.
-export default function VaultDrawer({ open: controlledOpen, onClose, onSelect }) {
+export default function VaultDrawer({ open: controlledOpen, onClose, onSelect, mediaType = 'image', multiple = false, title, selectLabel }) {
   const { user } = useAuth();
   const [internalOpen, setInternalOpen] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState(null);
@@ -46,8 +46,12 @@ export default function VaultDrawer({ open: controlledOpen, onClose, onSelect })
       <AtelierAssetPicker
         userEmail={user.email}
         onClose={handleClose}
-        onSelect={(url) => {
-          onSelect(url, { url });
+        mediaType={mediaType}
+        multiple={multiple}
+        title={title}
+        selectLabel={selectLabel}
+        onSelect={(url, asset) => {
+          onSelect(url, asset || { url });
         }}
       />,
       portalTarget
