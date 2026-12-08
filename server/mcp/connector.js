@@ -326,7 +326,7 @@ function safeEditorialMediaUrl(value,field='Editorial media'){
   }catch{bad(field+' must use a valid HTTPS URL');}
 }
 
-function validateEditorialSlides(value){
+export function validateEditorialSlides(value){
   if(!Array.isArray(value)||value.length>100)bad('Slides must be an array of at most 100 items');
   return value.map((slide,index)=>{
     if(!slide||typeof slide!=='object'||Array.isArray(slide))bad('Slide '+(index+1)+' must be an object');
