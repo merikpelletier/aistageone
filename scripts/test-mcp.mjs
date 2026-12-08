@@ -330,3 +330,23 @@ test('Vault image tools reject non-image records and scope retrieval to the sign
   assert.equal(result.url,imageUrl);
   assert.ok(filters.some(value=>value.includes('created_by_id.eq."owner"')));
 });
+
+
+test('complete Dossier Editorial Sheet tools expose every editor field and group workflow',()=>{
+  const byName=new Map(TOOLS.map(tool=>[tool.name,tool]));
+  const read=byName.get('get_dossier_editorial_sheet');
+  const update=byName.get('update_dossier_editorial_sheet');
+  assert.ok(read);assert.ok(update);
+  for(const field of ['dossier_id'])assert.ok(read.inputSchema.required.includes(field));
+  for(const field of ['fr_text','en_text','fr_audio_url','en_audio_url','slideshow_audio_url','slides'])assert.ok(Object.hasOwn(update.inputSchema.properties,field));
+  for(const name of ['link_dossier_editorial_group','update_dossier_editorial_group','unlink_dossier_editorial_group_member','search_vault_media','get_vault_media'])assert.ok(byName.has(name));
+  assert.equal(update.annotations.readOnlyHint,false);
+  assert.equal(read.annotations.readOnlyHint,true);
+});
+
+test('editorial slide validation preserves captions and rejects unsafe media URLs',()=>{
+  const slide={id:'s1',url:'https://cdn.example.com/slide.jpg',captionFr:'Légende FR',captionEn:'English caption'};
+  assert.deepEqual(validateEditorialSlides([slide]),[slide]);
+  assert.throws(()=>validateEditorialSlides([{url:'javascript:alert(1)'}]),/HTTPS/);
+  assert.throws(()=>validateEditorialSlides([{url:'https://cdn.example.com/a.jpg',captionFr:4}]),/caption/);
+});
