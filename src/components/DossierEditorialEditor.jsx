@@ -5,7 +5,6 @@ import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
@@ -152,13 +151,14 @@ export default function DossierEditorialEditor({ dossier }) {
         </Button>
       </div>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto border-white/15 bg-neutral-950 text-white">
-          <DialogHeader>
-            <DialogTitle>{tr('Presentation editoriale', 'Editorial presentation')} — {dossier.title}</DialogTitle>
-          </DialogHeader>
+      {open && (
+        <section className="mt-5 w-full min-w-0 max-w-full border-t border-white/10 pt-5">
+          <div className="mb-5 border-b border-white/10 pb-4">
+            <h4 className="text-base font-semibold text-white">{tr('Presentation editoriale', 'Editorial presentation')} — {dossier.title}</h4>
+            <p className="mt-1 text-xs text-white/55">{tr('Cette fiche fait partie de votre espace de travail Dossiers.', 'This sheet is part of your Dossiers workspace.')}</p>
+          </div>
 
-          <div className="space-y-6">
+          <div className="w-full min-w-0 space-y-6">
             <section className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <label className="text-xs font-semibold uppercase tracking-wide text-white/70">{tr('Texte francais', 'French text')}</label>
@@ -226,8 +226,8 @@ export default function DossierEditorialEditor({ dossier }) {
               </Button>
             </div>
           </div>
-        </DialogContent>
-      </Dialog>
+        </section>
+      )}
     </div>
   );
 }
