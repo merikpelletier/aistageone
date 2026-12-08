@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AudioLines, Images, Loader2, Plus, Save, Trash2, Upload } from 'lucide-react';
+import { AudioLines, Bookmark, Images, Loader2, Plus, Save, Trash2, Upload } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { supabase } from '@/api/supabaseClient';
 import { Button } from '@/components/ui/button';
