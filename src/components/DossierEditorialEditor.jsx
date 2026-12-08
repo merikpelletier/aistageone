@@ -30,6 +30,11 @@ export default function DossierEditorialEditor({ dossier }) {
   });
   const [uploading, setUploading] = useState('');
   const [form, setForm] = useState(emptyForm);
+  const [linkedGroup, setLinkedGroup] = useState(null);
+  const [linkableDossiers, setLinkableDossiers] = useState([]);
+  const [selectedDossiers, setSelectedDossiers] = useState([]);
+  const [localizedNamesEnabled, setLocalizedNamesEnabled] = useState(false);
+  const [localizedNames, setLocalizedNames] = useState([]);
 
   const { data: pages = [], isLoading } = useQuery({
     queryKey: ['dossierEditorialPage', dossier?.id],
@@ -37,6 +42,32 @@ export default function DossierEditorialEditor({ dossier }) {
     enabled: !!dossier?.id,
   });
   const editorialPage = pages.find((page) => page.page_type === 'editorial_presentation') || null;
+
+  useEffect(() => {
+    if (!dossier?.id || !open) return;
+    let active = true;
+    (async () => {
+      const { data: membership, error: membershipError } = await supabase.from('dossier_editorial_group_member').select('group_id').eq('dossier_id', dossier.id).maybeSingle();
+      if (membershipError) throw membershipError;
+      if (!membership) { if (active) setLinkedGroup(null); return; }
+      const [{ data: group, error: groupError }, { data: members, error: membersError }] = await Promise.all([
+        supabase.from('dossier_editorial_group').select('*').eq('id', membership.group_id).single(),
+        supabase.from('dossier_editorial_group_member').select('dossier_id').eq('group_id', membership.group_id),
+      ]);
+      if (groupError) throw groupError;
+      if (membersError) throw membersError;
+      if (active) { setLinkedGroup({ ...group, dossierIds: (members || []).map((item) => item.dossier_id) }); setLocalizedNamesEnabled(Boolean(group.localized_names_enabled)); setLocalizedNames(Array.isArray(group.localized_names) ? group.localized_names : []); }
+    })().catch((error) => toast.error(error.message));
+    return () => { active = false; };
+  }, [dossier?.id, open]);
+
+  useEffect(() => {
+    if (!open || !dossier?.id) return;
+    base44.auth.me().then(async (user) => {
+      const [byEmail, byId] = await Promise.all([base44.entities.Dossier.filter({ created_by: user.email }), base44.entities.Dossier.filter({ created_by_id: user.id })]);
+      setLinkableDossiers([...new Map([...byEmail, ...byId].filter((item) => item.id !== dossier.id).map((item) => [item.id, item])).values()]);
+    }).catch((error) => toast.error(error.message));
+  }, [open, dossier?.id]);
 
   useEffect(() => {
     if (!open) return;
@@ -68,8 +99,9 @@ export default function DossierEditorialEditor({ dossier }) {
         images: form.slides,
         order: 0,
       };
-      if (editorialPage?.id) return base44.entities.DossierPage.update(editorialPage.id, data);
-      return base44.entities.DossierPage.create(data);
+      const { data: savedCount, error } = await supabase.rpc('save_dossier_editorial_sheet', { p_dossier_id: dossier.id, p_content: data.content, p_media_url: data.media_url, p_images: data.images });
+      if (error) throw error;
+      return savedCount;
     },
     onSuccess: async () => {
       await Promise.all([
@@ -214,6 +246,18 @@ export default function DossierEditorialEditor({ dossier }) {
                   ))}
                 </div>
               )}
+            </section>
+
+
+            <section className="space-y-3 border-t border-white/10 pt-5">
+              <div><h3 className="text-sm font-semibold">{tr('Productions liées', 'Linked language editions')}</h3><p className="mt-1 text-xs text-white/55">{tr('Seule cette fiche éditoriale est synchronisée. Les scénarios, dialogues, médias et pages restent indépendants.', 'Only this editorial sheet is synchronized. Scripts, dialogue, media and pages remain independent.')}</p></div>
+              {linkedGroup ? <div className="space-y-2">
+                <div className="flex flex-wrap gap-2">{linkedGroup.dossierIds.map((id) => <span key={id} className="rounded border border-teal-400/40 px-2 py-1 text-xs text-teal-200">{id === dossier.id ? dossier.title : (linkableDossiers.find((item) => item.id === id)?.title || id)}</span>)}</div>
+                <label className="flex items-center gap-2 text-xs text-white/80"><input type="checkbox" checked={localizedNamesEnabled} onChange={(event) => setLocalizedNamesEnabled(event.target.checked)} />{tr('Utiliser des noms localisés pour cette série', 'Use localized names for this series')}</label>
+                {localizedNamesEnabled && <div className="space-y-2">{localizedNames.map((item, index) => <div key={index} className="grid grid-cols-3 gap-2"><Input value={item.kind || 'character'} onChange={(event) => setLocalizedNames((current) => current.map((entry, i) => i === index ? { ...entry, kind: event.target.value } : entry))} placeholder={tr('Type', 'Type')} className="bg-neutral-900 text-white border-white/15" /><Input value={item.source || ''} onChange={(event) => setLocalizedNames((current) => current.map((entry, i) => i === index ? { ...entry, source: event.target.value } : entry))} placeholder={tr('Nom de référence', 'Source name')} className="bg-neutral-900 text-white border-white/15" /><Input value={item.translations?.[dossier.original_language === 'fr' ? 'fr' : 'en'] || ''} onChange={(event) => setLocalizedNames((current) => current.map((entry, i) => i === index ? { ...entry, translations: { ...(entry.translations || {}), [dossier.original_language === 'fr' ? 'fr' : 'en']: event.target.value } } : entry))} placeholder={tr('Nom localisé', 'Localized name')} className="bg-neutral-900 text-white border-white/15" /></div>)}<Button type="button" variant="outline" size="sm" onClick={() => setLocalizedNames((current) => [...current, { kind: 'character', source: '', translations: {} }])}>{tr('Ajouter un nom', 'Add a name')}</Button></div>}
+                <Button type="button" size="sm" variant="outline" onClick={async () => { const { error } = await supabase.from('dossier_editorial_group').update({ localized_names_enabled: localizedNamesEnabled, localized_names: localizedNames }).eq('id', linkedGroup.id); if (error) { toast.error(error.message); return; } toast.success(tr('Paramètres enregistrés', 'Settings saved')); }}>{tr('Enregistrer les paramètres de langue', 'Save language settings')}</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={async () => { const { error } = await supabase.rpc('remove_dossier_editorial_group_member', { p_group_id: linkedGroup.id, p_dossier_id: dossier.id }); if (error) { toast.error(error.message); return; } setLinkedGroup(null); toast.success(tr('Production dissociée', 'Production unlinked')); }}>{tr('Dissocier cette production', 'Unlink this production')}</Button>
+              </div> : <div className="space-y-2"><p className="text-xs text-white/60">{tr('Choisis les autres productions à associer.', 'Select the other productions to link.')}</p><div className="max-h-36 space-y-1 overflow-y-auto">{linkableDossiers.map((item) => <label key={item.id} className="flex items-center gap-2 text-xs text-white/80"><input type="checkbox" checked={selectedDossiers.includes(item.id)} onChange={(event) => setSelectedDossiers((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} />{item.title} <span className="text-white/40">({item.original_language || '—'})</span></label>)}</div><Button type="button" size="sm" disabled={!selectedDossiers.length} onClick={async () => { const { data, error } = await supabase.rpc('create_dossier_editorial_group', { p_dossier_ids: [dossier.id, ...selectedDossiers] }); if (error) { toast.error(error.message); return; } setLinkedGroup({ id: data, dossierIds: [dossier.id, ...selectedDossiers], localized_names_enabled: false, localized_names: [] }); setSelectedDossiers([]); toast.success(tr('Productions liées', 'Productions linked')); }}>{tr('Lier les productions sélectionnées', 'Link selected productions')}</Button></div>}
             </section>
 
             <section className="space-y-2 border-t border-white/10 pt-5">
