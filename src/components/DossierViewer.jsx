@@ -4,6 +4,7 @@ import { ShoppingCart, Bookmark, Menu, ArrowLeft, X } from 'lucide-react';
 import { useVault } from '@/hooks/useVault';
 import { base44 } from '@/api/base44Client';
 import { useAppContext } from '@/lib/AppContext';
+import { Link } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import ProductOptionsModal from '@/components/ProductOptionsModal';
 import DossierCoverActions from '@/components/DossierCoverActions';
@@ -681,8 +682,8 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
       <button
         type="button"
         onClick={() => setShowIndex(v => !v)}
-        aria-label={showIndex ? t('Fermer le menu', 'Close navigation') : t('Ouvrir le menu', 'Open navigation')}
-        title={t('Navigation', 'Navigation')}
+        aria-label={showIndex ? t('Fermer le sommaire', 'Close contents') : t('Ouvrir le sommaire', 'Open contents')}
+        title={t('Sommaire', 'Contents')}
         className="dossier-nav absolute left-5 z-40 w-12 h-12 flex items-center justify-center transition-colors pointer-events-auto shadow-lg"
         style={{ top: 'calc(76px + env(safe-area-inset-top))' }}
       >
@@ -702,24 +703,23 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
             className="dossier-navigation-panel absolute left-0 bottom-0 z-30 w-80 max-w-[88vw] flex flex-col pointer-events-auto overflow-y-auto"
             style={{ top: 'calc(52px + env(safe-area-inset-top))' }}
           >
-            <div className="flex items-center justify-between px-5 pt-6 pb-4 border-b border-white/10 flex-shrink-0">
-              <h3 className="text-white font-light tracking-widest text-sm uppercase">{t('Navigation', 'Navigation')}</h3>
-              <button
-                type="button"
+            {!external && (
+              <Link
+                to="/Index"
                 onClick={() => setShowIndex(false)}
-                aria-label={t('Fermer le menu', 'Close navigation')}
-                className="text-white w-9 h-9 rounded-full border border-white/20 flex items-center justify-center hover:bg-white/10"
+                className="w-full flex items-center gap-3 px-5 py-4 border-b border-white/10 text-white text-left hover:bg-white/5"
               >
-                <X size={18} />
-              </button>
-            </div>
+                <ArrowLeft size={18} />
+                <span className="text-sm font-semibold">{t('Retour au Content Library', 'Back to Content Library')}</span>
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => { setShowIndex(false); onClose?.(); }}
               className="w-full flex items-center gap-3 px-5 py-4 border-b border-white/10 text-white text-left hover:bg-white/5"
             >
               <ArrowLeft size={18} />
-              <span className="text-sm font-semibold">{external ? t('Retour à la couverture', 'Back to cover') : t('Retour à la sélection', 'Back to selection')}</span>
+              <span className="text-sm font-semibold">{t('Retour à la couverture', 'Back to cover')}</span>
             </button>
             <div className="px-5 pt-4 pb-2 flex-shrink-0">
               <p className="text-white opacity-55 text-[10px] uppercase tracking-[0.25em]">{t('Sommaire', 'Contents')}</p>
