@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Upload, Loader2 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -198,7 +197,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
           <div className={embedded ? "px-5 py-5 md:px-7" : "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 md:px-7"}>
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.8fr)]">
               <section className="min-w-0 space-y-3">
-                <h3 className={sectionTitle}>{t('Dossier identity','Identity and description')}</h3>
+                <h3 className={sectionTitle}>{t('Dossier identity','Dossier identity')}</h3>
                 <div>
                   <label className={fieldLabel} htmlFor="dossier-title">{t('Title *','Title *')}</label>
                   <Input id="dossier-title" value={form.title} onChange={e => set('title', e.target.value)} className={fieldStyle} />
@@ -210,10 +209,6 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
                 <div>
                   <label className={fieldLabel} htmlFor="dossier-author">{t('Author','Author')}</label>
                   <Input id="dossier-author" value={form.author_name} onChange={e => set('author_name', e.target.value)} className={fieldStyle} />
-                </div>
-                <div>
-                  <label className={fieldLabel} htmlFor="dossier-description">{t('Description / pitch','Description / pitch')}</label>
-                  <Textarea id="dossier-description" value={form.description} onChange={e => set('description', e.target.value)} rows={4} className="min-h-[112px] resize-y border-white/15 bg-[#181a1e] text-white" />
                 </div>
               </section>
 
@@ -383,7 +378,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
           <div className={embedded ? "px-5 py-5 md:px-7" : "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 md:px-7"}>
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.8fr)]">
               <section className="min-w-0 space-y-3">
-                <h3 className={sectionTitle}>{t('Dossier identity','Identity and description')}</h3>
+                <h3 className={sectionTitle}>{t('Dossier identity','Dossier identity')}</h3>
                 <div>
                   <label className={fieldLabel} htmlFor="dossier-title">{t('Title *','Title *')}</label>
                   <Input id="dossier-title" value={form.title} onChange={e => set('title', e.target.value)} className={fieldStyle} />
@@ -395,10 +390,6 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
                 <div>
                   <label className={fieldLabel} htmlFor="dossier-author">{t('Author','Author')}</label>
                   <Input id="dossier-author" value={form.author_name} onChange={e => set('author_name', e.target.value)} className={fieldStyle} />
-                </div>
-                <div>
-                  <label className={fieldLabel} htmlFor="dossier-description">{t('Description / pitch','Description / pitch')}</label>
-                  <Textarea id="dossier-description" value={form.description} onChange={e => set('description', e.target.value)} rows={4} className="min-h-[112px] resize-y border-white/15 bg-[#181a1e] text-white" />
                 </div>
               </section>
 
