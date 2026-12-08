@@ -9,6 +9,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
+import { useAuth } from '@/lib/AuthContext';
+import VaultDrawer from '@/components/VaultDrawer';
 import { buildDossierEditorialContent, parseDossierEditorialContent } from '@/lib/dossierEditorial';
 
 const emptyForm = {
@@ -25,6 +27,8 @@ export default function DossierEditorialEditor({ dossier }) {
   const isFrench = getPlatformLanguage() === 'fr';
   const tr = (fr, en) => t(fr, isFrench ? fr : en);
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const [vaultPicker, setVaultPicker] = useState(null);
   const refreshOpenKey = `studio-refresh-editor-open-${dossier?.id || 'new'}`;
   const [open, setOpen] = useState(() => {
     try { return sessionStorage.getItem(refreshOpenKey) === '1'; } catch { return false; }
@@ -166,6 +170,31 @@ export default function DossierEditorialEditor({ dossier }) {
     }));
   };
 
+  const openVaultAudioPicker = (field) => setVaultPicker({ mediaType: 'audio', field, multiple: false });
+  const openVaultImagePicker = () => setVaultPicker({ mediaType: 'image', field: 'slides', multiple: true });
+
+  const handleVaultSelection = (selection, assets) => {
+    if (!vaultPicker) return;
+    if (vaultPicker.field === 'slides') {
+      const urls = Array.isArray(selection) ? selection : [selection];
+      const selectedAssets = Array.isArray(assets) ? assets : [];
+      const added = urls.filter(Boolean).map((url, index) => ({
+        id: 'vault-slide-' + Date.now() + '-' + index,
+        url,
+        captionFr: '',
+        captionEn: '',
+        source: 'vault',
+        sourceAssetId: selectedAssets[index]?.id || null,
+      }));
+      setForm((current) => ({ ...current, slides: [...current.slides, ...added] }));
+      if (added.length) toast.success(tr('Images ajoutées depuis la Voûte', 'Images added from Vault'));
+    } else {
+      setForm((current) => ({ ...current, [vaultPicker.field]: selection || '' }));
+      toast.success(tr('Audio sélectionné depuis la Voûte', 'Audio selected from Vault'));
+    }
+    setVaultPicker(null);
+  };
+
   if (!dossier?.id) {
     return (
       <div className="mt-4 border border-white/10 bg-white/[0.03] p-4">
@@ -200,19 +229,29 @@ export default function DossierEditorialEditor({ dossier }) {
               <div className="space-y-2">
                 <label className="text-xs font-semibold uppercase tracking-wide text-white/70">{tr('Texte francais', 'French text')}</label>
                 <Textarea rows={7} maxLength={20000} value={form.frText} onChange={(event) => setForm((current) => ({ ...current, frText: event.target.value }))} className="min-h-36 border-white/15 bg-neutral-900 text-white" placeholder={tr('Presentation du Dossier...', 'Describe this Dossier...')} />
-                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-white/75">
-                  <AudioLines size={15} /> {tr('Audio francais', 'French narration')}
-                  <input type="file" accept="audio/*" className="hidden" onChange={(event) => uploadAudio(event, 'frAudioUrl')} disabled={!!uploading} />
-                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-white/75">
+                    <AudioLines size={15} /> {tr('Importer un audio', 'Upload audio')}
+                    <input type="file" accept="audio/*" className="hidden" onChange={(event) => uploadAudio(event, 'frAudioUrl')} disabled={!!uploading} />
+                  </label>
+                  <Button type="button" size="sm" variant="outline" onClick={() => openVaultAudioPicker('frAudioUrl')} disabled={!!uploading} className="border-teal-400/40 text-teal-200 hover:bg-teal-400/10">
+                    <Bookmark size={14} className="mr-2" /> {tr('Choisir dans la Voûte', 'Choose from Vault')}
+                  </Button>
+                </div>
                 {form.frAudioUrl && <audio controls preload="metadata" src={form.frAudioUrl} className="w-full" />}
               </div>
               <div className="space-y-2">
                 <label className="text-xs font-semibold uppercase tracking-wide text-white/70">{tr('Texte anglais', 'English text')}</label>
                 <Textarea rows={7} maxLength={20000} value={form.enText} onChange={(event) => setForm((current) => ({ ...current, enText: event.target.value }))} className="min-h-36 border-white/15 bg-neutral-900 text-white" placeholder={tr('Presentation du Dossier...', 'Describe this Dossier...')} />
-                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-white/75">
-                  <AudioLines size={15} /> {tr('Audio anglais', 'English narration')}
-                  <input type="file" accept="audio/*" className="hidden" onChange={(event) => uploadAudio(event, 'enAudioUrl')} disabled={!!uploading} />
-                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-white/75">
+                    <AudioLines size={15} /> {tr('Importer un audio', 'Upload audio')}
+                    <input type="file" accept="audio/*" className="hidden" onChange={(event) => uploadAudio(event, 'enAudioUrl')} disabled={!!uploading} />
+                  </label>
+                  <Button type="button" size="sm" variant="outline" onClick={() => openVaultAudioPicker('enAudioUrl')} disabled={!!uploading} className="border-teal-400/40 text-teal-200 hover:bg-teal-400/10">
+                    <Bookmark size={14} className="mr-2" /> {tr('Choisir dans la Voûte', 'Choose from Vault')}
+                  </Button>
+                </div>
                 {form.enAudioUrl && <audio controls preload="metadata" src={form.enAudioUrl} className="w-full" />}
               </div>
             </section>
@@ -223,11 +262,16 @@ export default function DossierEditorialEditor({ dossier }) {
                   <h3 className="text-sm font-semibold">{tr('Diaporama', 'Slideshow')}</h3>
                   <p className="text-xs text-white/55">{tr('Ajoutez les images dans l ordre de lecture et des legendes facultatives.', 'Add images in playback order with optional captions.')}</p>
                 </div>
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-white/20 px-3 py-2 text-xs hover:bg-white/10">
-                  {uploading === 'slides' ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
-                  {tr('Ajouter des images', 'Add images')}
-                  <input type="file" accept="image/*" multiple className="hidden" onChange={uploadSlides} disabled={!!uploading} />
-                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-white/20 px-3 py-2 text-xs hover:bg-white/10">
+                    {uploading === 'slides' ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+                    {tr('Importer des images', 'Upload images')}
+                    <input type="file" accept="image/*" multiple className="hidden" onChange={uploadSlides} disabled={!!uploading} />
+                  </label>
+                  <Button type="button" size="sm" variant="outline" onClick={openVaultImagePicker} disabled={!!uploading} className="border-teal-400/40 text-teal-200 hover:bg-teal-400/10">
+                    <Bookmark size={14} className="mr-2" /> {tr('Choisir dans la Voûte', 'Choose from Vault')}
+                  </Button>
+                </div>
               </div>
 
               {form.slides.length > 0 && (
@@ -268,8 +312,20 @@ export default function DossierEditorialEditor({ dossier }) {
             </section>
 
             <section className="space-y-2 border-t border-white/10 pt-5">
-              <label className="text-xs font-semibold uppercase tracking-wide text-white/70">{tr('Audio du diaporama', 'Slideshow soundtrack')}</label>
-              <input type="file" accept="audio/*" onChange={(event) => uploadAudio(event, 'slideshowAudioUrl')} disabled={!!uploading} className="block w-full text-xs text-white/70 file:mr-3 file:rounded-md file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-white" />
+              <div>
+                <label className="text-xs font-semibold uppercase tracking-wide text-white/70">{tr('Musique du diaporama (facultative)', 'Slideshow soundtrack (optional)')}</label>
+                <p className="mt-1 text-xs text-white/50">{tr('La musique est indépendante des narrations française et anglaise.', 'Music is independent from the French and English narrations.')}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-white/75">
+                  <Upload size={14} /> {tr('Importer un audio', 'Upload audio')}
+                  <input type="file" accept="audio/*" onChange={(event) => uploadAudio(event, 'slideshowAudioUrl')} disabled={!!uploading} className="hidden" />
+                </label>
+                <Button type="button" size="sm" variant="outline" onClick={() => openVaultAudioPicker('slideshowAudioUrl')} disabled={!!uploading} className="border-teal-400/40 text-teal-200 hover:bg-teal-400/10">
+                  <Bookmark size={14} className="mr-2" /> {tr('Choisir dans la Voûte', 'Choose from Vault')}
+                </Button>
+                {form.slideshowAudioUrl && <Button type="button" size="sm" variant="ghost" onClick={() => setForm((current) => ({ ...current, slideshowAudioUrl: '' }))} className="text-red-300">{tr('Retirer la musique', 'Remove soundtrack')}</Button>}
+              </div>
               {form.slideshowAudioUrl && <audio controls preload="metadata" src={form.slideshowAudioUrl} className="w-full" />}
             </section>
 
@@ -282,6 +338,15 @@ export default function DossierEditorialEditor({ dossier }) {
             </div>
           </div>
         </section>
+      )}
+      {vaultPicker && user?.email && (
+        <VaultDrawer
+          open={true}
+          onClose={() => setVaultPicker(null)}
+          onSelect={handleVaultSelection}
+          mediaType={vaultPicker.mediaType}
+          multiple={vaultPicker.multiple}
+        />
       )}
     </div>
   );
