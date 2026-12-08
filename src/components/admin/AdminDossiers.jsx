@@ -58,6 +58,7 @@ const PAGE_TYPE_ICONS = {
 };
 
 export default function AdminDossiers() {
+  const t = useStudioTranslation();
   const [editingDossier, setEditingDossier] = useState(null);
   const [showPageEditor, setShowPageEditor] = useState(null);
   const [subTab, setSubTab] = useState('list');
@@ -220,7 +221,7 @@ export default function AdminDossiers() {
                   {dossier.subtitle && <p className="text-white text-sm">{dossier.subtitle}</p>}
                   <div className="flex items-center gap-2 mt-2">
                     <span className={`text-xs px-2 py-0.5 rounded-full ${dossier.status === 'published' ? 'bg-green-900/50 text-green-400' : dossier.status === 'unpublished' ? 'bg-red-900/50 text-red-400' : 'bg-yellow-900/50 text-yellow-400'}`}>{dossier.status}</span>
-                    {dossier.category && <span className="text-xs px-2 py-0.5 rounded-full bg-white/10 text-white">{dossier.category}</span>}
+                    {dossier.category && <span className="text-xs px-2 py-0.5 rounded-full bg-white/10 text-white">{t(dossier.category,dossier.category,'category')}</span>}
                     {dossier.content_rating && <span className="text-xs px-2 py-0.5 rounded-full bg-red-900/40 text-red-300 border border-red-500/20">{dossier.content_rating === 'all' ? 'ALL' : dossier.content_rating}</span>}
                     {(dossier.default_language || dossier.original_language) && <span className="text-xs px-2 py-0.5 rounded-full bg-sky-900/40 text-sky-300 border border-sky-500/20 uppercase">{dossier.default_language || dossier.original_language}</span>}
                     <button onClick={() => toggleExpand(dossier.id)} className="text-white text-xs hover:text-white flex items-center gap-1 transition-colors">
@@ -264,7 +265,7 @@ export default function AdminDossiers() {
                 <SelectTrigger className="bg-neutral-900 border-white/10 text-white"><SelectValue placeholder="Select a category..." /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__none__">— No category —</SelectItem>
-                  {categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
+                  {categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{t(cat.name,cat.name,'category')}</SelectItem>)}
                 </SelectContent>
               </Select>
 
@@ -274,7 +275,7 @@ export default function AdminDossiers() {
                   <SelectTrigger className="bg-neutral-900 border-white/10 text-white"><SelectValue placeholder="Select a class..." /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">— No class —</SelectItem>
-                    {classOptions.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}
+                    {classOptions.map(name => <SelectItem key={name} value={name}>{t(name,name,'class')}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
