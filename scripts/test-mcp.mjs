@@ -307,3 +307,22 @@ test('connector appends and archives independent notes without overwriting chapt
  const edit=await callTool('update_writer_record',{type:'section',id:'section',expected_revision:'r1',fields:{note_update:{author:'elio',id:notes[1].id,status:'archived'}}},ctx);
  assert.equal(writerNotes(edit.elio_notes)[1].status,'archived');assert.equal(edit.author_notes,'Author note');
 });
+
+test('published editorial and Vault image tools are declared with scoped access',()=>{
+  const names=TOOLS.map(tool=>tool.name);
+  for(const name of ['get_dossier_editorial_sheet','update_dossier_editorial_sheet','search_vault_images','get_vault_image']) assert.ok(names.includes(name));
+  assert.equal(TOOLS.find(t=>t.name==='get_dossier_editorial_sheet').annotations.readOnlyHint,true);
+  assert.equal(TOOLS.find(t=>t.name==='update_dossier_editorial_sheet').annotations.readOnlyHint,false);
+  assert.equal(TOOLS.find(t=>t.name==='search_vault_images').annotations.readOnlyHint,true);
+  assert.equal(TOOLS.find(t=>t.name==='get_vault_image').annotations.readOnlyHint,true);
+});
+test('published editorial updates require administrator access and a real Dossier',async()=>{
+  await assert.rejects(()=>callTool('update_dossier_editorial_sheet',{dossier_id:'dossier',fr_text:'Bonjour'},{db:{from(){throw Error('must not query');}},user:{id:'member',app_metadata:{role:'member'}}}),/administrator/);
+  await assert.rejects(()=>callTool('update_dossier_editorial_sheet',{dossier_id:'dossier',fr_text:'Bonjour'},{db:{from(){return {select(){return this;},or(){return this;},eq(){return this;},maybeSingle(){return Promise.resolve({data:null,error:null});}};}},user:{id:'admin',app_metadata:{role:'admin'}}}),/not found or not accessible/);
+});
+test('Vault image tools reject non-image records and are owner scoped',async()=>{
+  const row={id:'asset',name:'Portrait',url:imageUrl,media_type:'video',created_by_id:'owner'};
+  const db={from(){return {select(){return this;},or(){return this;},eq(){return this;},maybeSingle(){return Promise.resolve({data:row,error:null});}};}};
+  await assert.rejects(()=>callTool('get_vault_image',{asset_id:'asset'},{db,user:{id:'owner'},projectUrl}),/not an image/);
+  await assert.rejects(()=>callTool('get_vault_image',{asset_id:'asset'},{db,user:{id:'other'},projectUrl}),/not accessible/);
+});
