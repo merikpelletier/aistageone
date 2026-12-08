@@ -5,10 +5,11 @@ import { useAuth } from '@/lib/AuthContext';
 import { useAppContext } from '@/lib/AppContext';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Users, Layers, Camera, ChevronRight, ChevronLeft, ChevronDown, Film, Plus, X, Mic, Mic2, Upload, Music, Type, Sparkles, BookOpen, Home, Clapperboard, Theater, Wrench, PanelLeft, FolderOpen, Video, ListVideo, Wand2, Presentation, ShoppingBag, LayoutTemplate, MoreHorizontal, Volume2, Plug, Bot } from 'lucide-react';
+import { Users, Layers, Camera, ChevronRight, ChevronLeft, ChevronDown, Film, Plus, X, Mic, Mic2, Upload, Music, Type, Sparkles, BookOpen, Home, Clapperboard, Theater, Wrench, PanelLeft, FolderOpen, Video, ListVideo, Wand2, Presentation, ShoppingBag, LayoutTemplate, MoreHorizontal, Volume2, Plug, Bot, RefreshCw } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getPlatformLanguage, fetchTranslationDictionary, translationLookup, translatedLabel } from '@/lib/translationDictionary';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
+import { consumeStudioRefreshSnapshot, restoreStudioDomSnapshot, saveStudioRefreshSnapshot, refreshStudioApp } from '@/lib/studioRefresh';
 
 const HOME_ICON_MAP = { Home, Clapperboard, Theater, Wrench, Bookmark: undefined, BookOpen, Users, Layers, Film };
 const DEFAULT_HOME_ITEMS = [
@@ -184,14 +185,15 @@ function ToolAccordionSection({ section, activeKey, onTool, open, onToggle, t = 
   );
 }
 
-function UnifiedStudioShell({ activeKey, onTool, title, subtitle, children, isAdmin = false, t = (_, fallback) => fallback }) {
+function UnifiedStudioShell({ activeKey, onTool, title, subtitle, children, isAdmin = false, t = (_, fallback) => fallback, refreshSnapshot = null, refreshState = {}, refreshLabel = 'Refresh', refreshPendingMessage = 'Upload or cancel selected files before refreshing.', refreshErrorMessage = 'The workspace could not be saved for refresh.' }) {
   const roomTool = { key: 'creative_room', label: 'Creative Room', icon: Users, action: 'workspace' };
   const sections = STUDIO_TOOL_SECTIONS.map(section => section.key === 'ai_direction' && isAdmin ? {...section, tools: [...section.tools, roomTool]} : section);
   const shellTools = sections.flatMap(section=>section.tools);
   const brandLabel = t('studio.brand.name', 'AISTAGE.ONE');
-  const [showMobileTools, setShowMobileTools] = useState(false);
-  const [menuCollapsed, setMenuCollapsed] = useState(false);
-  const [openSectionKey, setOpenSectionKey] = useState('create');
+  const [showMobileTools, setShowMobileTools] = useState(() => refreshSnapshot?.shell?.showMobileTools ?? false);
+  const [menuCollapsed, setMenuCollapsed] = useState(() => refreshSnapshot?.shell?.menuCollapsed ?? false);
+  const [openSectionKey, setOpenSectionKey] = useState(() => refreshSnapshot?.shell?.openSectionKey ?? 'create');
+  const [refreshing, setRefreshing] = useState(false);
   const mobilePrimaryKeys = ['fotoplay', 'actor', 'vault', 'ai_video'];
 
   useEffect(() => {
@@ -210,6 +212,26 @@ function UnifiedStudioShell({ activeKey, onTool, title, subtitle, children, isAd
     return () => window.removeEventListener('resize', updateToolbarMetrics);
   }, [menuCollapsed]);
   const primaryMobile = mobilePrimaryKeys.map((key) => shellTools.find((tool) => tool.key === key)).filter(Boolean);
+
+  useEffect(() => {
+    if (!refreshSnapshot?.dom) return undefined;
+    return restoreStudioDomSnapshot(refreshSnapshot.dom);
+  }, [refreshSnapshot?.savedAt]);
+
+  const handleRefresh = async () => {
+    if (refreshing) return;
+    const saved = saveStudioRefreshSnapshot({
+      workspace: refreshState,
+      shell: { showMobileTools, menuCollapsed, openSectionKey },
+    });
+    if (!saved.ok) {
+      window.alert(saved.reason === 'pending-files' ? refreshPendingMessage : refreshErrorMessage);
+      return;
+    }
+    setRefreshing(true);
+    await refreshStudioApp();
+  };
+
 
   const toggleSection = (sectionKey) => {
     setOpenSectionKey((current) => current === sectionKey ? null : sectionKey);
@@ -242,6 +264,17 @@ function UnifiedStudioShell({ activeKey, onTool, title, subtitle, children, isAd
           <div className="font-semibold text-sm truncate">{title || 'Studio'}</div>
         </div>
         {subtitle && <div className="hidden xl:block text-xs text-white/45 truncate max-w-[34vw]">{subtitle}</div>}
+        <button
+          type="button"
+          onClick={handleRefresh}
+          disabled={refreshing}
+          className="flex h-8 flex-shrink-0 items-center justify-center gap-2 border border-white/15 bg-white/5 px-2.5 text-white/80 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-wait disabled:opacity-60"
+          aria-label={refreshLabel}
+          title={refreshLabel}
+        >
+          <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} />
+          <span className="hidden text-[11px] font-semibold sm:inline">{refreshLabel}</span>
+        </button>
       </div>
 
       <div className="flex min-h-[calc(100vh-3.5rem)]">
@@ -462,6 +495,11 @@ export default function Studio() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const [refreshSnapshot] = useState(() => consumeStudioRefreshSnapshot());
+  const restoredStudioValue = (key, fallback) => {
+    const workspace = refreshSnapshot?.workspace;
+    return workspace && Object.prototype.hasOwnProperty.call(workspace, key) ? workspace[key] : fallback;
+  };
   const studioBrandT = useStudioTranslation();
   const [studioLanguage, setStudioLanguage] = useState(() => getPlatformLanguage());
   const { data: studioTranslations = [] } = useQuery({ queryKey: ['translationDictionary'], queryFn: fetchTranslationDictionary, staleTime: 5 * 60 * 1000, retry: false });
@@ -473,51 +511,51 @@ export default function Studio() {
     window.addEventListener('storage', update);
     return () => { window.removeEventListener('aistage-language-change', update); window.removeEventListener('storage', update); };
   }, []);
-  const [activeTab, setActiveTab] = useState(null);
-  const [activeToolPanel, setActiveToolPanel] = useState(null);
+  const [activeTab, setActiveTab] = useState(() => restoredStudioValue('activeTab', null));
+  const [activeToolPanel, setActiveToolPanel] = useState(() => restoredStudioValue('activeToolPanel', null));
   const creativeRestoreUser=React.useRef(null);
   useEffect(()=>{
     if(!user?.id||user.role!=='admin'||creativeRestoreUser.current===user.id)return;
     creativeRestoreUser.current=user.id;
     if(!searchParams.toString()&&readCreativeWorkspace(user.id,'open',false)===true)setActiveToolPanel('creative_room');
   },[user?.id,user?.role,searchParams]);
-  const [pilotStoryTool, setPilotStoryTool] = useState(null);
-  const [activeAssetId, setActiveAssetId] = useState(null);
-  const [pitchView, setPitchView] = useState('list');
-  const [pitchProjectId, setPitchProjectId] = useState(null);
-  const [libraryTab, setLibraryTab] = useState('kits');
-  const [editingActor, setEditingActor] = useState(null);
-  const [backgroundMode, setBackgroundMode] = useState(false);
-  const [editingSet, setEditingSet] = useState(null);
-  const [showVoiceRecorder, setShowVoiceRecorder] = useState(false);
-  const [showAudioUploader, setShowAudioUploader] = useState(false);
-  const [showDubbingStudio, setShowDubbingStudio] = useState(false);
-  const [showTextToSpeech, setShowTextToSpeech] = useState(false);
-  const [showVoiceCreator, setShowVoiceCreator] = useState(false);
-  const [showVideoTools, setShowVideoTools] = useState(false);
-  const [videoInitialMode, setVideoInitialMode] = useState(null);
-  const [producedMedia, setProducedMedia] = useState(null);
-  const [productionMode, setProductionMode] = useState(null);
-  const [targetDossier, setTargetDossier] = useState(null);
-  const [targetKitPage, setTargetKitPage] = useState(null);
-  const [targetBlock, setTargetBlock] = useState(null);
-  const [targetEpisodeId, setTargetEpisodeId] = useState(null);
-  const [referenceMedia, setReferenceMedia] = useState([]);
-  const [recommendedTools, setRecommendedTools] = useState([]);
-  const [hasAutoOpenedTool, setHasAutoOpenedTool] = useState(false);
-  const [productionContext, setProductionContext] = useState(null);
-  const [kitPage, setKitPage] = useState(null);
-  const [dossier, setDossier] = useState(null);
-  const [productionMethod, setProductionMethod] = useState(null);
-  const [blockDetails, setBlockDetails] = useState(null);
-  const [isInProductionContext, setIsInProductionContext] = useState(false);
-  const [activeKit, setActiveKit] = useState(null);
-  const [showFreeTimeline, setShowFreeTimeline] = useState(false);
-  const [showLipSync, setShowLipSync] = useState(false);
-  const [showAnimateImage, setShowAnimateImage] = useState(false);
-  const [showVault, setShowVault] = useState(false);
-  const [showLayout, setShowLayout] = useState(false);
-  const [pendingPrompt, setPendingPrompt] = useState(null);
+  const [pilotStoryTool, setPilotStoryTool] = useState(() => restoredStudioValue('pilotStoryTool', null));
+  const [activeAssetId, setActiveAssetId] = useState(() => restoredStudioValue('activeAssetId', null));
+  const [pitchView, setPitchView] = useState(() => restoredStudioValue('pitchView', 'list'));
+  const [pitchProjectId, setPitchProjectId] = useState(() => restoredStudioValue('pitchProjectId', null));
+  const [libraryTab, setLibraryTab] = useState(() => restoredStudioValue('libraryTab', 'kits'));
+  const [editingActor, setEditingActor] = useState(() => restoredStudioValue('editingActor', null));
+  const [backgroundMode, setBackgroundMode] = useState(() => restoredStudioValue('backgroundMode', false));
+  const [editingSet, setEditingSet] = useState(() => restoredStudioValue('editingSet', null));
+  const [showVoiceRecorder, setShowVoiceRecorder] = useState(() => restoredStudioValue('showVoiceRecorder', false));
+  const [showAudioUploader, setShowAudioUploader] = useState(() => restoredStudioValue('showAudioUploader', false));
+  const [showDubbingStudio, setShowDubbingStudio] = useState(() => restoredStudioValue('showDubbingStudio', false));
+  const [showTextToSpeech, setShowTextToSpeech] = useState(() => restoredStudioValue('showTextToSpeech', false));
+  const [showVoiceCreator, setShowVoiceCreator] = useState(() => restoredStudioValue('showVoiceCreator', false));
+  const [showVideoTools, setShowVideoTools] = useState(() => restoredStudioValue('showVideoTools', false));
+  const [videoInitialMode, setVideoInitialMode] = useState(() => restoredStudioValue('videoInitialMode', null));
+  const [producedMedia, setProducedMedia] = useState(() => restoredStudioValue('producedMedia', null));
+  const [productionMode, setProductionMode] = useState(() => restoredStudioValue('productionMode', null));
+  const [targetDossier, setTargetDossier] = useState(() => restoredStudioValue('targetDossier', null));
+  const [targetKitPage, setTargetKitPage] = useState(() => restoredStudioValue('targetKitPage', null));
+  const [targetBlock, setTargetBlock] = useState(() => restoredStudioValue('targetBlock', null));
+  const [targetEpisodeId, setTargetEpisodeId] = useState(() => restoredStudioValue('targetEpisodeId', null));
+  const [referenceMedia, setReferenceMedia] = useState(() => restoredStudioValue('referenceMedia', []));
+  const [recommendedTools, setRecommendedTools] = useState(() => restoredStudioValue('recommendedTools', []));
+  const [hasAutoOpenedTool, setHasAutoOpenedTool] = useState(() => restoredStudioValue('hasAutoOpenedTool', false));
+  const [productionContext, setProductionContext] = useState(() => restoredStudioValue('productionContext', null));
+  const [kitPage, setKitPage] = useState(() => restoredStudioValue('kitPage', null));
+  const [dossier, setDossier] = useState(() => restoredStudioValue('dossier', null));
+  const [productionMethod, setProductionMethod] = useState(() => restoredStudioValue('productionMethod', null));
+  const [blockDetails, setBlockDetails] = useState(() => restoredStudioValue('blockDetails', null));
+  const [isInProductionContext, setIsInProductionContext] = useState(() => restoredStudioValue('isInProductionContext', false));
+  const [activeKit, setActiveKit] = useState(() => restoredStudioValue('activeKit', null));
+  const [showFreeTimeline, setShowFreeTimeline] = useState(() => restoredStudioValue('showFreeTimeline', false));
+  const [showLipSync, setShowLipSync] = useState(() => restoredStudioValue('showLipSync', false));
+  const [showAnimateImage, setShowAnimateImage] = useState(() => restoredStudioValue('showAnimateImage', false));
+  const [showVault, setShowVault] = useState(() => restoredStudioValue('showVault', false));
+  const [showLayout, setShowLayout] = useState(() => restoredStudioValue('showLayout', false));
+  const [pendingPrompt, setPendingPrompt] = useState(() => restoredStudioValue('pendingPrompt', null));
 
   const { data: characterSheets = [] } = useQuery({
     queryKey: ['characterSheets', user?.email],
@@ -809,6 +847,19 @@ export default function Studio() {
       title={activeShellTitle}
       subtitle={studioT('studio.shell.instruction', 'Choose a tool — it uses the full workspace while the toolbar stays available')}
       t={studioT}
+      refreshSnapshot={refreshSnapshot}
+      refreshState={{
+        activeTab, activeToolPanel, pilotStoryTool, activeAssetId, pitchView, pitchProjectId, libraryTab,
+        editingActor, backgroundMode, editingSet, showVoiceRecorder, showAudioUploader, showDubbingStudio,
+        showTextToSpeech, showVoiceCreator, showVideoTools, videoInitialMode, producedMedia, productionMode,
+        targetDossier, targetKitPage, targetBlock, targetEpisodeId, referenceMedia, recommendedTools,
+        hasAutoOpenedTool, productionContext, kitPage, dossier, productionMethod, blockDetails,
+        isInProductionContext, activeKit, showFreeTimeline, showLipSync, showAnimateImage, showVault,
+        showLayout, pendingPrompt,
+      }}
+      refreshLabel={studioT('studio.refresh', studioLanguage === 'fr' ? 'Actualiser' : 'Refresh')}
+      refreshPendingMessage={studioT('studio.refresh.pending_files', studioLanguage === 'fr' ? 'Téléverse les fichiers sélectionnés avant d’actualiser.' : 'Upload or cancel selected files before refreshing.')}
+      refreshErrorMessage={studioT('studio.refresh.error', studioLanguage === 'fr' ? 'Impossible de préserver cet espace de travail. Actualisation annulée.' : 'The workspace could not be preserved. Refresh cancelled.')}
     >
       <div className="min-h-[calc(100vh-4rem)] relative" style={activeViewBg ? { backgroundImage: `url(${activeViewBg})`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' } : undefined}>
       {activeToolPanel === 'creative_room' ? (
