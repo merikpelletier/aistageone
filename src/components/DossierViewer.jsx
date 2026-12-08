@@ -450,6 +450,7 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
               onImageClick={setFullscreenImage}
               dossierId={dossier?.id || ''}
               allPages={pages}
+              language={dossier?.default_language || dossier?.original_language || 'en'}
               onNavigateToPage={(p) => {
                 const idx = pages.findIndex(pg => pg.id === p.id);
                 if (idx !== -1) setCurrentPage(idx);
