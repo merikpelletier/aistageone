@@ -150,8 +150,13 @@ export const TOOLS = [
   tool('get_assets_shop_item','Read a published Assets Shop item and its license status. Return usable standard image references only for the owner or a valid licensed buyer. No purchase or digital download delivery.',obj({asset_id:id},['asset_id'])),
   tool('search_vault_images','Search the signed-in administrator’s own Vault for images by name and optional folder. Returns only owned image assets with verified aistage one media URLs.',obj({query:str(200),folder_id:id,limit:num(1,50),offset:num(0,10000)})),
   tool('get_vault_image','Read one owned Vault image and return its verified image URL and reference metadata.',obj({asset_id:id},['asset_id'])),
-  tool('get_dossier_editorial_sheet','Read the French and English descriptions in a Dossier Editorial Sheet, including published Dossiers. Returns the current revision for a later update.',obj({dossier_id:id},['dossier_id'])),
-  tool('update_dossier_editorial_sheet','Update only the FR and EN description fields in an owned Dossier Editorial Sheet, including published Dossiers. If linked to another language edition, the existing editorial synchronization updates both descriptions only. Audio, slideshow, images, captions, episodes and creative content remain independent. Read first and pass expected_revision when a sheet already exists.',obj({dossier_id:id,expected_revision:str(100),fr_text:str(),en_text:str()},['dossier_id']),false),
+  tool('search_vault_media','Search the signed-in administrator’s own Vault for image, audio, video or other media assets by name and optional media type/folder.',obj({query:str(200),media_type:str(80),folder_id:id,limit:num(1,50),offset:num(0,10000)})),
+  tool('get_vault_media','Read one owned Vault media asset and return its verified HTTPS URL and metadata for use in an Editorial Sheet.',obj({asset_id:id},['asset_id'])),
+  tool('get_dossier_editorial_sheet','Read the complete Dossier Editorial Sheet: French and English descriptions, both narration URLs, slideshow soundtrack, every slide and caption, and linked language editions with localized-name settings. Published Dossiers are readable; the current page revision is returned for updates.',obj({dossier_id:id},['dossier_id'])),
+  tool('update_dossier_editorial_sheet','Update any supplied Editorial Sheet fields: FR/EN descriptions, FR/EN narration URLs, slideshow soundtrack URL, and the complete ordered slides array including bilingual captions. Omitted fields are preserved. Linked language editions synchronize descriptions while keeping each edition’s own narration, soundtrack and slides. Read first and pass expected_revision.',obj({dossier_id:id,expected_revision:str(100),fr_text:str(),en_text:str(),fr_audio_url:str(4000),en_audio_url:str(4000),slideshow_audio_url:str(4000),slides:arr(json,100)},['dossier_id']),false),
+  tool('link_dossier_editorial_group','Link two or more Dossiers as language editions of one production. Only Dossiers accessible to the signed-in administrator can be linked. Existing creative pages and media remain separate.',obj({dossier_ids:arr(id,50)},['dossier_ids']),false),
+  tool('update_dossier_editorial_group','Update localized-name settings for a linked production group. Read the Editorial Sheet first and pass its group revision.',obj({group_id:uuid,expected_revision:str(100),fields:obj({localized_names_enabled:bool,localized_names:arr(json,200)})},['group_id','expected_revision','fields']),false),
+  tool('unlink_dossier_editorial_group_member','Unlink one Dossier from its language-edition group without deleting either Dossier or its Editorial Sheet.',obj({group_id:uuid,dossier_id:id},['group_id','dossier_id']),false),
   tool('list_studio_shop_items','List studio-owned and platform-owned catalog listings, including drafts and published items. Administrator only; never returns another seller’s listings.',obj({status:en('draft','review','published','archived','rejected'),query:str(200),limit:num(1,50),offset:num(0,10000)})),
   tool('get_studio_shop_item','Read an editable studio or platform catalog listing and its revision, metadata, status and current price. Administrator only.',obj({asset_id:id},['asset_id'])),
   tool('update_studio_shop_item','Edit only editorial metadata on a studio or platform listing, including published listings. Read the revision first. Does not alter ownership, rights, price, publication status or licenses.',obj({asset_id:id,expected_revision:str(100),fields:obj(shopEditorialFields)},['asset_id','expected_revision','fields']),false),
@@ -311,6 +316,56 @@ function shopReferenceUrl(value,projectUrl){
   return null;
 }
 
+function safeEditorialMediaUrl(value,field='Editorial media'){
+  if(value==null||value==='')return '';
+  if(typeof value!=='string'||value.length>4000)bad(field+' URL is invalid');
+  try{
+    const u=new URL(value.trim());
+    if(u.protocol!=='https:'||u.username||u.password||u.hash)bad(field+' must use a valid HTTPS URL');
+    return u.href;
+  }catch{bad(field+' must use a valid HTTPS URL');}
+}
+
+function validateEditorialSlides(value){
+  if(!Array.isArray(value)||value.length>100)bad('Slides must be an array of at most 100 items');
+  return value.map((slide,index)=>{
+    if(!slide||typeof slide!=='object'||Array.isArray(slide))bad('Slide '+(index+1)+' must be an object');
+    const next={...slide};
+    const key=typeof next.url==='string'?'url':typeof next.image_url==='string'?'image_url':null;
+    if(!key)bad('Slide '+(index+1)+' must contain an image URL');
+    next[key]=safeEditorialMediaUrl(next[key],'Slide image');
+    for(const caption of ['captionFr','captionEn']){
+      if(next[caption]!=null&&(typeof next[caption]!=='string'||next[caption].length>20000))bad('Slide caption is invalid');
+    }
+    return next;
+  });
+}
+
+async function readDossierEditorialGroup(db,user,dossierId){
+  const membership=checked(await db.from('dossier_editorial_group_member')
+    .select('group_id').eq('dossier_id',dossierId).maybeSingle());
+  if(!membership?.group_id)return null;
+  const group=checked(await db.from('dossier_editorial_group')
+    .select('id,localized_names_enabled,localized_names,updated_date')
+    .eq('id',membership.group_id).maybeSingle());
+  if(!group)bad('Editorial language group is not accessible');
+  const members=checked(await db.from('dossier_editorial_group_member')
+    .select('dossier_id').eq('group_id',group.id))||[];
+  const dossierIds=[...new Set(members.map(row=>row.dossier_id))];
+  const productions=dossierIds.length
+    ? checked(await db.from('dossier').select('id,title,original_language,default_language,status').in('id',dossierIds))||[]
+    : [];
+  return {
+    id:group.id,
+    group_id:group.id,
+    updated_date:group.updated_date,
+    localized_names_enabled:Boolean(group.localized_names_enabled),
+    localized_names:Array.isArray(group.localized_names)?group.localized_names:[],
+    dossier_ids:dossierIds,
+    linked_productions:productions,
+  };
+}
+
 async function getDossierEditorialPage(db,user,dossierId){
   const dossier=await getRow(db,user,'dossier',dossierId);
   if(!['draft','published'].includes(dossier.status))bad('Dossier is not editable');
@@ -322,7 +377,6 @@ async function getDossierEditorialPage(db,user,dossierId){
   if(page){
     const ownedPage=await getRow(db,user,'dossier_page',page.id);
     if(ownedPage.dossier_id!==dossierId||ownedPage.page_type!=='editorial_presentation')bad('Editorial sheet does not match this Dossier');
-    if(ownedPage.is_locked)bad('Editorial sheet is locked');
     return {dossier,page:ownedPage};
   }
   return {dossier,page:null};
@@ -332,6 +386,7 @@ async function readDossierEditorialSheet(db,user,dossierId){
   const parsed=page
     ? parseDossierEditorialContent(page.content||'')
     : {frText:dossier.original_language==='fr'?(dossier.description||''):'',enText:dossier.original_language==='en'?(dossier.description||''):'',frAudioUrl:'',enAudioUrl:''};
+  const editorialGroup=await readDossierEditorialGroup(db,user,dossierId);
   return {
     dossier_id:dossier.id,
     dossier_title:dossier.title,
@@ -340,12 +395,19 @@ async function readDossierEditorialSheet(db,user,dossierId){
     updated_date:page?.updated_date||null,
     fr_text:parsed.frText,
     en_text:parsed.enText,
+    fr_audio_url:parsed.frAudioUrl||'',
+    en_audio_url:parsed.enAudioUrl||'',
+    slideshow_audio_url:page?.media_url||'',
+    slides:Array.isArray(page?.images)?page.images:[],
+    editorial_group:editorialGroup,
   };
 }
 async function updateDossierEditorialSheet(db,user,a){
   if(user?.app_metadata?.role!=='admin')bad('Dossier editorial editing requires administrator permission');
   const {dossier,page}=await getDossierEditorialPage(db,user,a.dossier_id);
-  if(!Object.hasOwn(a,'fr_text')&&!Object.hasOwn(a,'en_text'))bad('Supply fr_text, en_text or both');
+  const editableFields=['fr_text','en_text','fr_audio_url','en_audio_url','slideshow_audio_url','slides'];
+  if(!editableFields.some(field=>Object.hasOwn(a,field)))bad('Supply at least one Editorial Sheet field');
+  if(page?.is_locked)bad('Editorial sheet is locked');
   if(page){
     if(!a.expected_revision||page.updated_date!==a.expected_revision)bad('Editorial sheet changed. Read again before editing.');
   }else if(a.expected_revision)bad('Editorial sheet changed. Read again before creating it.');
@@ -356,10 +418,16 @@ async function updateDossierEditorialSheet(db,user,a){
     ...current,
     frText:Object.hasOwn(a,'fr_text')?a.fr_text:current.frText,
     enText:Object.hasOwn(a,'en_text')?a.en_text:current.enText,
+    frAudioUrl:Object.hasOwn(a,'fr_audio_url')?safeEditorialMediaUrl(a.fr_audio_url,'French narration'):current.frAudioUrl,
+    enAudioUrl:Object.hasOwn(a,'en_audio_url')?safeEditorialMediaUrl(a.en_audio_url,'English narration'):current.enAudioUrl,
   };
   const content=buildDossierEditorialContent(next);
-  const mediaUrl=page?.media_url||'';
-  const images=Array.isArray(page?.images)?page.images:[];
+  const mediaUrl=Object.hasOwn(a,'slideshow_audio_url')
+    ? safeEditorialMediaUrl(a.slideshow_audio_url,'Slideshow soundtrack')
+    : page?.media_url||'';
+  const images=Object.hasOwn(a,'slides')
+    ? validateEditorialSlides(a.slides)
+    : Array.isArray(page?.images)?page.images:[];
   const savedCount=checked(await db.rpc('save_dossier_editorial_sheet',{
     p_dossier_id:dossier.id,
     p_content:content,
@@ -376,7 +444,7 @@ async function updateDossierEditorialSheet(db,user,a){
   }
   const [dossiers,pages]=await Promise.all([
     db.from('dossier').select('id,title,original_language').in('id',dossierIds),
-    db.from('dossier_page').select('dossier_id,content,updated_date').in('dossier_id',dossierIds).eq('page_type','editorial_presentation'),
+    db.from('dossier_page').select('dossier_id,content,media_url,images,updated_date').in('dossier_id',dossierIds).eq('page_type','editorial_presentation'),
   ]);
   const dossierRows=checked(dossiers)||[];
   const pageRows=checked(pages)||[];
@@ -386,16 +454,14 @@ async function updateDossierEditorialSheet(db,user,a){
     if(!editorial)bad('Unable to verify every linked Editorial Sheet after saving');
     const text=parseDossierEditorialContent(editorial.content||'');
     if(text.frText!==next.frText||text.enText!==next.enText)bad('Editorial descriptions did not synchronize to every linked production');
+    if(row.id===dossier.id){
+      if(text.frAudioUrl!==next.frAudioUrl||text.enAudioUrl!==next.enAudioUrl||editorial.media_url!==mediaUrl||JSON.stringify(editorial.images||[])!==JSON.stringify(images))bad('Editorial media did not save correctly');
+    }
     return {dossier_id:row.id,title:row.title,original_language:row.original_language,updated_date:editorial.updated_date};
   });
   if(synchronizedProductions.length!==dossierIds.length||savedCount!==dossierIds.length)bad('Editorial save completed but linked production verification was incomplete');
-  return {
-    saved:true,
-    synchronized_count:savedCount,
-    fr_text:next.frText,
-    en_text:next.enText,
-    productions:synchronizedProductions,
-  };
+  const refreshed=await readDossierEditorialSheet(db,user,dossier.id);
+  return {...refreshed,saved:true,synchronized_count:savedCount,productions:synchronizedProductions};
 }
 async function searchVaultImages(db,user,a,projectUrl){
   const s=spec('vault_asset');
@@ -411,6 +477,23 @@ async function searchVaultImages(db,user,a,projectUrl){
     records:(rows||[]).map(row=>({...row,url:safeImageUrl(row.url,projectUrl)})),
     next_offset:(rows||[]).length===limit?offset+limit:null,
   };
+}
+async function searchVaultMedia(db,user,a){
+  const s=spec('vault_asset');
+  const limit=Math.floor(a.limit||20),offset=Math.floor(a.offset||0);
+  let q=restrict(db.from('vault_asset').select(vaultImageColumns),s,user);
+  if(a.media_type)q=q.eq('media_type',a.media_type);
+  if(a.folder_id)q=q.eq('folder_id',a.folder_id);
+  if(a.query?.trim()){
+    const literal=a.query.trim().replace(/[\\%_*]/g,c=>'\\'+c);
+    q=q.ilike('name','%'+literal+'%');
+  }
+  const rows=checked(await q.order('updated_date',{ascending:false,nullsFirst:false}).order('id').range(offset,offset+limit-1));
+  return {records:(rows||[]).map(row=>({...row,url:safeEditorialMediaUrl(row.url,'Vault media')})),next_offset:(rows||[]).length===limit?offset+limit:null};
+}
+async function getVaultMedia(db,user,assetId){
+  const row=await getRow(db,user,'vault_asset',assetId);
+  return {...row,url:safeEditorialMediaUrl(row.url,'Vault media')};
 }
 async function getVaultImage(db,user,assetId,projectUrl){
   const row=await getRow(db,user,'vault_asset',assetId);
@@ -447,6 +530,46 @@ function studioShopScope(q,user){
   assertShopAdmin(user);
   return q.or('owner_id.eq.'+quoteFilter(user.id)+',owner_id.is.null');
 }
+async function linkDossierEditorialGroup(db,user,a){
+  if(user?.app_metadata?.role!=='admin')bad('Dossier editorial linking requires administrator permission');
+  if(a.dossier_ids.length<2||new Set(a.dossier_ids).size!==a.dossier_ids.length)bad('Select at least two different Dossiers');
+  for(const dossierId of a.dossier_ids)await getRow(db,user,'dossier',dossierId);
+  const groupId=checked(await db.rpc('create_dossier_editorial_group',{p_dossier_ids:a.dossier_ids}));
+  return {created:true,...await readDossierEditorialGroup(db,user,a.dossier_ids[0]),group_id:groupId};
+}
+async function updateDossierEditorialGroup(db,user,a){
+  if(user?.app_metadata?.role!=='admin')bad('Dossier editorial group editing requires administrator permission');
+  const fields={...a.fields};
+  if(!Object.keys(fields).length)bad('No localized-name settings supplied');
+  if(Object.hasOwn(fields,'localized_names')){
+    if(!Array.isArray(fields.localized_names)||fields.localized_names.length>200)bad('Localized names must be an array of at most 200 entries');
+    for(const item of fields.localized_names){
+      if(!item||typeof item!=='object'||Array.isArray(item)||typeof item.kind!=='string'||typeof item.source!=='string'||!item.kind.trim()||!item.source.trim())bad('Each localized name needs a kind and source name');
+      if(item.translations!=null&&(!item.translations||typeof item.translations!=='object'||Array.isArray(item.translations)))bad('Localized name translations must be an object');
+      if(item.translations&&['fr','en'].some(language=>item.translations[language]!=null&&typeof item.translations[language]!=='string'))bad('Localized name translations must be text');
+    }
+  }
+  const current=checked(await db.from('dossier_editorial_group')
+    .select('id,created_by_id,localized_names_enabled,localized_names,updated_date')
+    .eq('id',a.group_id).eq('created_by_id',user.id).maybeSingle());
+  if(!current)bad('Editorial language group not found or not accessible');
+  if(current.updated_date!==a.expected_revision)bad('Editorial language group changed. Read again before editing.');
+  const updated=checked(await db.from('dossier_editorial_group').update(fields)
+    .eq('id',a.group_id).eq('created_by_id',user.id).eq('updated_date',a.expected_revision)
+    .select('id,localized_names_enabled,localized_names,updated_date').maybeSingle());
+  if(!updated)bad('Editorial language group changed or permission denied');
+  const member=checked(await db.from('dossier_editorial_group_member').select('dossier_id').eq('group_id',a.group_id).limit(1).maybeSingle());
+  if(!member)bad('Editorial language group has no linked Dossier');
+  return { ...await readDossierEditorialGroup(db,user,member.dossier_id) };
+}
+async function unlinkDossierEditorialGroupMember(db,user,a){
+  if(user?.app_metadata?.role!=='admin')bad('Dossier editorial unlinking requires administrator permission');
+  const membership=checked(await db.from('dossier_editorial_group_member').select('group_id').eq('dossier_id',a.dossier_id).maybeSingle());
+  if(!membership||membership.group_id!==a.group_id)bad('Dossier is not a member of this editorial group');
+  checked(await db.rpc('remove_dossier_editorial_group_member',{p_group_id:a.group_id,p_dossier_id:a.dossier_id}));
+  return {unlinked:true,dossier_id:a.dossier_id,editorial_group:await readDossierEditorialGroup(db,user,a.dossier_id)};
+}
+
 async function studioShopItem(db,user,assetId){
   const row=checked(await studioShopScope(db.from('catalog_asset').select(shopInventoryColumns),user).eq('id',assetId).maybeSingle());
   if(!row)bad('Studio catalog listing not found or not accessible');
@@ -720,8 +843,13 @@ export async function callTool(name,args,ctx){
     case 'get_assets_shop_item':return getShopItem(db,user,a.asset_id,projectUrl);
     case 'search_vault_images':return searchVaultImages(db,user,a,projectUrl);
     case 'get_vault_image':return getVaultImage(db,user,a.asset_id,projectUrl);
+    case 'search_vault_media':return searchVaultMedia(db,user,a);
+    case 'get_vault_media':return getVaultMedia(db,user,a.asset_id);
     case 'get_dossier_editorial_sheet':return readDossierEditorialSheet(db,user,a.dossier_id);
     case 'update_dossier_editorial_sheet':return updateDossierEditorialSheet(db,user,a);
+    case 'link_dossier_editorial_group':return linkDossierEditorialGroup(db,user,a);
+    case 'update_dossier_editorial_group':return updateDossierEditorialGroup(db,user,a);
+    case 'unlink_dossier_editorial_group_member':return unlinkDossierEditorialGroupMember(db,user,a);
     case 'list_studio_shop_items': {
       const limit=Math.floor(a.limit||20),offset=Math.floor(a.offset||0);
       let q=studioShopScope(db.from('catalog_asset').select(shopInventoryColumns),user);
@@ -739,7 +867,7 @@ export async function callTool(name,args,ctx){
     case 'list_creative_records': {
       const s=spec(a.type), limit=Math.floor(a.limit||20), offset=Math.floor(a.offset||0);
       // Compact list, fetch full records individually to avoid large nested payloads.
-      const summaryFields=['id',s.stamp,...['title','name','character_name','role_name','production_name','episode_title','status','is_published','media_type','dossier_id','version_id','ai_pilot_id'].filter(k=>columns(s).split(',').includes(k))];
+      const summaryFields=['id',s.stamp,...['title','name','character_name','role_name','production_name','episode_title','status','is_published','media_type','dossier_id','version_id','ai_pilot_id','original_language','default_language'].filter(k=>columns(s).split(',').includes(k))];
       let q=restrict(db.from(a.type).select([...new Set(summaryFields)].join(',')),s,user);
       if(a.parent_id){const key=parentColumn(a.type);if(!key)bad('This type has no parent filter');q=q.eq(key,a.parent_id);}
       const rows=checked(await q.order(s.stamp,{ascending:false}).range(offset,offset+limit-1));
