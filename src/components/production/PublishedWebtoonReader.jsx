@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Pause, Play, X, Maximize2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pause, Play, Maximize2 } from 'lucide-react';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, Number(n) || lo));
 function FrameImage({ panel }) {
@@ -57,7 +57,7 @@ function TypeCaption({ value, playing }) {
   }, [value, playing]);
   return <span aria-label={value}>{value.slice(0, length)}</span>;
 }
-export default function PublishedWebtoonReader({ blocks = [], coverUrl = '', onClose, onClassic }) {
+export default function PublishedWebtoonReader({ blocks = [], coverUrl = '', onClassic }) {
   const sorted = useMemo(() => [...blocks].sort((a,b) => (a.order || 0) - (b.order || 0)), [blocks]);
   const [blockIndex, setBlockIndex] = useState(0);
   const [stepIndex, setStepIndex] = useState(-1);
@@ -180,9 +180,8 @@ export default function PublishedWebtoonReader({ blocks = [], coverUrl = '', onC
       </div>
     </div>
     {block.narration_audio && <audio ref={audio} key={block.id} src={block.narration_audio} preload="metadata" onLoadedMetadata={() => { setAudioDuration(Number.isFinite(audio.current?.duration) ? audio.current.duration : 0); updateAudioPosition(); }} onDurationChange={() => setAudioDuration(Number.isFinite(audio.current?.duration) ? audio.current.duration : 0)} onTimeUpdate={updateAudioPosition} onSeeking={updateAudioPosition} onEnded={() => { setAudioFinished(true); if (playing) nextBlock(); }} />}
-    <div className="absolute left-3 right-3 top-3 z-30 flex items-center justify-between gap-2" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+    <div className="absolute left-3 top-3 z-30 flex items-center gap-2" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
       <div className="flex min-w-0 gap-2 rounded-full bg-black/70 p-1 text-xs font-bold"><button onClick={onClassic} className="rounded-full px-3 py-2 text-white/70">Classic</button><span className="rounded-full bg-white px-3 py-2 text-black">Webtoon</span></div>
-      <button onClick={onClose} aria-label="Close reader" className="rounded-full bg-black/70 p-3"><X size={20}/></button>
     </div>
     <div className="absolute bottom-3 left-1/2 z-30 flex max-w-[95vw] -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 px-2 py-2" style={{ marginBottom:'env(safe-area-inset-bottom)' }}>
       <button onClick={() => navigateBlock(-1)} disabled={blockIndex === 0} aria-label="Previous section" className="rounded-full p-2 disabled:opacity-35"><ChevronLeft size={20}/></button>
