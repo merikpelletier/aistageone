@@ -175,7 +175,8 @@ export default function Magazine() {
       }
     }
 
-    const freshPages = await base44.entities.DossierPage.filter({ dossier_id: dossier.id }, 'order');
+    const dossierPages = await base44.entities.DossierPage.filter({ dossier_id: dossier.id }, 'order');
+    const freshPages = dossierPages.filter(page => page.page_type !== 'editorial_presentation');
     setViewingDossier({ ...dossier, pages: freshPages });
     if(freshPages?.some(p=>!p.is_hidden_from_public))recordDossierView(dossier.id);
   };
