@@ -2,9 +2,15 @@
 .dossier-themed :is(h1,h2,h3,h4) {font-family:var(--dossier-title-font);}
 .dossier-themed :is(h1,h2,h3,h4,p,div).text-white {color:var(--dossier-text);}
 .dossier-themed :is(.text-white\\/60,.text-white\\/70,.text-white\\/75,.text-white\\/90) {color:var(--dossier-text);opacity:.85;}
-.dossier-themed .dossier-nav,.dossier-themed .dossier-action {background:var(--dossier-accent);color:var(--dossier-accent-text);border-radius:var(--dossier-radius);}
-.dossier-themed .dossier-action {font-weight:700;padding:12px 20px;}
+.dossier-nav {background:rgba(0,0,0,.88);color:#fff;border:1px solid rgba(255,255,255,.32);border-radius:9999px;}
+.dossier-themed .dossier-nav {background:rgba(0,0,0,.88);color:#fff;border:1px solid rgba(255,255,255,.32);border-radius:9999px;}
+.dossier-themed .dossier-action {background:var(--dossier-accent);color:var(--dossier-accent-text);border-radius:var(--dossier-radius);font-weight:700;padding:12px 20px;}
 .dossier-quiz .dossier-choice {font-size:1.05rem;min-height:52px;border-color:color-mix(in srgb,var(--dossier-text) 22%,transparent);}
 .dossier-quiz h2 {font-weight:700;}
 
-.dossier-themed .dossier-cover-badge {background:var(--dossier-accent);color:var(--dossier-accent-text);border-color:transparent;border-radius:var(--dossier-radius);}
+.dossier-cover-badge,.dossier-themed .dossier-cover-badge {background:#000 !important;color:#fff !important;border:1px solid #fff !important;border-radius:0 !important;}
+.dossier-selection-panel,.dossier-navigation-panel {background:rgba(5,5,5,.97);color:#fff;}
+.dossier-themed .dossier-selection-panel,.dossier-themed .dossier-navigation-panel {background:rgba(5,5,5,.97);color:#fff;}
+.dossier-themed .dossier-selection-panel :is(h1,h2,h3,h4,p,div,span,button).text-white,.dossier-themed .dossier-navigation-panel :is(h1,h2,h3,h4,p,div,span,button).text-white {color:#fff;}
+.dossier-themed .dossier-selection-panel :is(.text-white\\/40,.text-white\\/50,.text-white\\/60,.text-white\\/70,.text-white\\/75,.text-white\\/80,.text-white\\/90),
+.dossier-themed .dossier-navigation-panel :is(.text-white\\/40,.text-white\\/50,.text-white\\/60,.text-white\\/70,.text-white\\/75,.text-white\\/80,.text-white\\/90) {color:rgba(255,255,255,.6) !important;opacity:1;}

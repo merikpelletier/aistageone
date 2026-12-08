@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, ShoppingCart, Bookmark, List, X, LayoutGrid } from 'lucide-react';
+import { ShoppingCart, Bookmark, Menu, ArrowLeft, X } from 'lucide-react';
 import { useVault } from '@/hooks/useVault';
 import { base44 } from '@/api/base44Client';
 import { useAppContext } from '@/lib/AppContext';
-import { Link } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import ProductOptionsModal from '@/components/ProductOptionsModal';
 import DossierCoverActions from '@/components/DossierCoverActions';
@@ -18,6 +17,7 @@ import PublishedWebtoonReader from '@/components/production/PublishedWebtoonRead
 import SponsorContentPlacement from '@/components/SponsorContentPlacement';
 import { resolveAppearance,appearanceStyle } from '@/lib/dossierAppearance';
 import '@/styles/dossier-appearance.css';
+import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import DossierIndexPage from '@/components/DossierIndexPage';
 import DossierContestPage from '@/components/DossierContestPage';
 import DossierCreditsPage from '@/components/DossierCreditsPage';
@@ -141,6 +141,7 @@ function BlockPlayerLoader({ episodePageId, dossierId, onPlay, blockIds }) {
 export default function DossierViewer({ pages, onClose, dossier, external = false }) {
   const { userEmail, savedUrls, saveToVault } = useVault();
   const { setAppContext } = useAppContext();
+  const t = useStudioTranslation();
   const [productionEpisode, setProductionEpisode] = useState(null);
   const [kitProductionPage, setKitProductionPage] = useState(null);
   const [blockPlayerData, setBlockPlayerData] = useState(null); // { blocks, characters }
@@ -634,24 +635,6 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
       </AnimatePresence>
 
 
-      {/* Left nav: go back a page, or close if on first page */}
-      <button
-        onClick={() => currentPage > 0 ? setCurrentPage(currentPage - 1) : onClose?.()}
-        className="dossier-nav absolute left-3 bottom-3 md:left-4 md:bottom-auto md:top-1/2 md:-translate-y-1/2 p-2 bg-black/60 rounded-full text-white hover:bg-black/80 transition-colors z-40 pointer-events-auto"
-      >
-        <ChevronLeft size={32} />
-      </button>
-
-      {/* Right nav: go forward a page */}
-      {currentPage < pages.length - 1 && (
-        <button
-          onClick={() => setCurrentPage(currentPage + 1)}
-          className="dossier-nav absolute right-3 bottom-3 md:right-4 md:bottom-auto md:top-1/2 md:-translate-y-1/2 p-2 bg-black/60 rounded-full text-white hover:bg-black/80 transition-colors z-40 pointer-events-auto"
-        >
-          <ChevronRight size={32} />
-        </button>
-      )}
-
       {/* Product Placements strip */}
       {(dossier?.product_placements || []).length > 0 && (
         <div className="absolute bottom-28 left-0 right-0 z-30 px-4 pointer-events-auto">
@@ -694,23 +677,17 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
         </button>
       )}
 
-      {/* Index toggle button (menu) */}
+      {/* Main navigation stays on the left, clear of the application control bar */}
       <button
+        type="button"
         onClick={() => setShowIndex(v => !v)}
-        className="dossier-nav absolute right-4 z-40 bg-white text-black rounded-full w-12 h-12 flex items-center justify-center transition-colors pointer-events-auto shadow-lg" style={{ top: 'calc(52px + env(safe-area-inset-top) + 8px)' }}
+        aria-label={showIndex ? t('Fermer le menu', 'Close navigation') : t('Ouvrir le menu', 'Open navigation')}
+        title={t('Navigation', 'Navigation')}
+        className="dossier-nav absolute left-5 z-40 w-12 h-12 flex items-center justify-center transition-colors pointer-events-auto shadow-lg"
+        style={{ top: 'calc(76px + env(safe-area-inset-top))' }}
       >
-        {showIndex ? <X size={20} /> : <List size={20} />}
+        {showIndex ? <X size={20} /> : <Menu size={20} />}
       </button>
-
-      {/* Persistent program grid button — on all dossier pages */}
-      {!external && <Link
-        to="/Index"
-        onClick={(e) => e.stopPropagation()}
-        className="absolute left-4 z-40 w-12 h-12 bg-yellow-400 rounded-full flex items-center justify-center hover:bg-yellow-300 transition-colors pointer-events-auto shadow-lg"
-        style={{ top: 'calc(52px + env(safe-area-inset-top) + 8px)' }}
-      >
-        <LayoutGrid size={20} className="text-black" />
-      </Link>}
 
 
 
@@ -718,17 +695,34 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
       <AnimatePresence>
         {showIndex && (
           <motion.div
-            initial={{ opacity: 0, x: 60 }}
+            initial={{ opacity: 0, x: -60 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 60 }}
+            exit={{ opacity: 0, x: -60 }}
             transition={{ duration: 0.2 }}
-            className="absolute top-0 right-0 bottom-0 z-30 w-72 max-w-[85vw] bg-black/90 backdrop-blur-sm flex flex-col pointer-events-auto overflow-y-auto"
+            className="dossier-navigation-panel absolute left-0 bottom-0 z-30 w-80 max-w-[88vw] flex flex-col pointer-events-auto overflow-y-auto"
+            style={{ top: 'calc(52px + env(safe-area-inset-top))' }}
           >
-            <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-white/10 flex-shrink-0">
-              <h3 className="text-white font-light tracking-widest text-sm uppercase">Contents</h3>
-              <button onClick={() => setShowIndex(false)} className="text-white hover:text-white">
+            <div className="flex items-center justify-between px-5 pt-6 pb-4 border-b border-white/10 flex-shrink-0">
+              <h3 className="text-white font-light tracking-widest text-sm uppercase">{t('Navigation', 'Navigation')}</h3>
+              <button
+                type="button"
+                onClick={() => setShowIndex(false)}
+                aria-label={t('Fermer le menu', 'Close navigation')}
+                className="text-white w-9 h-9 rounded-full border border-white/20 flex items-center justify-center hover:bg-white/10"
+              >
                 <X size={18} />
               </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => { setShowIndex(false); onClose?.(); }}
+              className="w-full flex items-center gap-3 px-5 py-4 border-b border-white/10 text-white text-left hover:bg-white/5"
+            >
+              <ArrowLeft size={18} />
+              <span className="text-sm font-semibold">{external ? t('Retour à la couverture', 'Back to cover') : t('Retour à la sélection', 'Back to selection')}</span>
+            </button>
+            <div className="px-5 pt-4 pb-2 flex-shrink-0">
+              <p className="text-white opacity-55 text-[10px] uppercase tracking-[0.25em]">{t('Sommaire', 'Contents')}</p>
             </div>
             <div className="flex-1 overflow-y-auto py-2">
               {filteredPages
@@ -764,23 +758,6 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
           </motion.div>
         )}
       </AnimatePresence>
-
-       {/* Page Indicators — content pages only; visual index is navigation, not a content tile */}
-       <div className="fixed bottom-20 left-1/2 -translate-x-1/2 flex gap-2 z-40 pointer-events-auto">
-        {filteredPages
-          .map((p, originalIndex) => ({ p, originalIndex }))
-          .filter(({ p }) => p.page_type !== 'index')
-          .map(({ p, originalIndex }) => (
-            <button
-              key={p.id || originalIndex}
-              onClick={() => setCurrentPage(originalIndex)}
-              aria-label={p.episode_title || p.title || p.page_type || 'Page'}
-              className={`w-2 h-2 rounded-full transition-colors ${
-                originalIndex === currentPage ? 'bg-white' : 'bg-white/30'
-              }`}
-            />
-          ))}
-      </div>
 
       {/* Product Info (for products) */}
       {page?.is_product && (

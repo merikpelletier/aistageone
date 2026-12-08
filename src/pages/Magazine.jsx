@@ -6,7 +6,8 @@ import { resolveAppearance,appearanceStyle } from '@/lib/dossierAppearance';
 import DossierViewer from '@/components/DossierViewer';
 import { recordDossierView } from '@/lib/dossierEngagement';
 import DossierCoverActions from '@/components/DossierCoverActions';
-import { ChevronDown, ChevronUp, LayoutGrid } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
+import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useAppContext } from '@/lib/AppContext';
 
@@ -37,6 +38,7 @@ function addPageAudioToViewer(pages = []) {
 
 export default function Magazine() {
   const { setAppContext } = useAppContext();
+  const t = useStudioTranslation();
   const [searchParams] = useSearchParams();
   const dossierId = searchParams.get('dossier');
 
@@ -62,9 +64,9 @@ export default function Magazine() {
   const [currentDossierIndex, setCurrentDossierIndex] = useState(0);
   const [viewingDossier, setViewingDossier] = useState(null);
   const [lockedDossier, setLockedDossier] = useState(null);
+  const [selectionMenuOpen, setSelectionMenuOpen] = useState(false);
   // True landscape: width significantly larger than height (ratio > 1.2), not just a wide tablet in portrait
   const [isLandscape, setIsLandscape] = useState(window.innerWidth / window.innerHeight > 1.2);
-  const containerRef = useRef(null);
   const touchStartY = useRef(0);
   const touchEndY = useRef(0);
   const hasInitialized = useRef(false);
@@ -113,7 +115,7 @@ export default function Magazine() {
   };
 
   const handleKeyDown = (e) => {
-    if (viewingDossier) return;
+    if (viewingDossier || selectionMenuOpen) return;
     if (e.key === 'ArrowDown' && currentDossierIndex < dossiers.length - 1) {
       setCurrentDossierIndex(currentDossierIndex + 1);
     } else if (e.key === 'ArrowUp' && currentDossierIndex > 0) {
@@ -125,7 +127,7 @@ export default function Magazine() {
     const handler = (e) => handleKeyDown(e);
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [currentDossierIndex, viewingDossier, dossiers.length]);
+  }, [currentDossierIndex, viewingDossier, selectionMenuOpen, dossiers.length]);
 
   useEffect(() => {
     const handleResize = () => setIsLandscape(window.innerWidth / window.innerHeight > 1.2);
@@ -209,7 +211,6 @@ export default function Magazine() {
 
   return (
     <div
-      ref={containerRef}
       className="min-h-screen bg-neutral-900 pb-16"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
@@ -246,14 +247,17 @@ export default function Magazine() {
             <div className="absolute inset-0 bg-black" />
           )}
 
-          {/* Program toggle — top left */}
-          <Link
-            to="/Index"
-            onClick={(e) => e.stopPropagation()}
-            className="absolute top-[60px] left-4 z-20 w-9 h-9 bg-yellow-400 rounded-full flex items-center justify-center hover:bg-yellow-300 transition-colors lg:top-5 lg:left-[calc(50%-330px)] lg:w-8 lg:h-8 lg:rounded-md"
+          {/* Public dossier selection — platform navigation stays on the left */}
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setSelectionMenuOpen(true); }}
+            aria-label={t('Ouvrir la sélection', 'Open selection')}
+            title={t('Sélection des Dossiers', 'Dossier selection')}
+            className="dossier-selection-trigger absolute left-5 z-30 w-11 h-11 rounded-full border border-white/35 bg-black/85 text-white flex items-center justify-center shadow-lg hover:bg-black transition-colors"
+            style={{ top: 'calc(76px + env(safe-area-inset-top))' }}
           >
-            <LayoutGrid size={16} className="text-black lg:w-3.5 lg:h-3.5" />
-          </Link>
+            <Menu size={20} />
+          </button>
 
           {/* Classification + language — always visible on the cover */}
           {(currentDossier?.content_rating || currentDossier?.default_language || currentDossier?.original_language) && (
@@ -347,42 +351,79 @@ export default function Magazine() {
         </motion.div>
       </AnimatePresence>
 
-      {/* Navigation hints */}
-      {magazineSections.navigation_hints.visible && currentDossierIndex > 0 && (
-        <button
-          onClick={() => setCurrentDossierIndex(currentDossierIndex - 1)}
-          className="fixed left-1/2 -translate-x-1/2 text-white hover:text-white transition-colors z-10 drop-shadow-lg lg:left-[calc(50%+300px)] lg:top-24 lg:-translate-x-1/2"
-          style={{ top: 'calc(52px + env(safe-area-inset-top) + 16px)' }}
-        >
-          <ChevronUp size={28} className="lg:w-5 lg:h-5" />
-        </button>
-      )}
-      {magazineSections.navigation_hints.visible && currentDossierIndex < dossiers.length - 1 && (
-        <button
-          onClick={() => setCurrentDossierIndex(currentDossierIndex + 1)}
-          className="fixed bottom-20 left-4 text-white hover:text-white transition-colors z-10 drop-shadow-lg lg:left-[calc(50%+300px)] lg:bottom-20 lg:-translate-x-1/2"
-        >
-          <ChevronDown size={28} className="lg:w-5 lg:h-5" />
-        </button>
-      )}
-
-      {/* Dossier indicators */}
-      {magazineSections.dossier_indicators.visible && (
-        <div
-          className="fixed right-3 flex flex-col gap-1 z-10 overflow-hidden lg:right-auto lg:left-[calc(50%+300px)] lg:-translate-x-1/2 lg:gap-0.5"
-          style={{ top: 'calc(52px + env(safe-area-inset-top) + 100px)', maxHeight: 'calc(100vh - 52px - env(safe-area-inset-top) - 180px)' }}
-        >
-          {dossiers.map((_, idx) => (
-            <button
-              key={idx}
-              onClick={() => setCurrentDossierIndex(idx)}
-              className={`w-1 rounded-full transition-all flex-shrink-0 lg:w-0.5 ${
-                idx === currentDossierIndex ? 'bg-red-600 h-4 lg:h-3' : 'bg-white/60 h-1.5 lg:h-1'
-              }`}
-            />
-          ))}
-        </div>
-      )}
+      {/* Dossier selection drawer — replaces vertical arrows and indicators */}
+      <AnimatePresence>
+        {selectionMenuOpen && (
+          <motion.div
+            key="dossier-selection-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[80] bg-black/70"
+            style={{ top: 'calc(52px + env(safe-area-inset-top))' }}
+            onClick={() => setSelectionMenuOpen(false)}
+            onTouchStart={(event) => event.stopPropagation()}
+            onTouchMove={(event) => event.stopPropagation()}
+            onTouchEnd={(event) => event.stopPropagation()}
+          >
+            <motion.aside
+              initial={{ x: -360 }}
+              animate={{ x: 0 }}
+              exit={{ x: -360 }}
+              transition={{ duration: 0.22 }}
+              className="dossier-selection-panel absolute left-0 top-0 bottom-0 w-[min(88vw,380px)] max-w-full border-r border-white/15 flex flex-col shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-5 pt-6 pb-5 border-b border-white/10">
+                <div>
+                  <p className="text-[10px] uppercase tracking-[0.28em] text-white opacity-50">AISTAGE.ONE</p>
+                  <h2 className="mt-1 text-xl font-semibold text-white">{t('Sélection des Dossiers', 'Dossier selection')}</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectionMenuOpen(false)}
+                  aria-label={t('Fermer', 'Close')}
+                  className="w-10 h-10 rounded-full border border-white/20 text-white flex items-center justify-center hover:bg-white/10"
+                >
+                  <X size={19} />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-3 space-y-2">
+                {dossiers.map((item, index) => {
+                  const selected = index === currentDossierIndex;
+                  const thumbnail = item.cover_image_landscape || item.cover_image;
+                  return (
+                    <button
+                      key={item.id || index}
+                      type="button"
+                      aria-current={selected ? 'true' : undefined}
+                      onClick={() => {
+                        setCurrentDossierIndex(index);
+                        setSelectionMenuOpen(false);
+                      }}
+                      className="w-full flex items-center gap-3 p-3 text-left border border-white/10 transition-colors hover:bg-white/5"
+                      style={selected ? { borderColor: 'rgba(255,255,255,.5)', backgroundColor: 'rgba(255,255,255,.1)' } : undefined}
+                    >
+                      {thumbnail ? (
+                        <img src={thumbnail} alt="" className="w-16 h-20 object-cover bg-black shrink-0" />
+                      ) : (
+                        <div className="w-16 h-20 bg-white/5 border border-white/10 flex items-center justify-center text-white opacity-60 text-sm">
+                          {String(index + 1).padStart(2, '0')}
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-white font-medium leading-tight">{item.title || t('Sans titre', 'Untitled')}</p>
+                        {item.subtitle && <p className="mt-1 text-white opacity-60 text-xs truncate">{item.subtitle}</p>}
+                        {selected && <p className="mt-2 text-white opacity-50 text-[9px] uppercase tracking-[0.2em]">{t('À l’écran', 'Currently selected')}</p>}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.aside>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Subscribers-only access prompt */}
       {lockedDossier && (
@@ -418,7 +459,7 @@ export default function Magazine() {
         <DossierViewer
           pages={addPageAudioToViewer(viewingDossier.pages)}
           dossier={viewingDossier}
-          onClose={() => setViewingDossier(null)}
+          onClose={() => { setViewingDossier(null); setSelectionMenuOpen(true); }}
         />
       )}
     </div>
