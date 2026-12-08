@@ -41,7 +41,7 @@ function UploadControl({ label, accept, onUploaded }) {
     try {
       const result = await base44.integrations.Core.UploadFile({ file });
       if (!result?.file_url) throw new Error('Upload completed without a public URL.');
-      onUploaded(result.file_url, file);
+      await onUploaded(result.file_url, file);
       setMessage('Uploaded');
     } catch (error) {
       setMessage(error?.message || 'Upload failed');
@@ -62,6 +62,8 @@ function UploadControl({ label, accept, onUploaded }) {
 function MediaPreview({ value, kind = 'auto' }) {
   if (!value) return null;
   const clean = value.split('?')[0].toLowerCase();
+  const stream = kind !== 'image' && value.match(/^https:\/\/(customer-[a-z0-9]+\.cloudflarestream\.com)\/([a-f0-9]{32})\/manifest\/video\.m3u8(?:\?.*)?$/i);
+  if (stream) return <iframe src={`https://${stream[1]}/${stream[2]}/iframe`} title="Video preview" className="aspect-video max-h-56 w-full bg-black" allow="autoplay; fullscreen; picture-in-picture" allowFullScreen />;
   const looksVideo = kind === 'video' || (kind === 'auto' && /\.(mp4|webm|mov|m4v|ogg)$/.test(clean));
 
   return <div className="overflow-hidden border border-white/10 bg-black">
@@ -73,7 +75,7 @@ function MediaPreview({ value, kind = 'auto' }) {
   </div>;
 }
 
-function MediaUrlEditor({ label, value, onChange, accept = 'image/*,video/*', uploadLabel = 'Upload media', onFileUploaded, previewKind = 'auto' }) {
+function MediaUrlEditor({ label, value, onChange, accept = 'image/*,video/*', uploadLabel = 'Upload media', onFileUploaded, onUploadComplete, previewKind = 'auto' }) {
   return <Field label={label}>
     <div className="space-y-2">
       <MediaPreview value={value} kind={previewKind}/>
@@ -81,7 +83,8 @@ function MediaUrlEditor({ label, value, onChange, accept = 'image/*,video/*', up
       <UploadControl
         label={uploadLabel}
         accept={accept}
-        onUploaded={(url, file) => {
+        onUploaded={async (url, file) => {
+          if (onUploadComplete) return await onUploadComplete(url, file);
           onChange(url);
           onFileUploaded?.(file);
         }}
@@ -256,12 +259,34 @@ function FrenchLandingEditor({ record, kind, onSaved }) {
   const names = {eyebrow:'Sur-titre',title:'Titre',subtitle:'Sous-titre',body:'Description',button_1_label:'Bouton 1',button_2_label:'Bouton 2',button_1_url:'Message de réussite',button_2_url:'Message d’erreur',link_label:'Libellé du lien'};
   const hasMedia = isSection ? ['hero','studio','join_cast'].includes(record.section_key) : ['pillars','studio_tools','join_cast_roles'].includes(record.section_key);
   const set = (key,value) => setForm(previous=>({...previous,[key]:value}));
-  const save = async () => {
+  const table = isSection ? 'landing_sections' : 'landing_section_items';
+  const writeQueue = React.useRef(Promise.resolve());
+  const pendingWrites = React.useRef(0);
+  const persist = (patch, mediaOnly = false) => {
+    pendingWrites.current += 1;
     setSaving(true); setMessage('');
-    const {error} = await supabase.from(isSection?'landing_sections':'landing_section_items').update({fr_content:form}).eq('id',record.id);
-    setSaving(false);
-    if(error) setMessage(error.message);
-    else {setMessage('Version française enregistrée.'); onSaved();}
+    const job = writeQueue.current.then(async () => {
+      const { data: current, error: readError } = await supabase.from(table).select('fr_content').eq('id', record.id).single();
+      if (readError) throw readError;
+      const next = mediaOnly ? { ...(current.fr_content || {}), ...patch } : patch;
+      const { error } = await supabase.from(table).update({ fr_content: next }).eq('id', record.id).select('id').single();
+      if (error) throw error;
+      setMessage(mediaOnly ? 'Média français enregistré.' : 'Version française enregistrée.');
+      onSaved();
+    });
+    writeQueue.current = job.catch(() => {});
+    return job.catch(error => {
+      setMessage(error.message || 'Échec de l’enregistrement.');
+      throw error;
+    }).finally(() => {
+      pendingWrites.current -= 1;
+      if (!pendingWrites.current) setSaving(false);
+    });
+  };
+  const save = () => persist(form).catch(() => {});
+  const saveUploadedMedia = (patch) => {
+    setForm(previous => ({ ...previous, ...patch }));
+    return persist(patch, true);
   };
   return <div className="border border-white/15 bg-neutral-950 p-4">
     <p className="text-xs font-black uppercase tracking-widest text-teal-300">{record.section_key.replaceAll('_',' ')}</p>
@@ -276,8 +301,8 @@ function FrenchLandingEditor({ record, kind, onSaved }) {
         <Field label="Type de média français"><select className={input} value={form.media_type || record.media_type || 'image'} onChange={e=>set('media_type',e.target.value)}>
           <option value="image">Image</option><option value="video">Vidéo</option>{isSection && <option value="background_video">Vidéo de fond</option>}<option value="embed">Intégration</option>
         </select></Field>
-        <MediaUrlEditor label="Image / vidéo française" value={form.media_url || ''} onChange={v=>set('media_url',v)} accept="image/*,video/*" uploadLabel="Téléverser un média français" onFileUploaded={file=>set('media_type',file.type?.startsWith('video/')?'video':'image')}/>
-        <div className="md:col-span-2"><MediaUrlEditor label="Affiche vidéo française" value={form.poster_url || ''} onChange={v=>set('poster_url',v)} accept="image/*" uploadLabel="Téléverser une affiche" previewKind="image"/></div>
+        <MediaUrlEditor label="Image / vidéo française" value={form.media_url || ''} onChange={v=>set('media_url',v)} accept="image/*,video/*" uploadLabel="Téléverser un média français" previewKind={form.media_type || record.media_type || 'auto'} onUploadComplete={(url,file)=>saveUploadedMedia({media_url:url,media_type:(file.type?.startsWith('video/') || /\.(mp4|mov|webm|m4v|mkv|avi|mpeg|mpg|3gp|mxf)$/i.test(file.name || '') || /\/manifest\/video\.m3u8(?:\?|$)/i.test(url)) ? (isSection && (form.media_type || record.media_type) === 'background_video' ? 'background_video' : 'video') : 'image'})}/>
+        <div className="md:col-span-2"><MediaUrlEditor label="Affiche vidéo française" value={form.poster_url || ''} onChange={v=>set('poster_url',v)} accept="image/*" uploadLabel="Téléverser une affiche" previewKind="image" onUploadComplete={url=>saveUploadedMedia({poster_url:url})}/></div>
       </>}
     </div>
     <p className="mt-3 text-xs text-white/45">Les champs vides conservent le contenu original ou la traduction proposée. La version anglaise reste intacte.</p>
