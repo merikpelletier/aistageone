@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, X, Play, Pause, Mic, Users, Film, MapPin, Zap, Clapperboard, CheckCircle2, SkipForward } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Play, Pause, Mic, Users, Film, MapPin, Zap, Clapperboard, CheckCircle2, SkipForward } from 'lucide-react';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 
 const blockTypeConfig = {
@@ -202,15 +202,6 @@ export default function BlockPlayer({ blocks = [], characters = [], userBlocks =
           );
         })}
       </div>
-
-      {/* Close button */}
-      <button
-        onClick={onClose}
-        className="absolute z-[310] w-11 h-11 bg-black/60 rounded-full flex items-center justify-center text-white hover:bg-black/80 transition-colors"
-        style={{ top: 'calc(52px + env(safe-area-inset-top) + 8px)', right: '8px' }}
-      >
-        <X size={22} />
-      </button>
 
       {/* Media area */}
       <div className="flex-1 relative overflow-hidden" onClick={() => setShowInfo(v => !v)}>
