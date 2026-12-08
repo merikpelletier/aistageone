@@ -894,8 +894,9 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
             </button>
           ) : <div />}
           <button
-            className="text-white bg-white/10 rounded-full w-10 h-10 flex items-center justify-center text-xl"
+            className="absolute left-4 top-4 z-50 text-white bg-white/10 rounded-full w-10 h-10 flex items-center justify-center text-xl"
             onClick={() => setFullscreenImage(null)}
+            aria-label={t('Fermer l’image', 'Close image')}
           >✕</button>
         </div>
 
