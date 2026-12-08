@@ -12,7 +12,22 @@ export default function DesktopDossierPublishing({ userEmail, dossiers = [] }) {
   const qc = useQueryClient();
   const [deletingDossierId, setDeletingDossierId] = useState(null);
   const [editingDossier, setEditingDossier] = useState(undefined);
-  const [managingDossier, setManagingDossier] = useState(null);
+  const [managingDossier, setManagingDossier] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('studio-refresh-managing-dossier');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const openDossierManager = (dossier) => {
+    sessionStorage.setItem('studio-refresh-managing-dossier', JSON.stringify(dossier));
+    setManagingDossier(dossier);
+  };
+  const closeDossierManager = () => {
+    sessionStorage.removeItem('studio-refresh-managing-dossier');
+    setManagingDossier(null);
+  };
 
   // Only genuine dossier records, regardless of status or their source.
   const { data: memberDossiers = [], isLoading } = useQuery({
@@ -83,7 +98,7 @@ export default function DesktopDossierPublishing({ userEmail, dossiers = [] }) {
   return (
     <section className="pt-3">
       {managingDossier ? (
-        <MemberDossierPages dossier={managingDossier} userEmail={userEmail} onClose={() => setManagingDossier(null)} />
+        <MemberDossierPages dossier={managingDossier} userEmail={userEmail} onClose={closeDossierManager} />
       ) : editingDossier === undefined ? (
         <>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -126,7 +141,7 @@ export default function DesktopDossierPublishing({ userEmail, dossiers = [] }) {
                 </div>
               </div>
               <div className="mt-auto flex min-w-0 flex-wrap items-center gap-1.5 border-t border-white/10 px-3 py-2">
-                <button onClick={() => setManagingDossier(dossier)} className="inline-flex min-h-8 items-center gap-1 border border-white/20 px-2 py-1 text-[11px] font-semibold text-white hover:border-white/50"><Layers size={12} /> {t('Pages','Pages')}</button>
+                <button onClick={() => openDossierManager(dossier)} className="inline-flex min-h-8 items-center gap-1 border border-white/20 px-2 py-1 text-[11px] font-semibold text-white hover:border-white/50"><Layers size={12} /> {t('Pages','Pages')}</button>
                 <button onClick={() => setEditingDossier(dossier)} className="inline-flex min-h-8 items-center gap-1 border border-white/20 px-2 py-1 text-[11px] font-semibold text-white hover:border-white/50"><Edit3 size={12} /> {t('Edit','Edit')}</button>
                 <button onClick={() => deleteDossier(dossier)} disabled={deletingDossierId === dossier.id} className="inline-flex min-h-8 items-center gap-1 border border-red-500/40 px-2 py-1 text-[11px] font-semibold text-red-400 hover:border-red-400 hover:text-red-300 disabled:opacity-50">
                   {deletingDossierId === dossier.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />} {t('Delete','Delete')}
