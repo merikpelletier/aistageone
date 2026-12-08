@@ -131,7 +131,7 @@ export default function DesktopDossierPublishing({ userEmail, dossiers = [] }) {
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <div className="min-w-0">
                     <p className="line-clamp-2 break-words text-sm font-semibold leading-snug text-white">{dossier.title || t('Untitled dossier','Untitled dossier')}</p>
-                    <p className="mt-1 text-[11px] leading-snug text-white/45">{dossier.category ? dossier.category : t('Dossiers','Dossiers')}</p>
+                    <p className="mt-1 text-[11px] leading-snug text-white/45">{dossier.category ? t(dossier.category,dossier.category,'category') : t('Dossiers','Dossiers')}</p>
                   </div>
                   <div className="mt-auto flex flex-wrap gap-1 text-[10px] text-white/65">
                     <span className="border border-white/10 px-1.5 py-1">{dossier.access_level === 'subscribers' ? t('Subscribers only','Subscribers only') : t('Public','Public')}</span>
