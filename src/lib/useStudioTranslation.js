@@ -23,8 +23,8 @@ export function useStudioTranslation() {
       window.removeEventListener('storage', sync);
     };
   }, [location.pathname, location.search]);
-  const t = (key, fallback) => dictionary.has('ui:' + key)
-    ? translatedLabel(dictionary, 'ui', key, language)
+  const t = (key, fallback, namespace = 'ui') => dictionary.has(namespace + ':' + key)
+    ? translatedLabel(dictionary, namespace, key, language)
     : fallback;
   return t;
 }
