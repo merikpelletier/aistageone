@@ -105,7 +105,7 @@ export default function NovelReaderPage({
     <div className="novel-reader absolute inset-0 flex flex-col overflow-hidden pointer-events-auto" style={{...readerStyle,...readerBackgroundStyle}}>
       <style>{`
         .novel-reader {
-          background: var(--novel-bg);
+          background-color: var(--novel-bg);
           color: var(--novel-text);
         }
         .novel-reader-scroll {
@@ -116,6 +116,7 @@ export default function NovelReaderPage({
           color: var(--novel-text);
           font-family: var(--novel-body-font);
           font-size: clamp(1rem, 1.18vw, var(--novel-font-size));
+          font-weight: 400;
           line-height: var(--novel-line-height);
           letter-spacing: .006em;
           overflow-wrap: anywhere;
@@ -123,6 +124,7 @@ export default function NovelReaderPage({
         .novel-reader-prose p {
           margin: 0 0 var(--novel-paragraph-spacing);
           text-indent: 1.35em;
+          font-weight: 400;
         }
         .novel-reader-prose p:first-child {
           text-indent: 0;
@@ -135,11 +137,11 @@ export default function NovelReaderPage({
           padding: .09em .12em 0 0;
         }
         .novel-reader-prose strong {
-          color: #fff;
+          color: var(--novel-text);
           font-weight: 700;
         }
         .novel-reader-prose em {
-          color: var(--novel-accent);
+          color: var(--novel-text);
           font-style: italic;
         }
         .novel-reader-prose br {
@@ -176,13 +178,13 @@ export default function NovelReaderPage({
         }
       `}</style>
 
-      <div className="novel-reader-scroll absolute inset-x-0 top-0 overflow-y-auto overscroll-contain" style={{ bottom: 'calc(168px + env(safe-area-inset-bottom))', WebkitOverflowScrolling: 'touch' }}>
+      <div className="novel-reader-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ WebkitOverflowScrolling: 'touch' }}>
         <article className="mx-auto w-full px-6 sm:px-10 lg:px-14 pb-16" style={{ maxWidth: 'var(--novel-column-width)', paddingTop: 'calc(112px + env(safe-area-inset-top))' }}>
           <header className="text-center mb-10 sm:mb-14">
             <p className="text-[10px] sm:text-xs uppercase tracking-[.34em] mb-5" style={{color:'var(--novel-accent)'}}>
               {dossier?.title || 'Dans ta tête'}
             </p>
-            <p className="text-[10px] sm:text-xs uppercase tracking-[.28em] text-white/40 mb-4">
+            <p className="text-[10px] sm:text-xs uppercase tracking-[.28em] mb-4" style={{color:'var(--novel-accent)'}}>
               {heading.eyebrow}
             </p>
             <h1 className="text-[2.15rem] sm:text-5xl md:text-[3.5rem] leading-[1.12] font-normal tracking-[-.025em] text-balance" style={{fontFamily:'var(--novel-title-font)',color:'var(--novel-text)'}}>
@@ -254,22 +256,23 @@ export default function NovelReaderPage({
         </article>
       </div>
 
-      <footer className="absolute bottom-0 left-0 right-0 z-50 border-t backdrop-blur-xl" style={{borderColor:'color-mix(in srgb, var(--novel-accent) 28%, transparent)',background:'var(--novel-bg)',paddingBottom:'env(safe-area-inset-bottom)',boxShadow:'0 -12px 28px rgba(0,0,0,.16)'}}>
+      <footer className="relative z-30 shrink-0 border-t backdrop-blur-xl" style={{borderColor:'color-mix(in srgb, var(--novel-accent) 28%, transparent)',backgroundColor:'var(--novel-bg)',paddingBottom:'env(safe-area-inset-bottom)',boxShadow:'0 -8px 22px rgba(0,0,0,.08)'}}>
         <div className="mx-auto max-w-[820px] px-3 sm:px-8 pt-3 pb-3">
           <div className="flex items-center justify-between gap-3 mb-3">
             <button
               type="button"
               onClick={onOpenContents}
-              className="inline-flex items-center gap-2 text-xs sm:text-sm text-white/65 hover:text-white transition-colors"
+              className="inline-flex items-center gap-2 text-xs sm:text-sm transition-colors"
+              style={{color:'var(--novel-text)'}}
             >
               <BookOpen size={16} />
               <span>{t('Sommaire', 'Contents')}</span>
             </button>
-            <span className="text-[10px] sm:text-xs tabular-nums tracking-[.16em] text-white/40">
+            <span className="text-[10px] sm:text-xs tabular-nums tracking-[.16em]" style={{color:'var(--novel-accent)'}}>
               {String(pageNumber).padStart(2, '0')} / {String(totalPages).padStart(2, '0')}
             </span>
           </div>
-          <div className="h-px w-full bg-white/10 mb-3 overflow-hidden">
+          <div className="h-px w-full mb-3 overflow-hidden" style={{background:'color-mix(in srgb, var(--novel-text) 18%, transparent)'}}>
             <div className="h-full bg-[#78c6d1] transition-all duration-300" style={{ width: `${progress}%` }} />
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -277,11 +280,12 @@ export default function NovelReaderPage({
               type="button"
               onClick={onPrevious}
               disabled={!onPrevious}
-              className="min-w-0 flex items-center gap-2 rounded-md border border-white/10 px-3 py-2.5 text-left text-white/70 hover:text-white hover:border-white/25 disabled:opacity-25 disabled:cursor-not-allowed transition-colors"
+              className="min-w-0 flex items-center gap-2 rounded-md border px-3 py-2.5 text-left disabled:opacity-25 disabled:cursor-not-allowed transition-colors"
+              style={{color:'var(--novel-text)',borderColor:'color-mix(in srgb, var(--novel-text) 20%, transparent)'}}
             >
               <ChevronLeft size={18} className="shrink-0" />
               <span className="min-w-0">
-                <span className="block text-[9px] uppercase tracking-[.2em] text-white/35">{t('Précédent', 'Previous')}</span>
+                <span className="block text-[9px] uppercase tracking-[.2em]" style={{color:'var(--novel-accent)'}}>{t('Précédent', 'Previous')}</span>
                 <span className="block truncate text-xs sm:text-sm">{previousTitle || t('Début', 'Beginning')}</span>
               </span>
             </button>
@@ -289,10 +293,11 @@ export default function NovelReaderPage({
               type="button"
               onClick={onNext}
               disabled={!onNext}
-              className="min-w-0 flex items-center justify-end gap-2 rounded-md border border-[#78c6d1]/25 bg-[#78c6d1]/[.07] px-3 py-2.5 text-right text-white/85 hover:bg-[#78c6d1]/[.12] disabled:opacity-25 disabled:cursor-not-allowed transition-colors"
+              className="min-w-0 flex items-center justify-end gap-2 rounded-md border px-3 py-2.5 text-right disabled:opacity-25 disabled:cursor-not-allowed transition-colors"
+              style={{color:'var(--novel-text)',borderColor:'color-mix(in srgb, var(--novel-accent) 42%, transparent)',backgroundColor:'color-mix(in srgb, var(--novel-accent) 8%, transparent)'}}
             >
               <span className="min-w-0">
-                <span className="block text-[9px] uppercase tracking-[.2em] text-[#8ecbd4]/55">{t('Suivant', 'Next')}</span>
+                <span className="block text-[9px] uppercase tracking-[.2em]" style={{color:'var(--novel-accent)'}}>{t('Suivant', 'Next')}</span>
                 <span className="block truncate text-xs sm:text-sm">{nextTitle || t('Fin', 'End')}</span>
               </span>
               <ChevronRight size={18} className="shrink-0" />
