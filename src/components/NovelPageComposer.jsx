@@ -9,7 +9,7 @@ import { escapeNovelHtml, parseNovelBookContent, serializeNovelBookContent } fro
 
 const EMPTY_PAGE = { html: '<p><br /></p>', audioUrl: '' };
 
-export default function NovelPageComposer({ value = '', title = '', dossierTitle = '', dossierId = '', userEmail = '', onChange }) {
+export default function NovelPageComposer({ value = '', title = '', dossierTitle = '', dossierId = '', userEmail = '', pageOffset = 0, totalBookPages = 0, onChange }) {
   const t = useStudioTranslation();
   const [pages, setPages] = useState(() => {
     const initial = parseNovelBookContent(value);
@@ -35,6 +35,8 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
   })();
   const ttsDraftKey = `studio-tts-draft:${dossierId || 'novel'}:${activeIndex}`;
   const serializedLength = serializeNovelBookContent(pages).length;
+  const displayedPageNumber = Math.max(0, Number(pageOffset) || 0) + activeIndex + 1;
+  const displayedBookPageTotal = Math.max(displayedPageNumber, Number(totalBookPages) || 0, pages.length);
 
   const publishPages = (nextPages) => {
     setPages(nextPages);
@@ -458,7 +460,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
 
       <div className="sticky top-0 z-20 flex min-h-12 items-center justify-between gap-2 border border-teal-500/30 bg-neutral-950 px-2 py-1.5 shadow-lg">
         <button type="button" onClick={() => handlePageChange(activeIndex - 1)} disabled={activeIndex === 0} className="flex h-8 shrink-0 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30"><ChevronLeft size={15}/>{t('Previous', { fr: 'Précédente', en: 'Previous' })}</button>
-        <span className="min-w-0 text-center text-xs font-semibold tabular-nums text-teal-300">{t('Page', { fr: 'Page', en: 'Page' })} {activeIndex + 1} / {pages.length}</span>
+        <span className="min-w-0 text-center text-xs font-semibold tabular-nums text-teal-300">{t('Page', { fr: 'Page', en: 'Page' })} {displayedPageNumber} / {displayedBookPageTotal}</span>
         <button type="button" onClick={() => handlePageChange(activeIndex + 1)} disabled={activeIndex >= pages.length - 1} className="flex h-8 shrink-0 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30">{t('Next', { fr: 'Suivante', en: 'Next' })}<ChevronRight size={15}/></button>
         <label className="flex shrink-0 items-center gap-1 text-[10px] text-white/55">
           {t('Go to', { fr: 'Aller à', en: 'Go to' })}
@@ -468,7 +470,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
             onChange={event => handlePageChange(Number(event.target.value))}
             className="h-8 max-w-[76px] border border-white/20 bg-neutral-900 px-1 text-xs text-white"
           >
-            {pages.map((item, index) => <option key={index} value={index}>{index + 1}</option>)}
+            {pages.map((item, index) => <option key={index} value={index}>{(Number(pageOffset) || 0) + index + 1}</option>)}
           </select>
         </label>
         <button
@@ -559,7 +561,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
       {showTts && (
         <div className="mt-3 border border-teal-500/30 bg-neutral-950 p-2">
           <div className="mb-2 flex items-center justify-between px-2">
-            <p className="text-xs font-semibold text-teal-200">{t('Narration for this page', { fr: 'Narration de cette page', en: 'Narration for this page' })} · {activeIndex + 1}</p>
+            <p className="text-xs font-semibold text-teal-200">{t('Narration for this page', { fr: 'Narration de cette page', en: 'Narration for this page' })} · {displayedPageNumber}</p>
             <button type="button" onClick={() => setShowTts(false)} className="border border-white/15 px-2 py-1 text-xs text-white/70">{t('Back to chapter', { fr: 'Retour au chapitre', en: 'Back to chapter' })}</button>
           </div>
           <TextToSpeech
