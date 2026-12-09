@@ -655,8 +655,8 @@ function PageEditor({ dossier, pages, onClose }) {
 
               <div className="border border-white/10 bg-neutral-900/50 p-4 space-y-3">
                 <div>
-                  <label className="text-white text-sm font-medium block">🔊 Audio accompanying this page</label>
-                  <p className="text-white/45 text-xs mt-1">Add narration, music, an interview or ambience that plays while this page's image stays on screen.</p>
+                  <label className="text-white text-sm font-medium block">🔊 {[dossier.category, dossier.class].some(value => /^(novels?|nouvelles?)$/i.test(String(value || '').trim())) ? 'Chapter narration' : 'Audio accompanying this page'}</label>
+                  <p className="text-white/45 text-xs mt-1">{[dossier.category, dossier.class].some(value => /^(novels?|nouvelles?)$/i.test(String(value || '').trim())) ? 'Add this chapter’s narration here. Use the same Vault, upload or URL controls. Background music remains separate.' : 'Add narration, music, an interview or ambience that plays while this page\'s image stays on screen.'}</p>
                 </div>
                 {editingPage.audio_url && <audio src={editingPage.audio_url} controls preload="metadata" className="w-full" />}
                 <input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" onChange={handleAudioUpload} className="hidden" id="page-audio-upload" />
