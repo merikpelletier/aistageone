@@ -10,6 +10,7 @@ import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import DossierQuizEditor, { parseDossierQuiz } from '@/components/DossierQuizEditor';
 import VaultPickerModal from '@/components/studio/VaultPickerModal';
 import DossierEditorialEditor from '@/components/DossierEditorialEditor';
+import NovelPageComposer from '@/components/NovelPageComposer';
 import CloudflareStreamVideo, { isCloudflareStreamUrl } from '@/components/CloudflareStreamVideo';
 
 const isVideoMedia = (url = '') => isCloudflareStreamUrl(url) || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url);
@@ -27,6 +28,7 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
   const [uploading, setUploading] = useState('');
   const [detailsTab, setDetailsTab] = useState('media');
   const [vaultTarget, setVaultTarget] = useState(null);
+  const isNovelDossier = [dossier?.category, dossier?.class].some(value => /^(novels?|nouvelles?)$/i.test(String(value || '').trim()));
 
   const { data: pages = [], isLoading } = useQuery({
     queryKey: ['memberDossierPages', dossier.id],
@@ -247,6 +249,15 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
                     <p className="mb-3 text-sm text-white/60">{t('Credits page content','Credits page content')}</p>
                     <Textarea value={editingPage.content || ''} onChange={e => update('content', e.target.value)} placeholder={t("Credits text or notes","Credits text or notes")} rows={4} className="h-8 bg-neutral-900 border-white/10 text-white text-xs" />
                   </div>
+                ) : isNovelDossier && editingPage.page_type === 'text' ? (
+                  <NovelPageComposer
+                    value={editingPage.content || ''}
+                    title={editingPage.title || ''}
+                    dossierTitle={dossier.title || ''}
+                    dossierId={dossier.id}
+                    legacyAudioUrl={editingPage.audio_url || ''}
+                    onChange={value => setEditingPage(current => ({ ...current, content: value, audio_url: '' }))}
+                  />
                 ) : (
                   <Textarea value={editingPage.content || ''} onChange={e => update('content', e.target.value)} placeholder={t("Page text content","Page text content")} rows={3} className="h-8 bg-neutral-900 border-white/10 text-white text-xs" />
                 ))}
@@ -271,16 +282,15 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
                   </div>
                 </div>
 
-                <div className="border-t border-white/10 pt-4 lg:pt-5">
-                  <p className="mb-1 text-sm text-white/65">{[dossier.category, dossier.class].some(value => /^(novels?|nouvelles?)$/i.test(String(value || '').trim())) ? t('Chapter narration','Chapter narration') : t('Audio','Audio')}</p>
-                  {[dossier.category, dossier.class].some(value => /^(novels?|nouvelles?)$/i.test(String(value || '').trim())) && <p className="mb-2 text-xs text-white/40">{t('Narration for this chapter. Background music is managed separately.','Narration for this chapter. Background music is managed separately.')}</p>}
+                {!isNovelDossier && <div className="border-t border-white/10 pt-4 lg:pt-5">
+                  <p className="mb-1 text-sm text-white/65">{t('Audio','Audio')}</p>
                   <div className="flex flex-col gap-3 sm:flex-row">
                     <Input value={editingPage.audio_url || ''} onChange={e => update('audio_url', e.target.value)} placeholder={t("Audio URL","Audio URL")} className="h-8 bg-neutral-900 border-white/10 text-white text-xs" />
                     {vaultButtons('audio_url', [['audio', 'Vault audio']])}
                     <input id="member-page-audio" type="file" accept="audio/*" className="hidden" onChange={e => upload(e.target.files?.[0], 'audio_url')} />
                     <label htmlFor="member-page-audio" className="flex cursor-pointer items-center justify-center gap-2 border border-white/20 px-4 py-2 text-sm"><Upload size={14} />{uploading === 'audio_url' ? t('Uploading…','Uploading…') : t('Upload audio','Upload audio')}</label>
                   </div>
-                </div>
+                </div>}
                 </>}
               </div>
             </div>
