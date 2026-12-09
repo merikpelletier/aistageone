@@ -326,9 +326,21 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
 
   return (
     <>
+    {isNovelDossier && !external && (
+      <style>{`
+        .novel-reader-shell {
+          bottom: calc(56px + env(safe-area-inset-bottom)) !important;
+        }
+        @media (min-width: 768px) {
+          .novel-reader-shell {
+            bottom: calc(64px + env(safe-area-inset-bottom)) !important;
+          }
+        }
+      `}</style>
+    )}
     <div
       ref={containerRef}
-      className={`fixed bg-black z-30 ${appearance ? 'dossier-themed' : ''} ${isLandscape ? 'inset-0 flex items-center justify-center' : 'inset-x-0 top-0'}`}
+      className={`fixed bg-black z-30 ${appearance ? 'dossier-themed' : ''} ${isLandscape ? 'inset-0 flex items-center justify-center' : 'inset-x-0 top-0'} ${isNovelDossier && !external ? 'novel-reader-shell' : ''}`}
       style={{...appearanceStyle(appearance),...(isLandscape ? {} : { bottom: external ? 'env(safe-area-inset-bottom)' : 'calc(56px + env(safe-area-inset-bottom))' })}}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
