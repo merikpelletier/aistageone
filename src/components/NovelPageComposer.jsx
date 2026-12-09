@@ -176,26 +176,59 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
   const splitAtCursor = () => {
     const editor = editorRef.current;
     const selection = window.getSelection();
-    if (!editor || !selection?.rangeCount || !editor.contains(selection.anchorNode)) {
+    const liveRange = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    const savedRange = savedRangeRef.current;
+    const candidate = liveRange && editor?.contains(liveRange.commonAncestorContainer)
+      ? liveRange.cloneRange()
+      : savedRange && editor?.contains(savedRange.commonAncestorContainer)
+        ? savedRange.cloneRange()
+        : null;
+
+    if (!editor || !candidate) {
       toast.error(t('Place the cursor where the new page should begin.', { fr: 'Place le curseur à l’endroit où la nouvelle page doit commencer.', en: 'Place the cursor where the new page should begin.' }));
       return;
     }
-    const caret = selection.getRangeAt(0);
-    const whole = document.createRange();
-    whole.selectNodeContents(editor);
-    const before = whole.cloneRange();
-    before.setEnd(caret.startContainer, caret.startOffset);
-    const after = whole.cloneRange();
-    after.setStart(caret.endContainer, caret.endOffset);
+
+    // A page break is a split at the start of a selection, never a deletion of selected text.
+    if (!candidate.collapsed) candidate.collapse(true);
+    const before = document.createRange();
+    before.selectNodeContents(editor);
+    before.setEnd(candidate.startContainer, candidate.startOffset);
+    const after = document.createRange();
+    after.selectNodeContents(editor);
+    after.setStart(candidate.startContainer, candidate.startOffset);
+
     const beforeHolder = document.createElement('div');
     const afterHolder = document.createElement('div');
     beforeHolder.appendChild(before.cloneContents());
     afterHolder.appendChild(after.cloneContents());
+
+    const hasContent = holder => Boolean(
+      holder.textContent?.trim() ||
+      holder.querySelector('img,video,audio,figure,svg,hr')
+    );
+
+    if (!hasContent(afterHolder)) {
+      toast.error(t('There is no text after the cursor. Move the cursor before the passage that should start on the next page.', {
+        fr: 'Il n’y a aucun texte après le curseur. Place-le avant le passage qui doit commencer sur la page suivante.',
+        en: 'There is no text after the cursor. Move the cursor before the passage that should start on the next page.'
+      }));
+      return;
+    }
+    if (!hasContent(beforeHolder)) {
+      toast.error(t('Place the cursor after some text on this page.', {
+        fr: 'Place le curseur après une partie du texte de cette page.',
+        en: 'Place the cursor after some text on this page.'
+      }));
+      return;
+    }
+
     const nextPages = captureCurrentPage();
     nextPages[activeIndex] = { ...nextPages[activeIndex], html: beforeHolder.innerHTML || '<p><br /></p>' };
     nextPages.splice(activeIndex + 1, 0, { html: afterHolder.innerHTML || '<p><br /></p>', audioUrl: '' });
     publishPages(nextPages);
     setActiveIndex(activeIndex + 1);
+    savedRangeRef.current = null;
   };
 
   const deleteCurrentPage = () => {
@@ -233,7 +266,24 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
           <p className="text-sm font-medium text-white">{t('Book page editor', { fr: 'Éditeur des pages du livre', en: 'Book page editor' })}</p>
           <p className="text-[11px] text-white/45">{t('Fixed 6 × 9 inch page · 2:3 proportions', { fr: 'Page fixe 6 × 9 pouces · proportions 2:3', en: 'Fixed 6 × 9 inch page · 2:3 proportions' })}</p>
         </div>
-        <span className="text-xs tabular-nums text-teal-300">{t('Page', { fr: 'Page', en: 'Page' })} {activeIndex + 1} / {pages.length}</span>
+      </div>
+
+      <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border border-teal-500/30 bg-neutral-950 p-2 shadow-lg">
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => handlePageChange(activeIndex - 1)} disabled={activeIndex === 0} className="flex h-9 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30"><ChevronLeft size={15}/>{t('Previous', { fr: 'Précédente', en: 'Previous' })}</button>
+          <span className="min-w-[76px] text-center text-xs font-semibold tabular-nums text-teal-300">{t('Page', { fr: 'Page', en: 'Page' })} {activeIndex + 1} / {pages.length}</span>
+          <button type="button" onClick={() => handlePageChange(activeIndex + 1)} disabled={activeIndex >= pages.length - 1} className="flex h-9 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30">{t('Next', { fr: 'Suivante', en: 'Next' })}<ChevronRight size={15}/></button>
+        </div>
+        <div className="flex max-w-full items-center gap-1 overflow-x-auto">
+          {pages.map((item, index) => {
+            const excerpt = String(item.html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').trim();
+            return (
+              <button key={index} type="button" onClick={() => handlePageChange(index)} aria-current={index === activeIndex ? 'page' : undefined} title={excerpt.slice(0, 90) || t('Empty page', { fr: 'Page vide', en: 'Empty page' })} className={`flex h-8 min-w-8 items-center justify-center border px-2 text-xs tabular-nums ${index === activeIndex ? 'border-teal-400 bg-teal-400/15 text-teal-200' : 'border-white/15 text-white/65 hover:border-white/40'}`}>
+                {index + 1}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(260px,390px)_minmax(0,1fr)]">
@@ -309,11 +359,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
-            <div className="flex items-center gap-1">
-              <button type="button" onClick={() => handlePageChange(activeIndex - 1)} disabled={activeIndex === 0} className="flex h-8 items-center gap-1 border border-white/15 px-2 text-xs disabled:opacity-30"><ChevronLeft size={15}/>{t('Previous',{fr:'Précédente',en:'Previous'})}</button>
-              <button type="button" onClick={() => handlePageChange(activeIndex + 1)} disabled={activeIndex >= pages.length - 1} className="flex h-8 items-center gap-1 border border-white/15 px-2 text-xs disabled:opacity-30">{t('Next',{fr:'Suivante',en:'Next'})}<ChevronRight size={15}/></button>
-            </div>
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-3">
             <button type="button" onClick={deleteCurrentPage} disabled={pages.length === 1} className="flex h-8 items-center gap-1 border border-red-500/25 px-2 text-xs text-red-300 disabled:opacity-30"><Trash2 size={13}/>{t('Delete page',{fr:'Supprimer la page',en:'Delete page'})}</button>
           </div>
 
