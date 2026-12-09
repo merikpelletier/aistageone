@@ -49,9 +49,12 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
       if (id) return base44.entities.DossierPage.update(id, payload);
       return base44.entities.DossierPage.create(payload);
     },
-    onSuccess: () => {
+    onSuccess: (savedPage, submittedPage) => {
       refresh();
-      setEditingPage(null);
+      const savedId = savedPage?.id || savedPage?.data?.id || savedPage?.record?.id;
+      if (!submittedPage?.id && savedId) {
+        setEditingPage(current => current ? { ...current, id: savedId } : current);
+      }
       toast.success(t('Page saved.','Page saved.'));
     },
     onError: (e) => {
