@@ -21,7 +21,7 @@ function isVideoUrl(url = '') {
 export default function NovelReaderPage({
   dossier, page, pageNumber = 1, totalPages = 1, previousTitle = '', nextTitle = '',
   onPrevious, onNext, onOpenContents, mediaUrl = '', images = [], audioUrl = '',
-  appearance: appearanceValue = null, onImageClick,
+  appearance: appearanceValue = null, onImageClick, onPageCountChange,
 }) {
   const t = useStudioTranslation();
   const design = appearanceValue || {};
@@ -148,8 +148,10 @@ export default function NovelReaderPage({
 
       measure.remove();
       if (cancelled || run !== paginationRunRef.current) return;
-      setRenderedPages(output.length ? output : [{ html: '<p><br></p>', audioUrl: '' }]);
-      setCurrentPage(index => Math.min(index, Math.max(0, output.length - 1)));
+      const nextRenderedPages = output.length ? output : [{ html: '<p><br></p>', audioUrl: '' }];
+      setRenderedPages(nextRenderedPages);
+      onPageCountChange?.(page?.id, nextRenderedPages.length);
+      setCurrentPage(index => Math.min(index, Math.max(0, nextRenderedPages.length - 1)));
     };
 
     const timer = window.setTimeout(paginate, 80);
@@ -160,7 +162,7 @@ export default function NovelReaderPage({
       window.clearTimeout(timer);
       observer?.disconnect();
     };
-  }, [sourcePages, design.readerFontSize, design.readerLineHeight, design.bodyFont, design.paragraphSpacing, mediaUrl, images.length]);
+  }, [sourcePages, design.readerFontSize, design.readerLineHeight, design.bodyFont, design.paragraphSpacing, mediaUrl, images.length, page?.id, onPageCountChange]);
 
   useEffect(() => {
     setAudioPlaying(false);
