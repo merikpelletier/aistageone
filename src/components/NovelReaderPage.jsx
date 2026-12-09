@@ -67,10 +67,10 @@ export default function NovelReaderPage({
   onImageClick,
 }) {
   const t = useStudioTranslation();
+  const design = appearanceValue || {};
   const heading = getNovelHeading(page?.title || '');
   const formattedContent = formatNovelContent(page?.content || '', design.sceneSeparator || 'ornament');
   const progress = totalPages > 0 ? Math.min(100, Math.max(0, (pageNumber / totalPages) * 100)) : 0;
-  const design = appearanceValue || {};
   const fontFamilies = {
     serif: "Georgia, 'Times New Roman', serif",
     sans: "Arial, Helvetica, sans-serif",
@@ -91,9 +91,18 @@ export default function NovelReaderPage({
     '--novel-column-width': `${design.readerMaxWidth || 820}px`,
     '--novel-drop-cap-size': design.dropCaps === false ? '0' : '3.45em',
   };
+  const readerBackgroundStyle = design.backgroundImage
+    ? {
+        backgroundImage: `linear-gradient(${design.background || '#0B1015'}A6, ${design.background || '#0B1015'}A6), url(${JSON.stringify(design.backgroundImage)})`,
+        backgroundColor: design.background || '#0B1015',
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat',
+      }
+    : { backgroundColor: design.background || '#0B1015' };
 
   return (
-    <div className="novel-reader absolute inset-0 flex flex-col overflow-hidden pointer-events-auto" style={readerStyle}>
+    <div className="novel-reader absolute inset-0 flex flex-col overflow-hidden pointer-events-auto" style={{...readerStyle,...readerBackgroundStyle}}>
       <style>{`
         .novel-reader {
           background: var(--novel-bg);
