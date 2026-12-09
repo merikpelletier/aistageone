@@ -9,11 +9,10 @@ import { escapeNovelHtml, parseNovelBookContent, serializeNovelBookContent } fro
 
 const EMPTY_PAGE = { html: '<p><br /></p>', audioUrl: '' };
 
-export default function NovelPageComposer({ value = '', title = '', dossierTitle = '', dossierId = '', legacyAudioUrl = '', userEmail = '', onChange }) {
+export default function NovelPageComposer({ value = '', title = '', dossierTitle = '', dossierId = '', userEmail = '', onChange }) {
   const t = useStudioTranslation();
   const [pages, setPages] = useState(() => {
     const initial = parseNovelBookContent(value);
-    if (legacyAudioUrl && initial[0] && !initial[0].audioUrl) initial[0] = { ...initial[0], audioUrl: legacyAudioUrl };
     return initial.length ? initial : [{ ...EMPTY_PAGE }];
   });
   const [activeIndex, setActiveIndex] = useState(0);
