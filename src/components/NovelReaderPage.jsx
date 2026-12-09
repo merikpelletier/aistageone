@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronLeft, ChevronRight, Pause, Play, AudioLines } from 'lucide-react';
 import CloudflareStreamVideo, { isCloudflareStreamUrl } from '@/components/CloudflareStreamVideo';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
@@ -26,16 +26,20 @@ export default function NovelReaderPage({
   const t = useStudioTranslation();
   const design = appearanceValue || {};
   const heading = getNovelHeading(page?.title || '');
-  const bookPages = useMemo(() => parseNovelBookContent(page?.content || ''), [page?.content]);
+  const sourcePages = useMemo(() => parseNovelBookContent(page?.content || ''), [page?.content]);
+  const [renderedPages, setRenderedPages] = useState(sourcePages);
   const [currentPage, setCurrentPage] = useState(0);
+  const bookFrameRef = useRef(null);
+  const proseRef = useRef(null);
+  const paginationRunRef = useRef(0);
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [audioExpanded, setAudioExpanded] = useState(false);
   const [audioTime, setAudioTime] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
   const audioRef = React.useRef(null);
   const touchStart = React.useRef(null);
-  const activePage = bookPages[Math.min(currentPage, bookPages.length - 1)] || { html: '', audioUrl: '' };
-  const activeAudio = activePage.audioUrl || (currentPage === 0 ? audioUrl : '');
+  const activePage = renderedPages[Math.min(currentPage, renderedPages.length - 1)] || { html: '', audioUrl: '' };
+  const activeAudio = activePage.audioUrl || '';
   const fontFamilies = {
     serif: "Georgia, 'Times New Roman', serif",
     sans: "Arial, Helvetica, sans-serif",
@@ -59,6 +63,7 @@ export default function NovelReaderPage({
 
   useEffect(() => {
     setCurrentPage(0);
+    setRenderedPages(sourcePages);
     setAudioExpanded(false);
     setAudioPlaying(false);
     setAudioTime(0);
@@ -67,7 +72,94 @@ export default function NovelReaderPage({
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
     }
-  }, [page?.id]);
+  }, [page?.id, sourcePages]);
+
+  useEffect(() => {
+    const frame = bookFrameRef.current;
+    const prose = proseRef.current;
+    if (!frame || !prose) return;
+    const run = ++paginationRunRef.current;
+    let cancelled = false;
+
+    const paginate = () => {
+      if (cancelled || run !== paginationRunRef.current) return;
+      const style = window.getComputedStyle(prose);
+      const height = prose.clientHeight;
+      const width = prose.clientWidth;
+      if (!height || !width) return;
+
+      const measure = document.createElement('div');
+      measure.style.cssText = [
+        'position:fixed','left:-100000px','top:0','visibility:hidden','pointer-events:none',
+        'box-sizing:border-box',`width:${width}px`,`font-family:${style.fontFamily}`,
+        `font-size:${style.fontSize}`,`font-weight:${style.fontWeight}`,
+        `line-height:${style.lineHeight}`,`letter-spacing:${style.letterSpacing}`,'overflow-wrap:anywhere'
+      ].join(';');
+      document.body.appendChild(measure);
+
+      const output = [];
+      sourcePages.forEach(sourcePage => {
+        const parsed = new DOMParser().parseFromString(sourcePage.html || '<p><br></p>', 'text/html');
+        const blocks = Array.from(parsed.body.childNodes).filter(node => node.nodeType === 1 || (node.nodeType === 3 && node.textContent.trim()));
+        let current = [];
+        let audioPending = sourcePage.audioUrl || '';
+        const fits = html => {
+          measure.innerHTML = html || '<p><br></p>';
+          return measure.scrollHeight <= height;
+        };
+        const flush = () => {
+          if (!current.length) return;
+          output.push({ html: current.join(''), audioUrl: audioPending });
+          audioPending = '';
+          current = [];
+        };
+
+        blocks.forEach(node => {
+          const html = node.nodeType === 1 ? node.outerHTML : `<p>${node.textContent}</p>`;
+          if (fits([...current, html].join(''))) {
+            current.push(html);
+            return;
+          }
+          if (current.length) flush();
+          if (fits(html)) {
+            current.push(html);
+            return;
+          }
+
+          const text = (node.textContent || '').trim();
+          const words = text.split(/\s+/).filter(Boolean);
+          const tag = node.nodeType === 1 && ['P','H2','H3','H4','BLOCKQUOTE'].includes(node.tagName) ? node.tagName.toLowerCase() : 'p';
+          let chunk = '';
+          words.forEach(word => {
+            const candidate = chunk ? chunk + ' ' + word : word;
+            const trial = `<${tag}>${candidate}</${tag}>`;
+            if (chunk && !fits([...current, trial].join(''))) {
+              current.push(`<${tag}>${chunk}</${tag}>`);
+              flush();
+              chunk = word;
+            } else chunk = candidate;
+          });
+          if (chunk) current.push(`<${tag}>${chunk}</${tag}>`);
+        });
+        flush();
+        if (!blocks.length) output.push({ html: '<p><br></p>', audioUrl: audioPending });
+      });
+
+      measure.remove();
+      if (cancelled || run !== paginationRunRef.current) return;
+      setRenderedPages(output.length ? output : [{ html: '<p><br></p>', audioUrl: '' }]);
+      setCurrentPage(index => Math.min(index, Math.max(0, output.length - 1)));
+    };
+
+    const timer = window.setTimeout(paginate, 80);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => paginate()) : null;
+    observer?.observe(frame);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      observer?.disconnect();
+    };
+  }, [sourcePages, design.readerFontSize, design.readerLineHeight, design.bodyFont, design.paragraphSpacing, mediaUrl, images.length]);
 
   useEffect(() => {
     setAudioPlaying(false);
@@ -81,7 +173,7 @@ export default function NovelReaderPage({
   }, [activeAudio]);
 
   const goNext = () => {
-    if (currentPage < bookPages.length - 1) setCurrentPage(value => value + 1);
+    if (currentPage < renderedPages.length - 1) setCurrentPage(value => value + 1);
     else onNext?.();
   };
   const goPrevious = () => {
@@ -163,7 +255,7 @@ export default function NovelReaderPage({
         onTouchMove={event => event.stopPropagation()}
         onTouchEnd={event => { event.stopPropagation(); onTouchEnd(event); }}
       >
-        <div className="novel-book-frame" style={{
+        <div ref={bookFrameRef} className="novel-book-frame" style={{
           '--novel-paper-image': design.backgroundImage ? `url(${JSON.stringify(design.backgroundImage)})` : 'none',
         }}>
           <div className="novel-book-page flex flex-col">
@@ -182,7 +274,7 @@ export default function NovelReaderPage({
                   : <img src={mediaUrl} alt="" className="mx-auto max-h-40 max-w-full object-contain cursor-zoom-in" onClick={() => onImageClick?.(mediaUrl)} />}
               </figure>
             )}
-            <div className="novel-book-prose min-h-0 flex-1 overflow-hidden" dangerouslySetInnerHTML={{__html:activePage.html}} />
+            <div ref={proseRef} className="novel-book-prose min-h-0 flex-1 overflow-hidden" dangerouslySetInnerHTML={{__html:activePage.html}} />
             {currentPage === 0 && images.length > 0 && (
               <div className="mt-2 flex shrink-0 gap-2 overflow-hidden">
                 {images.slice(0,2).map((url,index) => <img key={url+index} src={url} alt="" className="max-h-20 max-w-[48%] object-contain cursor-zoom-in" onClick={() => onImageClick?.(url)} />)}
@@ -226,7 +318,7 @@ export default function NovelReaderPage({
               <button type="button" disabled={!activeAudio} onClick={() => setAudioExpanded(value => !value)} className="disabled:opacity-30" aria-label={t('Commandes audio',{fr:'Commandes audio',en:'Audio controls'})}><AudioLines size={17}/></button>
               <button type="button" onClick={goNext} aria-label={t('Page suivante',{fr:'Page suivante',en:'Next page'})}><ChevronRight size={20}/></button>
             </div>
-            <span className="text-[10px] tabular-nums" style={{color:'var(--novel-accent)'}}>{currentPage + 1}/{bookPages.length}</span>
+            <span className="text-[10px] tabular-nums" style={{color:'var(--novel-accent)'}}>{currentPage + 1}/{renderedPages.length}</span>
           </div>
         </div>
       </footer>
