@@ -272,7 +272,8 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
                 </div>
 
                 <div className="border-t border-white/10 pt-4 lg:pt-5">
-                  <p className="mb-2 text-sm text-white/65">{t('Audio','Audio')}</p>
+                  <p className="mb-1 text-sm text-white/65">{[dossier.category, dossier.class].some(value => /^(novels?|nouvelles?)$/i.test(String(value || '').trim())) ? t('Chapter narration','Chapter narration') : t('Audio','Audio')}</p>
+                  {[dossier.category, dossier.class].some(value => /^(novels?|nouvelles?)$/i.test(String(value || '').trim())) && <p className="mb-2 text-xs text-white/40">{t('Narration for this chapter. Background music is managed separately.','Narration for this chapter. Background music is managed separately.')}</p>}
                   <div className="flex flex-col gap-3 sm:flex-row">
                     <Input value={editingPage.audio_url || ''} onChange={e => update('audio_url', e.target.value)} placeholder={t("Audio URL","Audio URL")} className="h-8 bg-neutral-900 border-white/10 text-white text-xs" />
                     {vaultButtons('audio_url', [['audio', 'Vault audio']])}
