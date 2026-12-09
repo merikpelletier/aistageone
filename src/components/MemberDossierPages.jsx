@@ -287,6 +287,7 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
                     title={editingPage.title || ''}
                     dossierTitle={dossier.title || ''}
                     dossierId={dossier.id}
+                    userEmail={userEmail}
                     legacyAudioUrl={editingPage.audio_url || ''}
                     onChange={value => setEditingPage(current => ({ ...current, content: value, audio_url: '' }))}
                   />
