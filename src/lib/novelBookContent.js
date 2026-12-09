@@ -7,6 +7,7 @@ export const NOVEL_BOOK_FORMAT = Object.freeze({
 const PAGE_ATTRIBUTE = 'data-novel-book-page';
 const AUDIO_ATTRIBUTE = 'data-novel-audio-url';
 const MANUAL_BREAK_ATTRIBUTE = 'data-novel-manual-break';
+const AUDIO_MARKER_ATTRIBUTE = 'data-novel-page-audio';
 const BLOCK_TAGS = new Set(['P', 'H2', 'H3', 'H4', 'BLOCKQUOTE', 'UL', 'OL', 'FIGURE', 'IMG', 'VIDEO', 'HR', 'DIV']);
 
 export function escapeNovelHtml(value = '') {
@@ -133,14 +134,25 @@ export function parseNovelBookContent(content = '') {
   if (typeof DOMParser === 'undefined') return [{ html: source, audioUrl: '' }];
 
   const document = new DOMParser().parseFromString(source, 'text/html');
-  const storedPages = Array.from(document.body.children).filter(element => element.hasAttribute(PAGE_ATTRIBUTE));
+  const storedPages = Array.from(document.body.children).filter(element =>
+    element.hasAttribute(PAGE_ATTRIBUTE) ||
+    (element.tagName === 'SECTION' && (
+      element.hasAttribute(AUDIO_ATTRIBUTE) ||
+      element.querySelector(`audio[${AUDIO_MARKER_ATTRIBUTE}="true"]`)
+    ))
+  );
 
   if (storedPages.length) {
-    return storedPages.map(element => ({
-      html: sanitizeNovelHtml(element.innerHTML || '<p><br /></p>'),
-      audioUrl: safeMediaUrl(element.getAttribute(AUDIO_ATTRIBUTE) || ''),
-      manualBreakBefore: element.getAttribute(MANUAL_BREAK_ATTRIBUTE) === 'true',
-    }));
+    return storedPages.map(element => {
+      const audioMarker = element.querySelector(`audio[${AUDIO_MARKER_ATTRIBUTE}="true"]`);
+      const audioUrl = safeMediaUrl(element.getAttribute(AUDIO_ATTRIBUTE) || audioMarker?.getAttribute('src') || '');
+      audioMarker?.remove();
+      return {
+        html: sanitizeNovelHtml(element.innerHTML || '<p><br /></p>'),
+        audioUrl,
+        manualBreakBefore: element.getAttribute(MANUAL_BREAK_ATTRIBUTE) === 'true',
+      };
+    });
   }
 
   const blocks = [];
@@ -154,7 +166,8 @@ export function serializeNovelBookContent(pages = []) {
     const audioUrl = safeMediaUrl(page?.audioUrl || '');
     const audioAttribute = audioUrl ? ` ${AUDIO_ATTRIBUTE}="${escapeNovelHtml(audioUrl)}"` : '';
     const manualBreakAttribute = page?.manualBreakBefore ? ` ${MANUAL_BREAK_ATTRIBUTE}="true"` : '';
+    const audioMarker = audioUrl ? `<audio ${AUDIO_MARKER_ATTRIBUTE}="true" class="novel-page-audio-marker" src="${escapeNovelHtml(audioUrl)}"></audio>` : '';
     const html = sanitizeNovelHtml(page?.html || '<p><br /></p>');
-    return `<section ${PAGE_ATTRIBUTE}="true"${audioAttribute}${manualBreakAttribute}>${html}</section>`;
+    return `<section ${PAGE_ATTRIBUTE}="true"${audioAttribute}${manualBreakAttribute}>${audioMarker}${html}</section>`;
   }).join('');
 }
