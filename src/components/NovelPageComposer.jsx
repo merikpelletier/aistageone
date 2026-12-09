@@ -150,7 +150,9 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
     const editor = editorRef.current;
     const frame = pageFrameRef.current;
     if (!editor || !frame || !editor.clientHeight || !editor.clientWidth) return 0;
-    const tail = sourcePages.slice(activeIndex);
+    const nextBoundaryIndex = sourcePages.findIndex((item, index) => index > activeIndex && item.manualBreakBefore);
+    const tailEnd = nextBoundaryIndex < 0 ? sourcePages.length : nextBoundaryIndex;
+    const tail = sourcePages.slice(activeIndex, tailEnd);
     if (editor.scrollHeight <= editor.clientHeight + 2 && tail.length <= 1) return 0;
 
     const caretOffset = getCaretTextOffset(editor);
@@ -223,6 +225,9 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
       output.push({ html: '<p><br /></p>', audioUrl: audioByPage[output.length] || '' });
     }
     if (!output.length) output.push({ ...EMPTY_PAGE, audioUrl: audioByPage[0] || '' });
+    if (sourcePages[activeIndex]?.manualBreakBefore && output[0]) {
+      output[0] = { ...output[0], manualBreakBefore: true };
+    }
 
     const nextPages = [...sourcePages.slice(0, activeIndex), ...output, ...sourcePages.slice(activeIndex + tail.length)];
     const insertedCount = Math.max(0, output.length - tail.length);
@@ -386,7 +391,10 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
   const addPage = () => {
     const nextPages = captureCurrentPage();
     const nextIndex = activeIndex + 1;
-    nextPages.splice(nextIndex, 0, { ...EMPTY_PAGE });
+    if (nextPages[nextIndex]) {
+      nextPages[nextIndex] = { ...nextPages[nextIndex], manualBreakBefore: true };
+    }
+    nextPages.splice(nextIndex, 0, { ...EMPTY_PAGE, manualBreakBefore: true });
     publishPages(nextPages);
     setActiveIndex(nextIndex);
   };
