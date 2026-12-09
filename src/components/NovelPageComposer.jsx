@@ -333,7 +333,8 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
   };
 
   const setActiveAudio = (url) => {
-    const nextPages = pages.map((item, index) => index === activeIndex ? { ...item, audioUrl: url } : item);
+    const currentPages = captureCurrentPage();
+    const nextPages = currentPages.map((item, index) => index === activeIndex ? { ...item, audioUrl: url } : item);
     publishPages(nextPages);
   };
 
@@ -558,7 +559,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
       {showTts && (
         <div className="mt-3 border border-teal-500/30 bg-neutral-950 p-2">
           <div className="mb-2 flex items-center justify-between px-2">
-            <p className="text-xs font-semibold text-teal-200">{t('Narration for this chapter', { fr: 'Narration de ce chapitre', en: 'Narration for this chapter' })} · {activeIndex + 1}</p>
+            <p className="text-xs font-semibold text-teal-200">{t('Narration for this page', { fr: 'Narration de cette page', en: 'Narration for this page' })} · {activeIndex + 1}</p>
             <button type="button" onClick={() => setShowTts(false)} className="border border-white/15 px-2 py-1 text-xs text-white/70">{t('Back to chapter', { fr: 'Retour au chapitre', en: 'Back to chapter' })}</button>
           </div>
           <TextToSpeech
