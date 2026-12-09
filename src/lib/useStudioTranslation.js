@@ -23,8 +23,14 @@ export function useStudioTranslation() {
       window.removeEventListener('storage', sync);
     };
   }, [location.pathname, location.search]);
-  const t = (key, fallback, namespace = 'ui') => dictionary.has(namespace + ':' + key)
-    ? translatedLabel(dictionary, namespace, key, language)
-    : fallback;
+  const t = (key, fallback, namespace = 'ui') => {
+    const entry = dictionary.get(namespace + ':' + key);
+    if (fallback && typeof fallback === 'object') {
+      return entry?.translations?.[language] || fallback[language] || fallback.fr || fallback.en || key;
+    }
+    return entry
+      ? translatedLabel(dictionary, namespace, key, language)
+      : fallback;
+  };
   return t;
 }
