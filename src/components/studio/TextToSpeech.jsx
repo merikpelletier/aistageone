@@ -22,24 +22,55 @@ const BASE_EMOTIONS = [
 const ELEVEN_TAGS = { excited: '[excited]', whispers: '[whispers]', sighs: '[sighs]', laughs: '[laughs]', sad: '[sad]', angry: '[angry]' };
 const INWORLD_TAGS = { excited: '[say excitedly]', whispers: '[whisper in a hushed style]', sighs: '[sigh]', laughs: '[laugh]', sad: '[say sadly with deliberate pauses in a low voice]', angry: '[say angrily with forceful emphasis]' };
 
-export default function TextToSpeech({ onComplete, onClose, productionMethod = null, block = null, character = null, episodePageId, blockId, user, embedded = false, inline = false }) {
+function readTextToSpeechDraft(key) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key) || 'null');
+    return saved?.version === 1 ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+export default function TextToSpeech({ onComplete, onClose, productionMethod = null, block = null, character = null, episodePageId, blockId, user, embedded = false, inline = false, draftKey: draftKeyProp = null, initialText = '', initialLanguageCode = 'en' }) {
   const t = useStudioTranslation();
+  const draftKey = draftKeyProp || `studio-tts-draft:${user?.id || user?.email || 'guest'}`;
+  const [initialDraft] = useState(() => readTextToSpeechDraft(draftKey));
   const showContext = productionMethod && block;
   const textAreaRef = useRef(null);
-  const [voice, setVoice] = useState(character?.voice_id || 'Rachel');
-  const [text, setText] = useState('');
-  const [stability, setStability] = useState(0.5);
-  const [style, setStyle] = useState(0);
-  const [speed, setSpeed] = useState(1);
-  const [languageCode, setLanguageCode] = useState('en');
+  const [voice, setVoice] = useState(() => initialDraft?.voice || character?.voice_id || 'Rachel');
+  const [text, setText] = useState(() => initialDraft?.text ?? initialText ?? '');
+  const [stability, setStability] = useState(() => Number.isFinite(initialDraft?.stability) ? initialDraft.stability : 0.5);
+  const [style, setStyle] = useState(() => Number.isFinite(initialDraft?.style) ? initialDraft.style : 0);
+  const [speed, setSpeed] = useState(() => Number.isFinite(initialDraft?.speed) ? initialDraft.speed : 1);
+  const [languageCode, setLanguageCode] = useState(() => initialDraft?.languageCode || initialLanguageCode || 'en');
   const [isGenerating, setIsGenerating] = useState(false);
   const [result, setResult] = useState(null);
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(() => Boolean(initialDraft?.showAdvanced));
   const [showSaveVault, setShowSaveVault] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [selectedModel, setSelectedModel] = useState(null);
+  const [selectedModel, setSelectedModel] = useState(() => initialDraft?.selectedModel || null);
 
-  React.useEffect(() => { if (character?.voice_id) setVoice(character.voice_id); }, [character?.voice_id]);
+  React.useEffect(() => {
+    if (character?.voice_id && !initialDraft?.voice) setVoice(character.voice_id);
+  }, [character?.voice_id, initialDraft?.voice]);
+
+  React.useEffect(() => {
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify({
+        version: 1,
+        voice,
+        text,
+        stability,
+        style,
+        speed,
+        languageCode,
+        selectedModel,
+        showAdvanced,
+      }));
+    } catch {
+      // Keep the TTS usable if this browser blocks session storage.
+    }
+  }, [draftKey, voice, text, stability, style, speed, languageCode, selectedModel, showAdvanced]);
 
   const pricingInput = { text, voice, voice_id: character?.voice_id || undefined, speed, stability, similarity_boost: 0.75, style, language_code: languageCode };
   const { options: modelOptions, loading: modelsLoading } = useAiModelOptions({ service: 'generateSpeech', kind: 'speech', input: pricingInput });
@@ -136,7 +167,7 @@ export default function TextToSpeech({ onComplete, onClose, productionMethod = n
             <div className="flex h-10 w-10 items-center justify-center rounded-[3px] border border-[#23c7be]/30 bg-[#23c7be]/10 text-[#23c7be]"><Sparkles size={19} /></div>
             <div><p className="text-[10px] font-black uppercase tracking-[.2em] text-[#23c7be]">{t('Sound & Voice', 'Sound & Voice')}</p><h3 className="text-xl font-black">{t('Text to Speech', 'Text to Speech')}</h3><p className="text-xs text-white/45">{t('Voices, languages and performance controls follow the selected AI model.', 'Voices, languages and performance controls follow the selected AI model.')}</p></div>
           </div>
-          {!embedded && !inline && <button onClick={onClose} className="rounded-[3px] border border-white/10 bg-white/[.04] p-2 hover:bg-white/10"><X size={20} /></button>}
+          {onClose && (!embedded || inline) && <button onClick={onClose} className="rounded-[3px] border border-white/10 bg-white/[.04] p-2 hover:bg-white/10"><X size={20} /></button>}
         </header>
 
         {showContext && <ProductionContextInfo productionMethod={productionMethod} block={block} character={character} referenceMedia={[]} />}
