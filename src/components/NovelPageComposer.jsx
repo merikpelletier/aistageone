@@ -392,6 +392,17 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
   };
 
   const deleteCurrentPage = () => {
+    const current = captureCurrentPage()[activeIndex] || EMPTY_PAGE;
+    const document = new DOMParser().parseFromString(current.html || '', 'text/html');
+    const hasVisibleContent = Boolean(
+      document.body.textContent?.trim() ||
+      document.body.querySelector('img,video,audio,figure,svg,hr')
+    );
+    if (hasVisibleContent && !window.confirm(t('This page contains content. Delete it anyway?', {
+      fr: 'Cette page contient du contenu. Veux-tu vraiment la supprimer ?',
+      en: 'This page contains content. Delete it anyway?'
+    }))) return;
+
     if (pages.length === 1) {
       publishPages([{ ...EMPTY_PAGE }]);
       setActiveIndex(0);
@@ -401,6 +412,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
     const nextIndex = Math.min(activeIndex, nextPages.length - 1);
     publishPages(nextPages);
     setActiveIndex(nextIndex);
+    toast.success(t('Page removed', { fr: 'Page supprimée', en: 'Page removed' }));
   };
 
   const toolbarButton = (label, icon, onClick, disabled = false) => (
@@ -443,6 +455,16 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
             {pages.map((item, index) => <option key={index} value={index}>{index + 1}</option>)}
           </select>
         </label>
+        <button
+          type="button"
+          onClick={deleteCurrentPage}
+          disabled={pages.length === 1}
+          title={t('Remove this page', { fr: 'Retirer cette page', en: 'Remove this page' })}
+          aria-label={t('Remove this page', { fr: 'Retirer cette page', en: 'Remove this page' })}
+          className="flex h-8 w-8 shrink-0 items-center justify-center border border-red-500/35 text-red-300 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-30"
+        >
+          <Trash2 size={15}/>
+        </button>
       </div>
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(260px,390px)_minmax(0,1fr)]">
@@ -509,10 +531,6 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
               </label>
               <button type="button" onClick={() => setVaultType('audio')} className="inline-flex h-9 items-center gap-1.5 border border-white/15 bg-neutral-900 px-2 text-xs hover:border-teal-400/60"><FolderOpen size={14}/>{t('Vault audio',{fr:'Audio de la Voûte',en:'Vault audio'})}</button>
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-3">
-            <button type="button" onClick={deleteCurrentPage} disabled={pages.length === 1} className="flex h-8 items-center gap-1 border border-red-500/25 px-2 text-xs text-red-300 disabled:opacity-30"><Trash2 size={13}/>{t('Delete page',{fr:'Supprimer la page',en:'Delete page'})}</button>
           </div>
 
           <div className="text-[10px] text-white/35">
