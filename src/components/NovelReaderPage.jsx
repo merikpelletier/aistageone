@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, Pause, Play, AudioLines } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Pause, Play, AudioLines, Headphones, Square } from 'lucide-react';
 import CloudflareStreamVideo, { isCloudflareStreamUrl } from '@/components/CloudflareStreamVideo';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { parseNovelBookContent } from '@/lib/novelBookContent';
@@ -22,6 +22,7 @@ export default function NovelReaderPage({
   dossier, page, pageNumber = 1, totalPages = 1, previousTitle = '', nextTitle = '',
   onPrevious, onNext, onOpenContents, mediaUrl = '', images = [], audioUrl = '',
   appearance: appearanceValue = null, onImageClick, onPageCountChange,
+  onPlayAll, onStopAll, continuousAudioPlaying = false,
 }) {
   const t = useStudioTranslation();
   const design = appearanceValue || {};
@@ -48,7 +49,8 @@ export default function NovelReaderPage({
   };
   const bodyFont = fontFamilies[design.bodyFont] || fontFamilies.serif;
   const titleFont = fontFamilies[design.titleFont] || fontFamilies.serif;
-  const progress = totalPages > 0 ? Math.min(100, Math.max(0, (pageNumber / totalPages) * 100)) : 0;
+  const displayedPageNumber = pageNumber + currentPage;
+  const progress = totalPages > 0 ? Math.min(100, Math.max(0, (displayedPageNumber / totalPages) * 100)) : 0;
   const readerStyle = {
     '--novel-bg': design.background || '#F4EFE6',
     '--novel-text': design.text || '#2B2723',
@@ -316,12 +318,13 @@ export default function NovelReaderPage({
           <div className="flex h-9 items-center justify-between gap-2">
             <button type="button" onClick={onOpenContents} className="flex items-center gap-1 text-xs"><BookOpen size={16}/><span>{t('Sommaire',{fr:'Sommaire',en:'Contents'})}</span></button>
             <div className="flex items-center gap-2">
+              {onPlayAll && <button type="button" onClick={continuousAudioPlaying ? onStopAll : onPlayAll} className="flex items-center gap-1 text-[10px]" aria-label={continuousAudioPlaying ? t('Arrêter la lecture continue',{fr:'Arrêter la lecture continue',en:'Stop continuous playback'}) : t('Écouter tout le livre',{fr:'Écouter tout le livre',en:'Listen to the whole book'})}>{continuousAudioPlaying ? <Square size={14}/> : <Headphones size={15}/>}<span>{continuousAudioPlaying ? t('Arrêter',{fr:'Arrêter',en:'Stop'}) : t('Tout écouter',{fr:'Tout écouter',en:'Listen all'})}</span></button>}
               <button type="button" onClick={goPrevious} aria-label={t('Page précédente',{fr:'Page précédente',en:'Previous page'})}><ChevronLeft size={20}/></button>
               <button type="button" disabled={!activeAudio} onClick={toggleAudio} className="disabled:opacity-30" aria-label={audioPlaying ? 'Pause' : 'Play'}>{audioPlaying ? <Pause size={18}/> : <Play size={18}/>}</button>
               <button type="button" disabled={!activeAudio} onClick={() => setAudioExpanded(value => !value)} className="disabled:opacity-30" aria-label={t('Commandes audio',{fr:'Commandes audio',en:'Audio controls'})}><AudioLines size={17}/></button>
               <button type="button" onClick={goNext} aria-label={t('Page suivante',{fr:'Page suivante',en:'Next page'})}><ChevronRight size={20}/></button>
             </div>
-            <span className="text-[10px] tabular-nums" style={{color:'var(--novel-accent)'}}>{currentPage + 1}/{renderedPages.length}</span>
+            <span className="text-[10px] tabular-nums" style={{color:'var(--novel-accent)'}}>{displayedPageNumber}/{totalPages}</span>
           </div>
         </div>
       </footer>
