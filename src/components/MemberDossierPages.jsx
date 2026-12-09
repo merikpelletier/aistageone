@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FolderOpen, Loader2, Plus, Trash2, Upload, X } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
@@ -37,6 +37,31 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
   });
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['memberDossierPages', dossier.id] });
+  const activePageStorageKey = dossier?.id ? `studio-dossier-active-page:${dossier.id}` : '';
+
+  const persistActivePage = (page) => {
+    if (!activePageStorageKey) return;
+    try {
+      if (page?.id) sessionStorage.setItem(activePageStorageKey, page.id);
+      else sessionStorage.removeItem(activePageStorageKey);
+    } catch {}
+  };
+
+  const openExistingPage = (page) => {
+    persistActivePage(page);
+    setEditingPage({ ...page });
+  };
+
+  useEffect(() => {
+    if (isLoading || editingPage || !activePageStorageKey) return;
+    try {
+      const savedPageId = sessionStorage.getItem(activePageStorageKey);
+      if (!savedPageId) return;
+      const savedPage = pages.find(page => page.id === savedPageId);
+      if (savedPage) setEditingPage({ ...savedPage });
+      else sessionStorage.removeItem(activePageStorageKey);
+    } catch {}
+  }, [activePageStorageKey, isLoading, pages, editingPage]);
 
   const saveMutation = useMutation({
     mutationFn: async (page) => {
@@ -51,8 +76,9 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
     },
     onSuccess: (savedPage, submittedPage) => {
       refresh();
-      const savedId = savedPage?.id || savedPage?.data?.id || savedPage?.record?.id;
-      if (!submittedPage?.id && savedId) {
+      const savedId = savedPage?.id || savedPage?.data?.id || savedPage?.record?.id || submittedPage?.id;
+      if (savedId) {
+        persistActivePage({ id: savedId });
         setEditingPage(current => current ? { ...current, id: savedId } : current);
       }
       toast.success(t('Page saved.','Page saved.'));
@@ -100,7 +126,9 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
   ) : null;
 
   const sorted = pages.filter(page => page.page_type !== 'editorial_presentation').sort((a, b) => (a.order || 0) - (b.order || 0));
-  const newPage = () => setEditingPage({
+  const newPage = () => {
+    persistActivePage(null);
+    setEditingPage({
     page_type: 'text',
     order: sorted.length + 1,
     title: '',
@@ -109,7 +137,8 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
     text_color: 'white',
     is_hidden_from_public: false,
     hide_title: false,
-  });
+    });
+  };
 
   const update = (key, value) => setEditingPage(prev => ({ ...prev, [key]: value }));
 
@@ -120,7 +149,7 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
           <p className="text-[9px] uppercase tracking-[0.12em] text-white/40">{t('Manage dossier','Manage dossier')}</p>
           <h2 className="truncate text-sm font-medium">{dossier.title}</h2>
         </div>
-        <button onClick={onClose} className="flex h-7 w-7 items-center justify-center border border-white/15" aria-label={t("Close dossier manager","Close dossier manager")}><X size={18} /></button>
+        <button onClick={() => { persistActivePage(null); onClose?.(); }} className="flex h-7 w-7 items-center justify-center border border-white/15" aria-label={t("Close dossier manager","Close dossier manager")}><X size={18} /></button>
       </div>
 
       <div className="px-2 pt-2">
@@ -141,11 +170,11 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
               <div key={page.id} className="mb-1 flex items-center gap-1.5 border border-white/10 bg-black p-1.5">
                 <div className="w-6 text-center text-xs text-white/35">{page.order}</div>
                 {page.media_url ? (isVideoMedia(page.media_url) ? <div className="flex h-9 w-7 items-center justify-center bg-neutral-900 text-xs text-white/65">▶</div> : <img src={page.media_url} alt="" className="h-9 w-7 object-cover" />) : <div className="h-9 w-7 bg-neutral-900" />}
-                <button onClick={() => setEditingPage({ ...page })} className="min-w-0 flex-1 text-left">
+                <button onClick={() => openExistingPage(page)} className="min-w-0 flex-1 text-left">
                   <p className="truncate text-xs">{page.title || page.page_type}</p>
                   <p className="text-[10px] uppercase tracking-wider text-white/35">{page.page_type}</p>
                 </button>
-                <button onClick={() => { if (window.confirm(t('Delete this page?','Delete this page?'))) deleteMutation.mutate(page.id); }} className="p-2 text-white/45 hover:text-red-400" aria-label={t("Delete page","Delete page")}><Trash2 size={14} /></button>
+                <button onClick={() => { if (window.confirm(t('Delete this page?','Delete this page?'))) { if (sessionStorage.getItem(activePageStorageKey) === page.id) persistActivePage(null); deleteMutation.mutate(page.id); } }} className="p-2 text-white/45 hover:text-red-400" aria-label={t("Delete page","Delete page")}><Trash2 size={14} /></button>
               </div>
             ))}
           </div>
@@ -161,7 +190,7 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
               <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-1.5 border-b border-white/10 bg-neutral-950 px-3 py-2">
                 <h3 className="truncate text-sm font-medium">{editingPage.id ? t('Edit page','Edit page') : t('New page','New page')}</h3>
                 <div className="flex flex-none gap-2">
-                  <Button variant="ghost" onClick={() => setEditingPage(null)} className="h-7 px-2 text-xs text-white">{t('Cancel','Cancel')}</Button>
+                  <Button variant="ghost" onClick={() => { persistActivePage(null); setEditingPage(null); }} className="h-7 px-2 text-xs text-white">{t('Cancel','Cancel')}</Button>
                   <Button type="button" onClick={() => saveMutation.mutate(editingPage)} disabled={saveMutation.isPending || !!uploading} className="h-7 bg-white px-2 text-[11px] text-black hover:bg-white/90">
                     {saveMutation.isPending && <Loader2 size={14} className="mr-2 animate-spin" />}{t('Save','Save')}
                   </Button>
