@@ -428,22 +428,21 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
         </div>
       </div>
 
-      <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border border-teal-500/30 bg-neutral-950 p-2 shadow-lg">
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={() => handlePageChange(activeIndex - 1)} disabled={activeIndex === 0} className="flex h-9 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30"><ChevronLeft size={15}/>{t('Previous', { fr: 'Précédente', en: 'Previous' })}</button>
-          <span className="min-w-[76px] text-center text-xs font-semibold tabular-nums text-teal-300">{t('Page', { fr: 'Page', en: 'Page' })} {activeIndex + 1} / {pages.length}</span>
-          <button type="button" onClick={() => handlePageChange(activeIndex + 1)} disabled={activeIndex >= pages.length - 1} className="flex h-9 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30">{t('Next', { fr: 'Suivante', en: 'Next' })}<ChevronRight size={15}/></button>
-        </div>
-        <div className="flex max-w-full items-center gap-1 overflow-x-auto">
-          {pages.map((item, index) => {
-            const excerpt = String(item.html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').trim();
-            return (
-              <button key={index} type="button" onClick={() => handlePageChange(index)} aria-current={index === activeIndex ? 'page' : undefined} title={excerpt.slice(0, 90) || t('Empty page', { fr: 'Page vide', en: 'Empty page' })} className={`flex h-8 min-w-8 items-center justify-center border px-2 text-xs tabular-nums ${index === activeIndex ? 'border-teal-400 bg-teal-400/15 text-teal-200' : 'border-white/15 text-white/65 hover:border-white/40'}`}>
-                {index + 1}
-              </button>
-            );
-          })}
-        </div>
+      <div className="sticky top-0 z-20 flex min-h-12 items-center justify-between gap-2 border border-teal-500/30 bg-neutral-950 px-2 py-1.5 shadow-lg">
+        <button type="button" onClick={() => handlePageChange(activeIndex - 1)} disabled={activeIndex === 0} className="flex h-8 shrink-0 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30"><ChevronLeft size={15}/>{t('Previous', { fr: 'Précédente', en: 'Previous' })}</button>
+        <span className="min-w-0 text-center text-xs font-semibold tabular-nums text-teal-300">{t('Page', { fr: 'Page', en: 'Page' })} {activeIndex + 1} / {pages.length}</span>
+        <button type="button" onClick={() => handlePageChange(activeIndex + 1)} disabled={activeIndex >= pages.length - 1} className="flex h-8 shrink-0 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30">{t('Next', { fr: 'Suivante', en: 'Next' })}<ChevronRight size={15}/></button>
+        <label className="flex shrink-0 items-center gap-1 text-[10px] text-white/55">
+          {t('Go to', { fr: 'Aller à', en: 'Go to' })}
+          <select
+            aria-label={t('Select a page', { fr: 'Choisir une page', en: 'Select a page' })}
+            value={activeIndex}
+            onChange={event => handlePageChange(Number(event.target.value))}
+            className="h-8 max-w-[76px] border border-white/20 bg-neutral-900 px-1 text-xs text-white"
+          >
+            {pages.map((item, index) => <option key={index} value={index}>{index + 1}</option>)}
+          </select>
+        </label>
       </div>
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(260px,390px)_minmax(0,1fr)]">
