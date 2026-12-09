@@ -91,15 +91,15 @@ export default function NovelReaderPage({
     '--novel-column-width': `${design.readerMaxWidth || 820}px`,
     '--novel-drop-cap-size': design.dropCaps === false ? '0' : '3.45em',
   };
-  const readerBackgroundStyle = design.backgroundImage
-    ? {
-        backgroundImage: `linear-gradient(${design.background || '#0B1015'}A6, ${design.background || '#0B1015'}A6), url(${JSON.stringify(design.backgroundImage)})`,
-        backgroundColor: design.background || '#0B1015',
-        backgroundSize: 'cover',
-        backgroundPosition: 'center',
-        backgroundRepeat: 'no-repeat',
-      }
-    : { backgroundColor: design.background || '#0B1015' };
+  const readerBackgroundStyle = {
+    backgroundColor: design.background || '#0B1015',
+    ...(design.backgroundImage ? {
+      backgroundImage: `url(${JSON.stringify(design.backgroundImage)})`,
+      backgroundSize: 'cover',
+      backgroundPosition: 'center top',
+      backgroundRepeat: 'no-repeat',
+    } : {}),
+  };
 
   return (
     <div className="novel-reader absolute inset-0 flex flex-col overflow-hidden pointer-events-auto" style={{...readerStyle,...readerBackgroundStyle}}>
@@ -176,8 +176,8 @@ export default function NovelReaderPage({
         }
       `}</style>
 
-      <div className="novel-reader-scroll flex-1 overflow-y-auto overscroll-contain" style={{ WebkitOverflowScrolling: 'touch' }}>
-        <article className="mx-auto w-full px-6 sm:px-10 lg:px-14 pb-12" style={{ maxWidth: 'var(--novel-column-width)', paddingTop: 'calc(112px + env(safe-area-inset-top))' }}>
+      <div className="novel-reader-scroll absolute inset-x-0 top-0 overflow-y-auto overscroll-contain" style={{ bottom: 'calc(168px + env(safe-area-inset-bottom))', WebkitOverflowScrolling: 'touch' }}>
+        <article className="mx-auto w-full px-6 sm:px-10 lg:px-14 pb-16" style={{ maxWidth: 'var(--novel-column-width)', paddingTop: 'calc(112px + env(safe-area-inset-top))' }}>
           <header className="text-center mb-10 sm:mb-14">
             <p className="text-[10px] sm:text-xs uppercase tracking-[.34em] mb-5" style={{color:'var(--novel-accent)'}}>
               {dossier?.title || 'Dans ta tête'}
@@ -254,7 +254,7 @@ export default function NovelReaderPage({
         </article>
       </div>
 
-      <footer className="relative z-20 shrink-0 border-t backdrop-blur-xl" style={{borderColor:'color-mix(in srgb, var(--novel-accent) 22%, transparent)',background:'var(--novel-bg)',paddingBottom:'env(safe-area-inset-bottom)'}}>
+      <footer className="absolute bottom-0 left-0 right-0 z-50 border-t backdrop-blur-xl" style={{borderColor:'color-mix(in srgb, var(--novel-accent) 28%, transparent)',background:'var(--novel-bg)',paddingBottom:'env(safe-area-inset-bottom)',boxShadow:'0 -12px 28px rgba(0,0,0,.16)'}}>
         <div className="mx-auto max-w-[820px] px-3 sm:px-8 pt-3 pb-3">
           <div className="flex items-center justify-between gap-3 mb-3">
             <button
