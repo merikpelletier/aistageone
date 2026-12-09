@@ -553,7 +553,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
           </div>
 
           <div className="text-[10px] text-white/35">
-            {t('Stored in this chapter', { fr: 'Enregistré dans ce chapitre', en: 'Stored in this chapter' })} · {serializedLength.toLocaleString()} / 20,000
+            {t('Chapter content', { fr: 'Contenu du chapitre', en: 'Chapter content' })} · {serializedLength.toLocaleString()}
           </div>
         </div>
       </div>
