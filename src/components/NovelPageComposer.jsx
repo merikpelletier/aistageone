@@ -9,13 +9,13 @@ import { escapeNovelHtml, parseNovelBookContent, serializeNovelBookContent } fro
 
 const EMPTY_PAGE = { html: '<p><br /></p>', audioUrl: '' };
 
-export default function NovelPageComposer({ value = '', title = '', dossierTitle = '', dossierId = '', userEmail = '', pageOffset = 0, totalBookPages = 0, onChange }) {
+export default function NovelPageComposer({ value = '', title = '', dossierTitle = '', dossierId = '', chapterId = '', userEmail = '', pageOffset = 0, totalBookPages = 0, initialPageIndex = 0, canNavigatePreviousChapter = false, canNavigateNextChapter = false, onNavigateAcrossChapters, onChange }) {
   const t = useStudioTranslation();
   const [pages, setPages] = useState(() => {
     const initial = parseNovelBookContent(value);
     return initial.length ? initial : [{ ...EMPTY_PAGE }];
   });
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(() => Math.min(Math.max(0, Number(initialPageIndex) || 0), Math.max(0, parseNovelBookContent(value).length - 1)));
   const [vaultType, setVaultType] = useState(null);
   const [showTts, setShowTts] = useState(false);
   const [uploading, setUploading] = useState('');
@@ -33,7 +33,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
     const parsed = new DOMParser().parseFromString(activePage.html || '', 'text/html');
     return parsed.body.textContent?.replace(/\\s+/g, ' ').trim() || '';
   })();
-  const ttsDraftKey = `studio-tts-draft:${dossierId || 'novel'}:${activeIndex}`;
+  const ttsDraftKey = `studio-tts-draft:${dossierId || 'novel'}:${chapterId || 'chapter'}:${activeIndex}`;
   const serializedLength = serializeNovelBookContent(pages).length;
   const displayedPageNumber = Math.max(0, Number(pageOffset) || 0) + activeIndex + 1;
   const displayedBookPageTotal = Math.max(displayedPageNumber, Number(totalBookPages) || 0, pages.length);
@@ -459,9 +459,9 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
       </div>
 
       <div className="sticky top-0 z-20 flex min-h-12 items-center justify-between gap-2 border border-teal-500/30 bg-neutral-950 px-2 py-1.5 shadow-lg">
-        <button type="button" onClick={() => handlePageChange(activeIndex - 1)} disabled={activeIndex === 0} className="flex h-8 shrink-0 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30"><ChevronLeft size={15}/>{t('Previous', { fr: 'Précédente', en: 'Previous' })}</button>
+        <button type="button" onClick={() => activeIndex > 0 ? handlePageChange(activeIndex - 1) : onNavigateAcrossChapters?.(-1)} disabled={activeIndex === 0 && !canNavigatePreviousChapter} className="flex h-8 shrink-0 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30"><ChevronLeft size={15}/>{t('Previous', { fr: 'Précédente', en: 'Previous' })}</button>
         <span className="min-w-0 text-center text-xs font-semibold tabular-nums text-teal-300">{t('Page', { fr: 'Page', en: 'Page' })} {displayedPageNumber} / {displayedBookPageTotal}</span>
-        <button type="button" onClick={() => handlePageChange(activeIndex + 1)} disabled={activeIndex >= pages.length - 1} className="flex h-8 shrink-0 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30">{t('Next', { fr: 'Suivante', en: 'Next' })}<ChevronRight size={15}/></button>
+        <button type="button" onClick={() => activeIndex < pages.length - 1 ? handlePageChange(activeIndex + 1) : onNavigateAcrossChapters?.(1)} disabled={activeIndex >= pages.length - 1 && !canNavigateNextChapter} className="flex h-8 shrink-0 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30">{t('Next', { fr: 'Suivante', en: 'Next' })}<ChevronRight size={15}/></button>
         <label className="flex shrink-0 items-center gap-1 text-[10px] text-white/55">
           {t('Go to', { fr: 'Aller à', en: 'Go to' })}
           <select
