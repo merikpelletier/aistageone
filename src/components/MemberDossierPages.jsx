@@ -26,6 +26,7 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
   const qc = useQueryClient();
   const t = useStudioTranslation();
   const [editingPage, setEditingPage] = useState(null);
+  const [editingNovelPageIndex, setEditingNovelPageIndex] = useState(0);
   const [uploading, setUploading] = useState('');
   const [detailsTab, setDetailsTab] = useState('media');
   const [vaultTarget, setVaultTarget] = useState(null);
@@ -50,6 +51,7 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
 
   const openExistingPage = (page) => {
     persistActivePage(page);
+    setEditingNovelPageIndex(0);
     setEditingPage({ ...page });
   };
 
@@ -59,7 +61,7 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
       const savedPageId = sessionStorage.getItem(activePageStorageKey);
       if (!savedPageId) return;
       const savedPage = pages.find(page => page.id === savedPageId);
-      if (savedPage) setEditingPage({ ...savedPage });
+      if (savedPage) { setEditingNovelPageIndex(0); setEditingPage({ ...savedPage }); }
       else sessionStorage.removeItem(activePageStorageKey);
     } catch {}
   }, [activePageStorageKey, isLoading, pages, editingPage]);
@@ -140,8 +142,28 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
     ? novelBookChapters.slice(0, novelChapterIndex).reduce((total, chapter) => total + parseNovelBookContent(chapter.content || '').length, 0)
     : 0;
   const novelBookPageTotal = novelBookChapters.reduce((total, chapter) => total + parseNovelBookContent(chapter.content || '').length, 0);
+  const canNavigatePreviousNovelChapter = novelChapterIndex > 0;
+  const canNavigateNextNovelChapter = novelChapterIndex >= 0 && novelChapterIndex < novelBookChapters.length - 1;
+  const navigateNovelChapter = (direction) => {
+    if (!isNovelDossier || !editingPage?.id || saveMutation.isPending || uploading) return;
+    const currentIndex = novelBookChapters.findIndex(chapter => chapter.id === editingPage.id);
+    const targetChapter = novelBookChapters[currentIndex + direction];
+    if (!targetChapter) return;
+    const targetPageIndex = direction > 0
+      ? 0
+      : Math.max(0, parseNovelBookContent(targetChapter.content || '').length - 1);
+    const draftToSave = { ...editingPage };
+    saveMutation.mutate(draftToSave, {
+      onSuccess: () => {
+        setEditingNovelPageIndex(targetPageIndex);
+        persistActivePage(targetChapter);
+        setEditingPage({ ...targetChapter });
+      },
+    });
+  };
   const newPage = () => {
     persistActivePage(null);
+    setEditingNovelPageIndex(0);
     setEditingPage({
     page_type: 'text',
     order: sorted.length + 1,
@@ -300,10 +322,15 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
                     value={editingPage.content || ''}
                     title={editingPage.title || ''}
                     dossierTitle={dossier.title || ''}
+                    key={editingPage.id || `new-${editingPage.order || 0}`}
                     dossierId={dossier.id}
                     userEmail={userEmail}
                     pageOffset={novelPageOffset}
                     totalBookPages={novelBookPageTotal}
+                    initialPageIndex={editingNovelPageIndex}
+                    canNavigatePreviousChapter={canNavigatePreviousNovelChapter}
+                    canNavigateNextChapter={canNavigateNextNovelChapter}
+                    onNavigateAcrossChapters={navigateNovelChapter}
                     onChange={value => setEditingPage(current => ({ ...current, content: value }))}
                   />
                 ) : (
