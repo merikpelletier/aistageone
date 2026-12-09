@@ -324,6 +324,7 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
                     dossierTitle={dossier.title || ''}
                     key={editingPage.id || `new-${editingPage.order || 0}`}
                     dossierId={dossier.id}
+                    chapterId={editingPage.id || `new-${editingPage.order || 0}`}
                     userEmail={userEmail}
                     pageOffset={novelPageOffset}
                     totalBookPages={novelBookPageTotal}
