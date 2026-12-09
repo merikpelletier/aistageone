@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import TextToSpeech from '@/components/studio/TextToSpeech';
 import { Bold, Italic, FolderOpen, Upload, Plus, Trash2, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import VaultDrawer from '@/components/VaultDrawer';
@@ -8,7 +9,7 @@ import { escapeNovelHtml, parseNovelBookContent, serializeNovelBookContent } fro
 
 const EMPTY_PAGE = { html: '<p><br /></p>', audioUrl: '' };
 
-export default function NovelPageComposer({ value = '', title = '', dossierTitle = '', dossierId = '', legacyAudioUrl = '', onChange }) {
+export default function NovelPageComposer({ value = '', title = '', dossierTitle = '', dossierId = '', legacyAudioUrl = '', userEmail = '', onChange }) {
   const t = useStudioTranslation();
   const [pages, setPages] = useState(() => {
     const initial = parseNovelBookContent(value);
@@ -17,6 +18,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
   });
   const [activeIndex, setActiveIndex] = useState(0);
   const [vaultType, setVaultType] = useState(null);
+  const [showTts, setShowTts] = useState(false);
   const [uploading, setUploading] = useState('');
   const editorRef = useRef(null);
   const pageFrameRef = useRef(null);
@@ -27,6 +29,12 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
 
   const activePage = pages[activeIndex] || EMPTY_PAGE;
   const activeAudio = activePage.audioUrl || '';
+  const narrationText = (() => {
+    if (typeof DOMParser === 'undefined') return String(activePage.html || '').replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim();
+    const parsed = new DOMParser().parseFromString(activePage.html || '', 'text/html');
+    return parsed.body.textContent?.replace(/\\s+/g, ' ').trim() || '';
+  })();
+  const ttsDraftKey = `studio-tts-draft:${dossierId || 'novel'}:${activeIndex}`;
   const serializedLength = serializeNovelBookContent(pages).length;
 
   const publishPages = (nextPages) => {
@@ -538,6 +546,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
                 <input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" className="hidden" disabled={!!uploading} onChange={event => { const file = event.target.files?.[0]; event.target.value=''; uploadToVault(file,'audio'); }}/>
               </label>
               <button type="button" onClick={() => setVaultType('audio')} className="inline-flex h-9 items-center gap-1.5 border border-white/15 bg-neutral-900 px-2 text-xs hover:border-teal-400/60"><FolderOpen size={14}/>{t('Vault audio',{fr:'Audio de la Voûte',en:'Vault audio'})}</button>
+              <button type="button" onClick={() => setShowTts(true)} disabled={!narrationText} className="inline-flex h-9 items-center gap-1.5 border border-teal-500/40 bg-teal-500/10 px-2 text-xs text-teal-200 hover:border-teal-300 disabled:opacity-40">{t('Create narration with TTS',{fr:'Créer la narration avec TTS',en:'Create narration with TTS'})}</button>
             </div>
           </div>
 
@@ -546,6 +555,24 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
           </div>
         </div>
       </div>
+
+      {showTts && (
+        <div className="mt-3 border border-teal-500/30 bg-neutral-950 p-2">
+          <div className="mb-2 flex items-center justify-between px-2">
+            <p className="text-xs font-semibold text-teal-200">{t('Narration for this chapter', { fr: 'Narration de ce chapitre', en: 'Narration for this chapter' })} · {activeIndex + 1}</p>
+            <button type="button" onClick={() => setShowTts(false)} className="border border-white/15 px-2 py-1 text-xs text-white/70">{t('Back to chapter', { fr: 'Retour au chapitre', en: 'Back to chapter' })}</button>
+          </div>
+          <TextToSpeech
+            inline
+            initialText={narrationText}
+            initialLanguageCode="fr"
+            draftKey={ttsDraftKey}
+            user={userEmail ? { email: userEmail } : null}
+            onComplete={(url) => { setActiveAudio(url); setShowTts(false); }}
+            onClose={() => setShowTts(false)}
+          />
+        </div>
+      )}
 
       {vaultType && (
         <VaultDrawer
