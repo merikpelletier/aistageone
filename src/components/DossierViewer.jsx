@@ -170,6 +170,9 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
   const filteredPages = (pages || []).filter(p => !p.is_hidden_from_public);
   const isNovelDossier = [dossier?.category, dossier?.class].some(value => /^(novels?|nouvelles?)$/i.test(String(value || '').trim()));
   const novelPages = isNovelDossier ? filteredPages.filter(p => p.page_type === 'text') : [];
+  const novelAppearance = isNovelDossier
+    ? (resolveAppearance(dossier?.appearance) || resolveAppearance({ preset: 'novel_midnight' }))
+    : null;
   const [currentPage, setCurrentPage] = useState(0);
   const moveNovelPage = (direction) => {
     const current = filteredPages[currentPage];
@@ -657,6 +660,8 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
               onOpenContents={() => setShowIndex(true)}
               mediaUrl={activeMediaUrl}
               images={page?.images || []}
+              audioUrl={page?.audio_url || ''}
+              appearance={novelAppearance}
               onImageClick={setFullscreenImage}
             />
           )}
