@@ -1,0 +1,256 @@
+import React from 'react';
+import { BookOpen, ChevronLeft, ChevronRight } from 'lucide-react';
+import CloudflareStreamVideo, { isCloudflareStreamUrl } from '@/components/CloudflareStreamVideo';
+import { useStudioTranslation } from '@/lib/useStudioTranslation';
+
+function getNovelHeading(title = '') {
+  const value = String(title).trim();
+  const chapter = value.match(/^([IVXLCDM]+)\s*[—–-]\s*(.+)$/i);
+  if (chapter) {
+    const continuation = /\s*\(suite\)$/i.test(chapter[2]);
+    return {
+      eyebrow: `CHAPITRE ${chapter[1].toUpperCase()}${continuation ? ' · SUITE' : ''}`,
+      heading: chapter[2].replace(/\s*\(suite\)$/i, ''),
+    };
+  }
+  const introduction = value.match(/^Introduction\s*[—–-]\s*(.+)$/i);
+  if (introduction) return { eyebrow: 'INTRODUCTION', heading: introduction[1] };
+  if (/^épilogue$/i.test(value)) return { eyebrow: 'ÉPILOGUE', heading: value };
+  return { eyebrow: 'LECTURE', heading: value };
+}
+
+function formatNovelContent(content = '') {
+  const source = String(content || '');
+  if (!source) return '';
+
+  const dividerPattern = /<div class="my-8 text-center text-white\/40 text-sm tracking-\[0\.35em\]">[\s\S]*?<\/div>/g;
+  const dividers = source.match(dividerPattern) || [];
+  const chunks = source.split(dividerPattern);
+
+  if (/<p[\s>]/i.test(source)) return source;
+
+  return chunks.map((chunk, index) => {
+    const paragraphs = chunk.split(/\n\s*\n/g).map(part => part.trim()).filter(Boolean);
+    const html = paragraphs.map((paragraph, paragraphIndex) => {
+      const plainStart = paragraph.replace(/<[^>]*>/g, '').trim();
+      const dropCap = paragraphIndex === 0 && plainStart && !/^[—–-]/.test(plainStart);
+      return `<p${dropCap ? ' class="novel-dropcap"' : ''}>${paragraph.replace(/\n/g, '<br />')}</p>`;
+    }).join('');
+    const divider = dividers[index]
+      ? '<div class="novel-scene-break" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span></div>'
+      : '';
+    return html + divider;
+  }).join('');
+}
+
+function isVideoUrl(url = '') {
+  return /\.(mp4|webm|ogg)(\?|$)/i.test(url) || isCloudflareStreamUrl(url);
+}
+
+export default function NovelReaderPage({
+  dossier,
+  page,
+  pageNumber = 1,
+  totalPages = 1,
+  previousTitle = '',
+  nextTitle = '',
+  onPrevious,
+  onNext,
+  onOpenContents,
+  mediaUrl = '',
+  images = [],
+  onImageClick,
+}) {
+  const t = useStudioTranslation();
+  const heading = getNovelHeading(page?.title || '');
+  const formattedContent = formatNovelContent(page?.content || '');
+  const progress = totalPages > 0 ? Math.min(100, Math.max(0, (pageNumber / totalPages) * 100)) : 0;
+  const hasMedia = Boolean(mediaUrl) || (images || []).length > 0;
+
+  return (
+    <div className="novel-reader absolute inset-0 flex flex-col overflow-hidden text-[#eeeae2] pointer-events-auto">
+      <style>{`
+        .novel-reader {
+          background:
+            radial-gradient(ellipse at 50% 0%, rgba(28, 86, 101, .19), transparent 48%),
+            linear-gradient(180deg, #0b1015 0%, #080b0f 62%, #090c10 100%);
+        }
+        .novel-reader-scroll {
+          scrollbar-width: thin;
+          scrollbar-color: rgba(150, 190, 198, .28) transparent;
+        }
+        .novel-reader-prose {
+          color: rgba(239, 237, 230, .92);
+          font-family: Georgia, 'Times New Roman', serif;
+          font-size: clamp(1.08rem, 1.18vw, 1.27rem);
+          line-height: 1.88;
+          letter-spacing: .006em;
+          overflow-wrap: anywhere;
+        }
+        .novel-reader-prose p {
+          margin: 0 0 1.18em;
+          text-indent: 1.35em;
+        }
+        .novel-reader-prose p:first-child {
+          text-indent: 0;
+        }
+        .novel-reader-prose p.novel-dropcap::first-letter {
+          float: left;
+          color: #9bdce5;
+          font-size: 3.45em;
+          line-height: .82;
+          padding: .09em .12em 0 0;
+        }
+        .novel-reader-prose strong {
+          color: #fff;
+          font-weight: 700;
+        }
+        .novel-reader-prose em {
+          color: #d8e8e9;
+          font-style: italic;
+        }
+        .novel-reader-prose br {
+          content: '';
+          display: block;
+          margin-top: .35em;
+        }
+        .novel-reader-prose .novel-scene-break {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 1rem;
+          margin: 2.6rem auto;
+          color: rgba(139, 205, 215, .68);
+          font-family: Georgia, 'Times New Roman', serif;
+          font-size: .9rem;
+          letter-spacing: .5em;
+        }
+        @media (max-width: 640px) {
+          .novel-reader-prose {
+            font-size: 1.08rem;
+            line-height: 1.82;
+          }
+          .novel-reader-prose p {
+            margin-bottom: 1.05em;
+          }
+        }
+      `}</style>
+
+      <div className="novel-reader-scroll flex-1 overflow-y-auto overscroll-contain" style={{ WebkitOverflowScrolling: 'touch' }}>
+        <article className="mx-auto w-full max-w-[820px] px-6 sm:px-10 lg:px-14 pb-12" style={{ paddingTop: 'calc(112px + env(safe-area-inset-top))' }}>
+          <header className="text-center mb-10 sm:mb-14">
+            <p className="text-[10px] sm:text-xs uppercase tracking-[.34em] text-[#8ecbd4]/75 mb-5">
+              {dossier?.title || 'Dans ta tête'}
+            </p>
+            <p className="text-[10px] sm:text-xs uppercase tracking-[.28em] text-white/40 mb-4">
+              {heading.eyebrow}
+            </p>
+            <h1 className="font-serif text-[2.15rem] sm:text-5xl md:text-[3.5rem] leading-[1.12] font-normal tracking-[-.025em] text-[#f5f0e7] text-balance">
+              {heading.heading}
+            </h1>
+            <div className="flex items-center justify-center gap-3 mt-8" aria-hidden="true">
+              <span className="h-px w-12 bg-gradient-to-r from-transparent to-[#6dbbc8]/70" />
+              <span className="text-[#8ecbd4] text-xs">✦</span>
+              <span className="h-px w-12 bg-gradient-to-l from-transparent to-[#6dbbc8]/70" />
+            </div>
+          </header>
+
+          {mediaUrl && (
+            <figure className="mb-10 sm:mb-12 overflow-hidden border border-white/10 bg-black/30">
+              {isVideoUrl(mediaUrl) ? (
+                isCloudflareStreamUrl(mediaUrl)
+                  ? <CloudflareStreamVideo src={mediaUrl} controls className="w-full max-h-[480px]" />
+                  : <video src={mediaUrl} controls playsInline className="w-full max-h-[480px] object-contain" />
+              ) : (
+                <img
+                  src={mediaUrl}
+                  alt={page?.title || ''}
+                  className="w-full max-h-[480px] object-contain cursor-zoom-in"
+                  onClick={() => onImageClick?.(mediaUrl)}
+                />
+              )}
+            </figure>
+          )}
+
+          {formattedContent && (
+            <div className="novel-reader-prose" dangerouslySetInnerHTML={{ __html: formattedContent }} />
+          )}
+
+          {(images || []).length > 0 && (
+            <div className={`mt-12 grid gap-3 ${images.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              {images.map((url, index) => (
+                <div key={`${url}-${index}`} className="overflow-hidden border border-white/10 bg-black/30">
+                  {isVideoUrl(url) ? (
+                    isCloudflareStreamUrl(url)
+                      ? <CloudflareStreamVideo src={url} controls className="w-full max-h-[420px]" />
+                      : <video src={url} controls playsInline className="w-full max-h-[420px] object-contain" />
+                  ) : (
+                    <img
+                      src={url}
+                      alt=""
+                      className="w-full max-h-[420px] object-contain cursor-zoom-in"
+                      onClick={() => onImageClick?.(url)}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-14 pt-6 border-t border-white/10 text-center">
+            <span className="text-[10px] uppercase tracking-[.28em] text-white/30">
+              {t('Fin de la page', 'End of page')}
+            </span>
+          </div>
+        </article>
+      </div>
+
+      <footer className="relative z-20 shrink-0 border-t border-white/10 bg-[#080c11]/95 backdrop-blur-xl" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        <div className="mx-auto max-w-[820px] px-3 sm:px-8 pt-3 pb-3">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <button
+              type="button"
+              onClick={onOpenContents}
+              className="inline-flex items-center gap-2 text-xs sm:text-sm text-white/65 hover:text-white transition-colors"
+            >
+              <BookOpen size={16} />
+              <span>{t('Sommaire', 'Contents')}</span>
+            </button>
+            <span className="text-[10px] sm:text-xs tabular-nums tracking-[.16em] text-white/40">
+              {String(pageNumber).padStart(2, '0')} / {String(totalPages).padStart(2, '0')}
+            </span>
+          </div>
+          <div className="h-px w-full bg-white/10 mb-3 overflow-hidden">
+            <div className="h-full bg-[#78c6d1] transition-all duration-300" style={{ width: `${progress}%` }} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={onPrevious}
+              disabled={!onPrevious}
+              className="min-w-0 flex items-center gap-2 rounded-md border border-white/10 px-3 py-2.5 text-left text-white/70 hover:text-white hover:border-white/25 disabled:opacity-25 disabled:cursor-not-allowed transition-colors"
+            >
+              <ChevronLeft size={18} className="shrink-0" />
+              <span className="min-w-0">
+                <span className="block text-[9px] uppercase tracking-[.2em] text-white/35">{t('Précédent', 'Previous')}</span>
+                <span className="block truncate text-xs sm:text-sm">{previousTitle || t('Début', 'Beginning')}</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={onNext}
+              disabled={!onNext}
+              className="min-w-0 flex items-center justify-end gap-2 rounded-md border border-[#78c6d1]/25 bg-[#78c6d1]/[.07] px-3 py-2.5 text-right text-white/85 hover:bg-[#78c6d1]/[.12] disabled:opacity-25 disabled:cursor-not-allowed transition-colors"
+            >
+              <span className="min-w-0">
+                <span className="block text-[9px] uppercase tracking-[.2em] text-[#8ecbd4]/55">{t('Suivant', 'Next')}</span>
+                <span className="block truncate text-xs sm:text-sm">{nextTitle || t('Fin', 'End')}</span>
+              </span>
+              <ChevronRight size={18} className="shrink-0" />
+            </button>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
