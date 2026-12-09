@@ -59,36 +59,57 @@ export default function NovelReaderPage({
   onOpenContents,
   mediaUrl = '',
   images = [],
+  audioUrl = '',
+  appearance: appearanceValue = null,
   onImageClick,
 }) {
   const t = useStudioTranslation();
   const heading = getNovelHeading(page?.title || '');
   const formattedContent = formatNovelContent(page?.content || '');
   const progress = totalPages > 0 ? Math.min(100, Math.max(0, (pageNumber / totalPages) * 100)) : 0;
-  const hasMedia = Boolean(mediaUrl) || (images || []).length > 0;
+  const design = appearanceValue || {};
+  const fontFamilies = {
+    serif: "Georgia, 'Times New Roman', serif",
+    sans: "Arial, Helvetica, sans-serif",
+    rounded: "'Trebuchet MS', system-ui, sans-serif",
+    mono: "'Courier New', monospace",
+  };
+  const bodyFont = fontFamilies[design.bodyFont] || fontFamilies.serif;
+  const titleFont = fontFamilies[design.titleFont] || fontFamilies.serif;
+  const readerStyle = {
+    '--novel-bg': design.background || '#0B1015',
+    '--novel-text': design.text || '#EEEAE2',
+    '--novel-accent': design.accent || '#8ECBD4',
+    '--novel-body-font': bodyFont,
+    '--novel-title-font': titleFont,
+    '--novel-font-size': `${design.readerFontSize || 19}px`,
+    '--novel-line-height': design.readerLineHeight || 1.88,
+    '--novel-paragraph-spacing': `${design.paragraphSpacing || 1.18}em`,
+    '--novel-column-width': `${design.readerMaxWidth || 820}px`,
+    '--novel-drop-cap-size': design.dropCaps === false ? '0' : '3.45em',
+  };
 
   return (
-    <div className="novel-reader absolute inset-0 flex flex-col overflow-hidden text-[#eeeae2] pointer-events-auto">
+    <div className="novel-reader absolute inset-0 flex flex-col overflow-hidden pointer-events-auto" style={readerStyle}>
       <style>{`
         .novel-reader {
-          background:
-            radial-gradient(ellipse at 50% 0%, rgba(28, 86, 101, .19), transparent 48%),
-            linear-gradient(180deg, #0b1015 0%, #080b0f 62%, #090c10 100%);
+          background: var(--novel-bg);
+          color: var(--novel-text);
         }
         .novel-reader-scroll {
           scrollbar-width: thin;
           scrollbar-color: rgba(150, 190, 198, .28) transparent;
         }
         .novel-reader-prose {
-          color: rgba(239, 237, 230, .92);
-          font-family: Georgia, 'Times New Roman', serif;
-          font-size: clamp(1.08rem, 1.18vw, 1.27rem);
-          line-height: 1.88;
+          color: var(--novel-text);
+          font-family: var(--novel-body-font);
+          font-size: clamp(1rem, 1.18vw, var(--novel-font-size));
+          line-height: var(--novel-line-height);
           letter-spacing: .006em;
           overflow-wrap: anywhere;
         }
         .novel-reader-prose p {
-          margin: 0 0 1.18em;
+          margin: 0 0 var(--novel-paragraph-spacing);
           text-indent: 1.35em;
         }
         .novel-reader-prose p:first-child {
@@ -96,8 +117,8 @@ export default function NovelReaderPage({
         }
         .novel-reader-prose p.novel-dropcap::first-letter {
           float: left;
-          color: #9bdce5;
-          font-size: 3.45em;
+          color: var(--novel-accent);
+          font-size: var(--novel-drop-cap-size);
           line-height: .82;
           padding: .09em .12em 0 0;
         }
@@ -106,7 +127,7 @@ export default function NovelReaderPage({
           font-weight: 700;
         }
         .novel-reader-prose em {
-          color: #d8e8e9;
+          color: var(--novel-accent);
           font-style: italic;
         }
         .novel-reader-prose br {
@@ -120,15 +141,15 @@ export default function NovelReaderPage({
           justify-content: center;
           gap: 1rem;
           margin: 2.6rem auto;
-          color: rgba(139, 205, 215, .68);
+          color: var(--novel-accent);
           font-family: Georgia, 'Times New Roman', serif;
           font-size: .9rem;
           letter-spacing: .5em;
         }
         @media (max-width: 640px) {
           .novel-reader-prose {
-            font-size: 1.08rem;
-            line-height: 1.82;
+            font-size: max(1rem, var(--novel-font-size));
+            line-height: var(--novel-line-height);
           }
           .novel-reader-prose p {
             margin-bottom: 1.05em;
@@ -137,20 +158,20 @@ export default function NovelReaderPage({
       `}</style>
 
       <div className="novel-reader-scroll flex-1 overflow-y-auto overscroll-contain" style={{ WebkitOverflowScrolling: 'touch' }}>
-        <article className="mx-auto w-full max-w-[820px] px-6 sm:px-10 lg:px-14 pb-12" style={{ paddingTop: 'calc(112px + env(safe-area-inset-top))' }}>
+        <article className="mx-auto w-full px-6 sm:px-10 lg:px-14 pb-12" style={{ maxWidth: 'var(--novel-column-width)', paddingTop: 'calc(112px + env(safe-area-inset-top))' }}>
           <header className="text-center mb-10 sm:mb-14">
-            <p className="text-[10px] sm:text-xs uppercase tracking-[.34em] text-[#8ecbd4]/75 mb-5">
+            <p className="text-[10px] sm:text-xs uppercase tracking-[.34em] mb-5" style={{color:'var(--novel-accent)'}}>
               {dossier?.title || 'Dans ta tête'}
             </p>
             <p className="text-[10px] sm:text-xs uppercase tracking-[.28em] text-white/40 mb-4">
               {heading.eyebrow}
             </p>
-            <h1 className="font-serif text-[2.15rem] sm:text-5xl md:text-[3.5rem] leading-[1.12] font-normal tracking-[-.025em] text-[#f5f0e7] text-balance">
+            <h1 className="text-[2.15rem] sm:text-5xl md:text-[3.5rem] leading-[1.12] font-normal tracking-[-.025em] text-balance" style={{fontFamily:'var(--novel-title-font)',color:'var(--novel-text)'}}>
               {heading.heading}
             </h1>
             <div className="flex items-center justify-center gap-3 mt-8" aria-hidden="true">
               <span className="h-px w-12 bg-gradient-to-r from-transparent to-[#6dbbc8]/70" />
-              <span className="text-[#8ecbd4] text-xs">✦</span>
+              <span className="text-xs" style={{color:'var(--novel-accent)'}}>✦</span>
               <span className="h-px w-12 bg-gradient-to-l from-transparent to-[#6dbbc8]/70" />
             </div>
           </header>
@@ -170,6 +191,15 @@ export default function NovelReaderPage({
                 />
               )}
             </figure>
+          )}
+
+          {audioUrl && (
+            <section className="mb-8 border-y py-4" style={{borderColor:'color-mix(in srgb, var(--novel-accent) 28%, transparent)'}} aria-label={t('Narration audio','Narration audio')}>
+              <div className="mb-2 flex items-center gap-2 text-xs uppercase tracking-[.2em]" style={{color:'var(--novel-accent)'}}>
+                <span aria-hidden="true">♫</span><span>{t('Narration audio','Narration audio')}</span>
+              </div>
+              <audio key={audioUrl} src={audioUrl} controls preload="metadata" className="w-full" />
+            </section>
           )}
 
           {formattedContent && (
@@ -205,7 +235,7 @@ export default function NovelReaderPage({
         </article>
       </div>
 
-      <footer className="relative z-20 shrink-0 border-t border-white/10 bg-[#080c11]/95 backdrop-blur-xl" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+      <footer className="relative z-20 shrink-0 border-t backdrop-blur-xl" style={{borderColor:'color-mix(in srgb, var(--novel-accent) 22%, transparent)',background:'var(--novel-bg)',paddingBottom:'env(safe-area-inset-bottom)'}}>
         <div className="mx-auto max-w-[820px] px-3 sm:px-8 pt-3 pb-3">
           <div className="flex items-center justify-between gap-3 mb-3">
             <button
