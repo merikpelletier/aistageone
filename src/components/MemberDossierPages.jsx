@@ -11,6 +11,7 @@ import DossierQuizEditor, { parseDossierQuiz } from '@/components/DossierQuizEdi
 import VaultPickerModal from '@/components/studio/VaultPickerModal';
 import DossierEditorialEditor from '@/components/DossierEditorialEditor';
 import NovelPageComposer from '@/components/NovelPageComposer';
+import { parseNovelBookContent } from '@/lib/novelBookContent';
 import CloudflareStreamVideo, { isCloudflareStreamUrl } from '@/components/CloudflareStreamVideo';
 
 const isVideoMedia = (url = '') => isCloudflareStreamUrl(url) || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url);
@@ -126,6 +127,19 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
   ) : null;
 
   const sorted = pages.filter(page => page.page_type !== 'editorial_presentation').sort((a, b) => (a.order || 0) - (b.order || 0));
+  const novelBookChapters = isNovelDossier
+    ? [
+        ...sorted.filter(page => page.page_type === 'text' && page.id !== editingPage?.id),
+        ...(editingPage?.page_type === 'text' ? [editingPage] : []),
+      ].sort((a, b) => (a.order || 0) - (b.order || 0))
+    : [];
+  const novelChapterIndex = novelBookChapters.findIndex(chapter =>
+    editingPage?.id ? chapter.id === editingPage.id : chapter === editingPage
+  );
+  const novelPageOffset = novelChapterIndex > -1
+    ? novelBookChapters.slice(0, novelChapterIndex).reduce((total, chapter) => total + parseNovelBookContent(chapter.content || '').length, 0)
+    : 0;
+  const novelBookPageTotal = novelBookChapters.reduce((total, chapter) => total + parseNovelBookContent(chapter.content || '').length, 0);
   const newPage = () => {
     persistActivePage(null);
     setEditingPage({
@@ -288,6 +302,8 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
                     dossierTitle={dossier.title || ''}
                     dossierId={dossier.id}
                     userEmail={userEmail}
+                    pageOffset={novelPageOffset}
+                    totalBookPages={novelBookPageTotal}
                     onChange={value => setEditingPage(current => ({ ...current, content: value }))}
                   />
                 ) : (
