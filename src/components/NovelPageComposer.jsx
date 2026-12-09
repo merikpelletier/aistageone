@@ -106,7 +106,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
     const words = [];
     let textNode = walker.nextNode();
     while (textNode) {
-      const expression = /\\S+/g;
+      const expression = /\S+/g;
       let match;
       while ((match = expression.exec(textNode.textContent || ''))) {
         words.push({ node: textNode, start: match.index, end: match.index + match[0].length });
@@ -150,7 +150,8 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
     const editor = editorRef.current;
     const frame = pageFrameRef.current;
     if (!editor || !frame || !editor.clientHeight || !editor.clientWidth) return 0;
-    if (editor.scrollHeight <= editor.clientHeight + 2) return 0;
+    const tail = sourcePages.slice(activeIndex);
+    if (editor.scrollHeight <= editor.clientHeight + 2 && tail.length <= 1) return 0;
 
     const caretOffset = getCaretTextOffset(editor);
     const style = window.getComputedStyle(editor);
@@ -168,9 +169,14 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
     ].join(';');
     document.body.appendChild(measure);
 
-    const tail = sourcePages.slice(activeIndex);
+
     const audioByPage = tail.map(item => item.audioUrl || '');
     const parsed = new DOMParser().parseFromString(editor.innerHTML || '<p><br /></p>', 'text/html');
+    // Reflow all remaining chapter content, allowing both overflow and pull-up.
+    tail.slice(1).forEach(sourcePage => {
+      const continuation = new DOMParser().parseFromString(sourcePage.html || '', 'text/html');
+      Array.from(continuation.body.childNodes).forEach(node => parsed.body.appendChild(node.cloneNode(true)));
+    });
     const blocks = Array.from(parsed.body.childNodes).filter(node =>
       node.nodeType === Node.ELEMENT_NODE || (node.nodeType === Node.TEXT_NODE && node.textContent.trim())
     );
