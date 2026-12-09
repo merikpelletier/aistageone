@@ -89,6 +89,7 @@ export default function NovelReaderPage({
       if (!height || !width) return;
 
       const measure = document.createElement('div');
+      measure.className = 'novel-book-prose';
       measure.style.cssText = [
         'position:fixed','left:-100000px','top:0','visibility:hidden','pointer-events:none',
         'box-sizing:border-box',`width:${width}px`,`font-family:${style.fontFamily}`,
