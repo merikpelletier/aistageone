@@ -6,6 +6,7 @@ export const NOVEL_BOOK_FORMAT = Object.freeze({
 
 const PAGE_ATTRIBUTE = 'data-novel-book-page';
 const AUDIO_ATTRIBUTE = 'data-novel-audio-url';
+const MANUAL_BREAK_ATTRIBUTE = 'data-novel-manual-break';
 const BLOCK_TAGS = new Set(['P', 'H2', 'H3', 'H4', 'BLOCKQUOTE', 'UL', 'OL', 'FIGURE', 'IMG', 'VIDEO', 'HR', 'DIV']);
 
 export function escapeNovelHtml(value = '') {
@@ -138,6 +139,7 @@ export function parseNovelBookContent(content = '') {
     return storedPages.map(element => ({
       html: sanitizeNovelHtml(element.innerHTML || '<p><br /></p>'),
       audioUrl: safeMediaUrl(element.getAttribute(AUDIO_ATTRIBUTE) || ''),
+      manualBreakBefore: element.getAttribute(MANUAL_BREAK_ATTRIBUTE) === 'true',
     }));
   }
 
@@ -151,7 +153,8 @@ export function serializeNovelBookContent(pages = []) {
   return (pages.length ? pages : [{ html: '<p><br /></p>', audioUrl: '' }]).map(page => {
     const audioUrl = safeMediaUrl(page?.audioUrl || '');
     const audioAttribute = audioUrl ? ` ${AUDIO_ATTRIBUTE}="${escapeNovelHtml(audioUrl)}"` : '';
+    const manualBreakAttribute = page?.manualBreakBefore ? ` ${MANUAL_BREAK_ATTRIBUTE}="true"` : '';
     const html = sanitizeNovelHtml(page?.html || '<p><br /></p>');
-    return `<section ${PAGE_ATTRIBUTE}="true"${audioAttribute}>${html}</section>`;
+    return `<section ${PAGE_ATTRIBUTE}="true"${audioAttribute}${manualBreakAttribute}>${html}</section>`;
   }).join('');
 }
