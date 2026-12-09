@@ -15,6 +15,7 @@ import DossierAssociatedMember from '@/components/DossierAssociatedMember';
 import VaultDrawer from '@/components/VaultDrawer';
 import { toast } from 'sonner';
 import DossierQuizEditor, { parseDossierQuiz } from '@/components/DossierQuizEditor';
+import NovelBookDesignEditor from '@/components/NovelBookDesignEditor';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 
 function DossierPagesIndex({ pages, onManage }) {
@@ -373,6 +374,13 @@ export default function AdminDossiers() {
                 </div>
               </div>
 
+              {[editingDossier.category, editingDossier.class].some(value => /^(novels?|nouvelles?)$/i.test(String(value || '').trim())) && (
+                <NovelBookDesignEditor
+                  title={editingDossier.title}
+                  value={editingDossier.appearance || { preset: 'novel_midnight' }}
+                  onChange={appearance => setEditingDossier(current => ({ ...current, appearance }))}
+                />
+              )}
               <Button onClick={handleSaveDossier} className="w-full bg-white text-black hover:bg-white/90">Save</Button>
               {editingDossier?.id && <Button type="button" className="w-full bg-neutral-800 border border-white/20 text-white hover:bg-neutral-700" onClick={() => { setShowPageEditor(editingDossier); setEditingDossier(null); }}><Layers size={16} className="mr-2" />Manage pages (portrait &amp; landscape)</Button>}
             </div>
