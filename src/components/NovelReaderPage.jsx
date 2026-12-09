@@ -19,7 +19,7 @@ function getNovelHeading(title = '') {
   return { eyebrow: 'LECTURE', heading: value };
 }
 
-function formatNovelContent(content = '') {
+function formatNovelContent(content = '', designSeparator = 'ornament') {
   const source = String(content || '');
   if (!source) return '';
 
@@ -36,8 +36,11 @@ function formatNovelContent(content = '') {
       const dropCap = paragraphIndex === 0 && plainStart && !/^[—–-]/.test(plainStart);
       return `<p${dropCap ? ' class="novel-dropcap"' : ''}>${paragraph.replace(/\n/g, '<br />')}</p>`;
     }).join('');
-    const divider = dividers[index]
-      ? '<div class="novel-scene-break" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span></div>'
+    const separator = designSeparator;
+    const divider = dividers[index] && separator !== 'none'
+      ? (separator === 'minimal'
+        ? '<div class="novel-scene-break novel-scene-break-minimal" aria-hidden="true"><span></span></div>'
+        : '<div class="novel-scene-break" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span></div>')
       : '';
     return html + divider;
   }).join('');
@@ -65,7 +68,7 @@ export default function NovelReaderPage({
 }) {
   const t = useStudioTranslation();
   const heading = getNovelHeading(page?.title || '');
-  const formattedContent = formatNovelContent(page?.content || '');
+  const formattedContent = formatNovelContent(page?.content || '', design.sceneSeparator || 'ornament');
   const progress = totalPages > 0 ? Math.min(100, Math.max(0, (pageNumber / totalPages) * 100)) : 0;
   const design = appearanceValue || {};
   const fontFamilies = {
@@ -145,6 +148,13 @@ export default function NovelReaderPage({
           font-family: Georgia, 'Times New Roman', serif;
           font-size: .9rem;
           letter-spacing: .5em;
+        }
+        .novel-reader-prose .novel-scene-break-minimal span {
+          display: block;
+          width: 3.5rem;
+          height: 1px;
+          background: var(--novel-accent);
+          opacity: .65;
         }
         @media (max-width: 640px) {
           .novel-reader-prose {
