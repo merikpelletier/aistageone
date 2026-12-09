@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShoppingCart, Bookmark, Menu, ArrowLeft } from 'lucide-react';
 import { useVault } from '@/hooks/useVault';
@@ -21,6 +21,7 @@ import '@/styles/dossier-appearance.css';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import DossierIndexPage from '@/components/DossierIndexPage';
 import NovelReaderPage from '@/components/NovelReaderPage';
+import { parseNovelBookContent } from '@/lib/novelBookContent';
 import DossierContestPage from '@/components/DossierContestPage';
 import DossierCreditsPage from '@/components/DossierCreditsPage';
 import DossierQuizPage from '@/components/DossierQuizPage';
@@ -174,6 +175,66 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
     ? (resolveAppearance(dossier?.appearance) || resolveAppearance({ preset: 'novel_midnight' }))
     : null;
   const [currentPage, setCurrentPage] = useState(0);
+  const [novelRenderedPageCounts, setNovelRenderedPageCounts] = useState({});
+  const continuousAudioRef = useRef(null);
+  const continuousAudioQueueRef = useRef([]);
+  const continuousAudioIndexRef = useRef(0);
+  const [continuousAudioPlaying, setContinuousAudioPlaying] = useState(false);
+
+  const handleNovelPageCountChange = useCallback((pageId, count) => {
+    if (!pageId || !Number.isFinite(count) || count < 1) return;
+    setNovelRenderedPageCounts(current => current[pageId] === count ? current : { ...current, [pageId]: count });
+  }, []);
+
+  const novelPageStarts = novelPages.map((item, index) =>
+    novelPages.slice(0, index).reduce((total, previous) => total + (novelRenderedPageCounts[previous.id] || 1), 0)
+  );
+  const totalRenderedNovelPages = novelPages.reduce((total, item) => total + (novelRenderedPageCounts[item.id] || 1), 0);
+
+  const playAllNovelNarrations = async () => {
+    const queue = novelPages.flatMap(chapter =>
+      parseNovelBookContent(chapter.content || '')
+        .map(page => page.audioUrl)
+        .filter(Boolean)
+    );
+    if (!queue.length || !continuousAudioRef.current) return;
+    continuousAudioQueueRef.current = queue;
+    continuousAudioIndexRef.current = 0;
+    const player = continuousAudioRef.current;
+    player.src = queue[0];
+    try {
+      await player.play();
+      setContinuousAudioPlaying(true);
+    } catch {
+      setContinuousAudioPlaying(false);
+    }
+  };
+
+  const stopContinuousNovelNarration = () => {
+    continuousAudioQueueRef.current = [];
+    continuousAudioIndexRef.current = 0;
+    if (continuousAudioRef.current) {
+      continuousAudioRef.current.pause();
+      continuousAudioRef.current.removeAttribute('src');
+      continuousAudioRef.current.load();
+    }
+    setContinuousAudioPlaying(false);
+  };
+
+  const handleContinuousNovelAudioEnded = () => {
+    const nextIndex = continuousAudioIndexRef.current + 1;
+    const queue = continuousAudioQueueRef.current;
+    if (nextIndex >= queue.length) {
+      stopContinuousNovelNarration();
+      return;
+    }
+    continuousAudioIndexRef.current = nextIndex;
+    const player = continuousAudioRef.current;
+    if (!player) return stopContinuousNovelNarration();
+    player.src = queue[nextIndex];
+    player.play().catch(() => setContinuousAudioPlaying(false));
+  };
+
   const moveNovelPage = (direction) => {
     const current = filteredPages[currentPage];
     if (!isNovelDossier || current?.page_type !== 'text') return false;
@@ -352,6 +413,16 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
     >
+      <audio
+        ref={continuousAudioRef}
+        className="hidden"
+        preload="none"
+        onEnded={handleContinuousNovelAudioEnded}
+        onPause={() => {
+          if (continuousAudioQueueRef.current.length && continuousAudioRef.current?.ended) return;
+          if (continuousAudioQueueRef.current.length) setContinuousAudioPlaying(false);
+        }}
+      />
       <SponsorContentPlacement dossierId={dossier?.id} />
       <AnimatePresence mode="wait">
          <motion.div
@@ -669,8 +740,8 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
             <NovelReaderPage
               dossier={dossier}
               page={page}
-              pageNumber={currentNovelIndex + 1}
-              totalPages={novelPages.length}
+              pageNumber={(novelPageStarts[currentNovelIndex] || 0) + 1}
+              totalPages={totalRenderedNovelPages}
               previousTitle={previousNovelPage?.title || ''}
               nextTitle={nextNovelPage?.title || ''}
               onPrevious={previousNovelPage ? () => navigateNovelPage(previousNovelPage) : null}
@@ -681,6 +752,10 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
               audioUrl={page?.audio_url || ''}
               appearance={novelAppearance}
               onImageClick={setFullscreenImage}
+              onPageCountChange={handleNovelPageCountChange}
+              onPlayAll={playAllNovelNarrations}
+              onStopAll={stopContinuousNovelNarration}
+              continuousAudioPlaying={continuousAudioPlaying}
             />
           )}
 
