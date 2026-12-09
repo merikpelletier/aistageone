@@ -94,7 +94,13 @@ export default function NovelReaderPage({
       try { await audioRef.current.play(); } catch { setAudioPlaying(false); }
     } else audioRef.current.pause();
   };
-  const onTouchStart = event => { touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY }; };
+  const onTouchStart = event => {
+    if (event.target.closest('video, audio, button, input, a, [role="button"]')) {
+      touchStart.current = null;
+      return;
+    }
+    touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+  };
   const onTouchEnd = event => {
     if (!touchStart.current) return;
     const dx = event.changedTouches[0].clientX - touchStart.current.x;
@@ -102,9 +108,20 @@ export default function NovelReaderPage({
     if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy)) dx < 0 ? goNext() : goPrevious();
     touchStart.current = null;
   };
+  const onReaderKeyDown = event => {
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      event.stopPropagation();
+      goNext();
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      event.stopPropagation();
+      goPrevious();
+    }
+  };
 
   return (
-    <div className="novel-reader absolute inset-0 flex flex-col overflow-hidden pointer-events-auto" style={readerStyle}>
+    <div className="novel-reader absolute inset-0 flex flex-col overflow-hidden pointer-events-auto" style={readerStyle} onKeyDown={onReaderKeyDown}>
       <style>{`
         .novel-reader { background: #101114; color: var(--novel-text); }
         .novel-book-frame {
@@ -140,7 +157,12 @@ export default function NovelReaderPage({
         }
       `}</style>
 
-      <div className="min-h-0 flex-1 flex items-center justify-center px-3 py-2" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <div
+        className="min-h-0 flex-1 flex items-center justify-center px-3 py-2"
+        onTouchStart={event => { event.stopPropagation(); onTouchStart(event); }}
+        onTouchMove={event => event.stopPropagation()}
+        onTouchEnd={event => { event.stopPropagation(); onTouchEnd(event); }}
+      >
         <div className="novel-book-frame" style={{
           '--novel-paper-image': design.backgroundImage ? `url(${JSON.stringify(design.backgroundImage)})` : 'none',
         }}>
@@ -166,9 +188,6 @@ export default function NovelReaderPage({
                 {images.slice(0,2).map((url,index) => <img key={url+index} src={url} alt="" className="max-h-20 max-w-[48%] object-contain cursor-zoom-in" onClick={() => onImageClick?.(url)} />)}
               </div>
             )}
-            <div className="mt-auto pt-2 text-center text-[9px] tabular-nums" style={{color:'var(--novel-accent)'}}>
-              {currentPage + 1} / {bookPages.length}
-            </div>
           </div>
         </div>
       </div>
@@ -207,7 +226,7 @@ export default function NovelReaderPage({
               <button type="button" disabled={!activeAudio} onClick={() => setAudioExpanded(value => !value)} className="disabled:opacity-30" aria-label={t('Commandes audio',{fr:'Commandes audio',en:'Audio controls'})}><AudioLines size={17}/></button>
               <button type="button" onClick={goNext} aria-label={t('Page suivante',{fr:'Page suivante',en:'Next page'})}><ChevronRight size={20}/></button>
             </div>
-            <span className="text-[10px] tabular-nums" style={{color:'var(--novel-accent)'}}>{pageNumber}/{totalPages}</span>
+            <span className="text-[10px] tabular-nums" style={{color:'var(--novel-accent)'}}>{currentPage + 1}/{bookPages.length}</span>
           </div>
         </div>
       </footer>
