@@ -20,6 +20,7 @@ import { resolveAppearance,appearanceStyle } from '@/lib/dossierAppearance';
 import '@/styles/dossier-appearance.css';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import DossierIndexPage from '@/components/DossierIndexPage';
+import NovelReaderPage from '@/components/NovelReaderPage';
 import DossierContestPage from '@/components/DossierContestPage';
 import DossierCreditsPage from '@/components/DossierCreditsPage';
 import DossierQuizPage from '@/components/DossierQuizPage';
@@ -167,7 +168,20 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
   }, []);
   const activeFormat = isLandscape ? 'landscape' : 'portrait';
   const filteredPages = (pages || []).filter(p => !p.is_hidden_from_public);
+  const isNovelDossier = [dossier?.category, dossier?.class].some(value => /^(novels?|nouvelles?)$/i.test(String(value || '').trim()));
+  const novelPages = isNovelDossier ? filteredPages.filter(p => p.page_type === 'text') : [];
   const [currentPage, setCurrentPage] = useState(0);
+  const moveNovelPage = (direction) => {
+    const current = filteredPages[currentPage];
+    if (!isNovelDossier || current?.page_type !== 'text') return false;
+    const currentNovelIndex = novelPages.findIndex(item => item.id === current.id);
+    const target = novelPages[currentNovelIndex + direction];
+    if (target) {
+      const targetIndex = filteredPages.findIndex(item => item.id === target.id);
+      if (targetIndex >= 0) setCurrentPage(targetIndex);
+    }
+    return true;
+  };
   const [selectedOptions, setSelectedOptions] = useState({});
   const [added, setAdded] = useState(false);
   const [currentProductImage, setCurrentProductImage] = useState(0);
@@ -218,10 +232,13 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
     
     // Only navigate on significant horizontal swipe
     if (Math.abs(diffX) > Math.abs(diffY) && Math.abs(diffX) > 50) {
-      if (diffX > 0 && currentPage < filteredPages.length - 1) {
-        setCurrentPage(currentPage + 1);
-      } else if (diffX < 0 && currentPage > 0) {
-        setCurrentPage(currentPage - 1);
+      const direction = diffX > 0 ? 1 : -1;
+      if (!moveNovelPage(direction)) {
+        if (direction > 0 && currentPage < filteredPages.length - 1) {
+          setCurrentPage(currentPage + 1);
+        } else if (direction < 0 && currentPage > 0) {
+          setCurrentPage(currentPage - 1);
+        }
       }
     }
     
@@ -231,7 +248,11 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
   };
 
   const handleKeyDown = (e) => {
-    if (e.key === 'ArrowRight' && currentPage < filteredPages.length - 1) {
+    if (e.key === 'ArrowRight' && moveNovelPage(1)) {
+      e.preventDefault();
+    } else if (e.key === 'ArrowLeft' && moveNovelPage(-1)) {
+      e.preventDefault();
+    } else if (e.key === 'ArrowRight' && currentPage < filteredPages.length - 1) {
       setCurrentPage(currentPage + 1);
     } else if (e.key === 'ArrowLeft' && currentPage > 0) {
       setCurrentPage(currentPage - 1);
@@ -246,6 +267,15 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
   }, [currentPage]);
 
   const page = filteredPages[currentPage] || filteredPages[0];
+  const isNovelTextPage = isNovelDossier && page?.page_type === 'text';
+  const currentNovelIndex = isNovelTextPage ? novelPages.findIndex(item => item.id === page.id) : -1;
+  const previousNovelPage = currentNovelIndex > 0 ? novelPages[currentNovelIndex - 1] : null;
+  const nextNovelPage = currentNovelIndex >= 0 && currentNovelIndex < novelPages.length - 1 ? novelPages[currentNovelIndex + 1] : null;
+  const navigateNovelPage = (target) => {
+    if (!target) return;
+    const targetIndex = filteredPages.findIndex(item => item.id === target.id);
+    if (targetIndex >= 0) setCurrentPage(targetIndex);
+  };
   // Use landscape-specific media if available, otherwise fall back to portrait media
   const activeMediaUrl = (isLandscape && page?.media_url_landscape)
     ? page.media_url_landscape
@@ -309,9 +339,11 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
            animate={{ opacity: 1 }}
            exit={{ opacity: 0 }}
            transition={{ duration: 0.3 }}
-           className={isLandscape
-             ? `relative w-full max-w-5xl mx-auto flex ${external ? 'h-full' : 'h-screen'} pointer-events-auto`
-             : "absolute inset-0 pointer-events-auto"
+           className={isNovelTextPage
+             ? 'absolute inset-0 pointer-events-auto'
+             : isLandscape
+               ? `relative w-full max-w-5xl mx-auto flex ${external ? 'h-full' : 'h-screen'} pointer-events-auto`
+               : 'absolute inset-0 pointer-events-auto'
            }
          >
           {/* Background Media — only when NOT stacked layout and NOT a product */}
@@ -321,7 +353,7 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
               <button onClick={e => { e.stopPropagation(); setFullscreenImage(activeMediaUrl); }} onTouchStart={e=>e.stopPropagation()} onTouchEnd={e=>e.stopPropagation()} className="absolute top-4 right-4 z-20 bg-black/60 text-white rounded-full w-12 h-12 flex items-center justify-center text-2xl">⛶</button>
             </div>
           )}
-          {!isLandscape && page?.page_type !== 'video' && !page?.is_product && page?.page_type !== 'series' && activeMediaUrl && !(page?.page_type === 'mixed' && page?.image_layout !== 'background') && (
+          {!isNovelTextPage && !isLandscape && page?.page_type !== 'video' && !page?.is_product && page?.page_type !== 'series' && activeMediaUrl && !(page?.page_type === 'mixed' && page?.image_layout !== 'background') && (
             page?.page_type === 'video' ? (
               <div className="absolute inset-0 pointer-events-auto">
                 {isCloudflareStreamUrl(activeMediaUrl) ? (
@@ -413,7 +445,7 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
 
 
           {/* Landscape layout: image left, text right */}
-          {isLandscape && !(externalMediaOnly && page?.page_type === 'video') && (
+          {!isNovelTextPage && isLandscape && !(externalMediaOnly && page?.page_type === 'video') && (
             <div className={`flex w-full h-full ${externalMediaOnly ? 'justify-center' : ''}`}>
               {activeMediaUrl && (
                 <div className={`${externalMediaOnly ? 'w-full' : 'w-1/2'} h-full flex-shrink-0 overflow-hidden pointer-events-auto`}>
@@ -612,8 +644,25 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
             </div>
           )}
 
+          {isNovelTextPage && (
+            <NovelReaderPage
+              dossier={dossier}
+              page={page}
+              pageNumber={currentNovelIndex + 1}
+              totalPages={novelPages.length}
+              previousTitle={previousNovelPage?.title || ''}
+              nextTitle={nextNovelPage?.title || ''}
+              onPrevious={previousNovelPage ? () => navigateNovelPage(previousNovelPage) : null}
+              onNext={nextNovelPage ? () => navigateNovelPage(nextNovelPage) : null}
+              onOpenContents={() => setShowIndex(true)}
+              mediaUrl={activeMediaUrl}
+              images={page?.images || []}
+              onImageClick={setFullscreenImage}
+            />
+          )}
+
           {/* Portrait Content */}
-          {!page?.is_product && page?.page_type !== 'join_cast' && page?.page_type !== 'episode' && page?.page_type !== 'series' && page?.page_type !== 'member_episodes' && page?.page_type !== 'block_player' && page?.page_type !== 'index' && page?.page_type !== 'contest' && page?.page_type !== 'credits' && page?.page_type !== 'quiz' && !(page?.page_type === 'mixed' && page?.image_layout !== 'background') && (
+          {!isNovelTextPage && !page?.is_product && page?.page_type !== 'join_cast' && page?.page_type !== 'episode' && page?.page_type !== 'series' && page?.page_type !== 'member_episodes' && page?.page_type !== 'block_player' && page?.page_type !== 'index' && page?.page_type !== 'contest' && page?.page_type !== 'credits' && page?.page_type !== 'quiz' && !(page?.page_type === 'mixed' && page?.image_layout !== 'background') && (
             <div className={`${isLandscape ? 'hidden' : ''} absolute inset-0 flex flex-col px-6 pt-16 pb-20 pointer-events-none`}>
               {page?.title && !page?.hide_title && (
                 <h2 className={`text-3xl md:text-5xl font-extralight tracking-widest mb-6 flex-shrink-0 ${
