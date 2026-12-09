@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bold, Italic, ImagePlus, Video, FileAudio, FolderOpen, Upload, Plus, Trash2, ChevronLeft, ChevronRight, Scissors, Loader2, AlertTriangle } from 'lucide-react';
+import { Bold, Italic, FolderOpen, Upload, Plus, Trash2, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import VaultDrawer from '@/components/VaultDrawer';
 import { toast } from 'sonner';
@@ -18,9 +18,12 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
   const [activeIndex, setActiveIndex] = useState(0);
   const [vaultType, setVaultType] = useState(null);
   const [uploading, setUploading] = useState('');
-  const [overflow, setOverflow] = useState(false);
   const editorRef = useRef(null);
+  const pageFrameRef = useRef(null);
+  const pageHeaderRef = useRef(null);
   const savedRangeRef = useRef(null);
+  const reflowTimerRef = useRef(null);
+  const focusNextPageRef = useRef(false);
 
   const activePage = pages[activeIndex] || EMPTY_PAGE;
   const activeAudio = activePage.audioUrl || '';
@@ -37,9 +40,200 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
     return sourcePages.map((item, index) => index === activeIndex ? { ...item, html: html || '<p><br /></p>' } : item);
   };
 
-  const checkOverflow = () => {
+  const getCaretTextOffset = (editor) => {
+    const selection = window.getSelection();
+    if (!editor || !selection?.rangeCount || !editor.contains(selection.anchorNode)) return null;
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.setEnd(selection.anchorNode, selection.anchorOffset);
+    return range.toString().length;
+  };
+
+  const restoreCaretTextOffset = (editor, offset) => {
+    if (!editor || offset === null || offset === undefined) return;
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    let remaining = Math.max(0, offset);
+    let node = walker.nextNode();
+    let target = null;
+    let targetOffset = 0;
+    while (node) {
+      const length = node.textContent?.length || 0;
+      if (remaining <= length) {
+        target = node;
+        targetOffset = remaining;
+        break;
+      }
+      remaining -= length;
+      node = walker.nextNode();
+    }
+    if (!target) {
+      const last = editor.lastChild;
+      if (last?.nodeType === Node.TEXT_NODE) {
+        target = last;
+        targetOffset = last.textContent.length;
+      } else {
+        const range = document.createRange();
+        range.selectNodeContents(editor);
+        range.collapse(false);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        return;
+      }
+    }
+    const range = document.createRange();
+    range.setStart(target, Math.min(targetOffset, target.textContent.length));
+    range.collapse(true);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  };
+
+  const blockHtml = (node) => {
+    if (node.nodeType === Node.ELEMENT_NODE) return node.outerHTML;
+    if (node.nodeType === Node.TEXT_NODE && node.textContent.trim()) {
+      return `<p>${escapeNovelHtml(node.textContent)}</p>`;
+    }
+    return '';
+  };
+
+  const splitBlockAtWords = (node, fits) => {
+    const root = node.nodeType === Node.ELEMENT_NODE ? node.cloneNode(true) : document.createElement('p');
+    if (node.nodeType === Node.TEXT_NODE) root.textContent = node.textContent;
+    if (root.querySelector?.('img,video,audio,figure,svg')) return [root.outerHTML];
+
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const words = [];
+    let textNode = walker.nextNode();
+    while (textNode) {
+      const expression = /\\S+/g;
+      let match;
+      while ((match = expression.exec(textNode.textContent || ''))) {
+        words.push({ node: textNode, start: match.index, end: match.index + match[0].length });
+      }
+      textNode = walker.nextNode();
+    }
+    if (words.length < 2) return [root.outerHTML];
+
+    const chunks = [];
+    let startIndex = 0;
+    while (startIndex < words.length) {
+      let bestEnd = startIndex;
+      let bestHtml = '';
+      for (let endIndex = startIndex; endIndex < words.length; endIndex++) {
+        const range = document.createRange();
+        range.setStart(words[startIndex].node, words[startIndex].start);
+        range.setEnd(words[endIndex].node, words[endIndex].end);
+        const wrapper = root.cloneNode(false);
+        wrapper.appendChild(range.cloneContents());
+        const candidate = wrapper.outerHTML;
+        if (!fits(candidate)) break;
+        bestEnd = endIndex;
+        bestHtml = candidate;
+      }
+      if (!bestHtml) {
+        const range = document.createRange();
+        range.setStart(words[startIndex].node, words[startIndex].start);
+        range.setEnd(words[startIndex].node, words[startIndex].end);
+        const wrapper = root.cloneNode(false);
+        wrapper.appendChild(range.cloneContents());
+        bestHtml = wrapper.outerHTML;
+        bestEnd = startIndex;
+      }
+      chunks.push(bestHtml);
+      startIndex = bestEnd + 1;
+    }
+    return chunks;
+  };
+
+  const autoPaginateCurrentPage = (sourcePages = pages) => {
     const editor = editorRef.current;
-    if (editor) setOverflow(editor.scrollHeight > editor.clientHeight + 8);
+    const frame = pageFrameRef.current;
+    if (!editor || !frame || !editor.clientHeight || !editor.clientWidth) return 0;
+    if (editor.scrollHeight <= editor.clientHeight + 2) return 0;
+
+    const caretOffset = getCaretTextOffset(editor);
+    const style = window.getComputedStyle(editor);
+    const firstCapacity = editor.clientHeight;
+    const laterCapacity = firstCapacity + (activeIndex === 0 ? (pageHeaderRef.current?.getBoundingClientRect().height || 0) : 0);
+    const measure = document.createElement('div');
+    measure.className = 'novel-composer-editable';
+    measure.style.cssText = [
+      'position:fixed','left:-100000px','top:0','visibility:hidden','pointer-events:none',
+      'box-sizing:border-box',`width:${editor.clientWidth}px`,
+      `font-family:${style.fontFamily}`,`font-size:${style.fontSize}`,
+      `font-weight:${style.fontWeight}`,`line-height:${style.lineHeight}`,
+      `letter-spacing:${style.letterSpacing}`,`overflow-wrap:${style.overflowWrap}`,
+      `padding:${style.padding}`,'margin:0','overflow:hidden'
+    ].join(';');
+    document.body.appendChild(measure);
+
+    const tail = sourcePages.slice(activeIndex);
+    const audioByPage = tail.map(item => item.audioUrl || '');
+    const parsed = new DOMParser().parseFromString(editor.innerHTML || '<p><br /></p>', 'text/html');
+    const blocks = Array.from(parsed.body.childNodes).filter(node =>
+      node.nodeType === Node.ELEMENT_NODE || (node.nodeType === Node.TEXT_NODE && node.textContent.trim())
+    );
+    const output = [];
+    let current = [];
+
+    const capacityFor = pageIndex => pageIndex === 0 ? firstCapacity : laterCapacity;
+    const fits = (html, pageIndex = output.length) => {
+      const capacity = capacityFor(pageIndex);
+      measure.style.height = `${capacity}px`;
+      measure.innerHTML = html || '<p><br /></p>';
+      return measure.scrollHeight <= measure.clientHeight + 1;
+    };
+    const flush = () => {
+      if (!current.length) return;
+      output.push({ html: current.join(''), audioUrl: audioByPage[output.length] || '' });
+      current = [];
+    };
+
+    blocks.forEach(node => {
+      const html = blockHtml(node);
+      if (!html) return;
+      const combined = [...current, html].join('');
+      if (fits(combined)) {
+        current.push(html);
+        return;
+      }
+      if (current.length) flush();
+      if (fits(html)) {
+        current.push(html);
+        return;
+      }
+      const pieces = splitBlockAtWords(node, candidate => fits([...current, candidate].join('')));
+      pieces.forEach(piece => {
+        if (current.length && !fits([...current, piece].join(''))) flush();
+        current.push(piece);
+        if (!fits(current.join(''))) flush();
+      });
+    });
+    flush();
+    measure.remove();
+
+    while (output.length < tail.length) {
+      output.push({ html: '<p><br /></p>', audioUrl: audioByPage[output.length] || '' });
+    }
+    if (!output.length) output.push({ ...EMPTY_PAGE, audioUrl: audioByPage[0] || '' });
+
+    const nextPages = [...sourcePages.slice(0, activeIndex), ...output, ...sourcePages.slice(activeIndex + tail.length)];
+    const insertedCount = Math.max(0, output.length - tail.length);
+    const currentHtml = output[0]?.html || '<p><br /></p>';
+    const changed = JSON.stringify(nextPages) !== JSON.stringify(sourcePages);
+
+    if (changed) publishPages(nextPages);
+    if (editor.innerHTML !== currentHtml) {
+      editor.innerHTML = currentHtml;
+      if (caretOffset !== null) restoreCaretTextOffset(editor, Math.min(caretOffset, editor.textContent.length));
+    }
+
+    if (caretOffset !== null && caretOffset > currentHtml.replace(/<[^>]*>/g, '').length && output.length > 1) {
+      focusNextPageRef.current = true;
+      setActiveIndex(activeIndex + 1);
+    }
+    return insertedCount;
   };
 
   useEffect(() => {
@@ -47,13 +241,31 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
     editorRef.current.innerHTML = pages[activeIndex]?.html || '<p><br /></p>';
     editorRef.current.scrollTop = 0;
     savedRangeRef.current = null;
-    requestAnimationFrame(checkOverflow);
+    if (focusNextPageRef.current) {
+      focusNextPageRef.current = false;
+      requestAnimationFrame(() => {
+        editorRef.current?.focus();
+        const range = document.createRange();
+        range.selectNodeContents(editorRef.current);
+        range.collapse(true);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      });
+    }
+    requestAnimationFrame(() => autoPaginateCurrentPage(pages));
   }, [activeIndex]);
+
+  useEffect(() => () => window.clearTimeout(reflowTimerRef.current), []);
 
   const handleInput = () => {
     const nextPages = captureCurrentPage();
     publishPages(nextPages);
-    requestAnimationFrame(checkOverflow);
+    window.clearTimeout(reflowTimerRef.current);
+    reflowTimerRef.current = window.setTimeout(() => {
+      const latest = captureCurrentPage(nextPages);
+      autoPaginateCurrentPage(latest);
+    }, 250);
   };
 
   const rememberSelection = () => {
@@ -173,64 +385,6 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
     setActiveIndex(nextIndex);
   };
 
-  const splitAtCursor = () => {
-    const editor = editorRef.current;
-    const selection = window.getSelection();
-    const liveRange = selection?.rangeCount ? selection.getRangeAt(0) : null;
-    const savedRange = savedRangeRef.current;
-    const candidate = liveRange && editor?.contains(liveRange.commonAncestorContainer)
-      ? liveRange.cloneRange()
-      : savedRange && editor?.contains(savedRange.commonAncestorContainer)
-        ? savedRange.cloneRange()
-        : null;
-
-    if (!editor || !candidate) {
-      toast.error(t('Place the cursor where the new page should begin.', { fr: 'Place le curseur à l’endroit où la nouvelle page doit commencer.', en: 'Place the cursor where the new page should begin.' }));
-      return;
-    }
-
-    // A page break is a split at the start of a selection, never a deletion of selected text.
-    if (!candidate.collapsed) candidate.collapse(true);
-    const before = document.createRange();
-    before.selectNodeContents(editor);
-    before.setEnd(candidate.startContainer, candidate.startOffset);
-    const after = document.createRange();
-    after.selectNodeContents(editor);
-    after.setStart(candidate.startContainer, candidate.startOffset);
-
-    const beforeHolder = document.createElement('div');
-    const afterHolder = document.createElement('div');
-    beforeHolder.appendChild(before.cloneContents());
-    afterHolder.appendChild(after.cloneContents());
-
-    const hasContent = holder => Boolean(
-      holder.textContent?.trim() ||
-      holder.querySelector('img,video,audio,figure,svg,hr')
-    );
-
-    if (!hasContent(afterHolder)) {
-      toast.error(t('There is no text after the cursor. Move the cursor before the passage that should start on the next page.', {
-        fr: 'Il n’y a aucun texte après le curseur. Place-le avant le passage qui doit commencer sur la page suivante.',
-        en: 'There is no text after the cursor. Move the cursor before the passage that should start on the next page.'
-      }));
-      return;
-    }
-    if (!hasContent(beforeHolder)) {
-      toast.error(t('Place the cursor after some text on this page.', {
-        fr: 'Place le curseur après une partie du texte de cette page.',
-        en: 'Place the cursor after some text on this page.'
-      }));
-      return;
-    }
-
-    const nextPages = captureCurrentPage();
-    nextPages[activeIndex] = { ...nextPages[activeIndex], html: beforeHolder.innerHTML || '<p><br /></p>' };
-    nextPages.splice(activeIndex + 1, 0, { html: afterHolder.innerHTML || '<p><br /></p>', audioUrl: '' });
-    publishPages(nextPages);
-    setActiveIndex(activeIndex + 1);
-    savedRangeRef.current = null;
-  };
-
   const deleteCurrentPage = () => {
     if (pages.length === 1) {
       publishPages([{ ...EMPTY_PAGE }]);
@@ -288,8 +442,8 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(260px,390px)_minmax(0,1fr)]">
         <div className="mx-auto w-full max-w-[390px]">
-          <div className="relative flex w-full flex-col overflow-hidden border border-[#b8a88f] shadow-2xl" style={{aspectRatio:'2 / 3',backgroundColor:'#F4EFE6',color:'#2B2723'}}>
-            <div className="shrink-0 px-[9%] pt-[9%] text-center">
+          <div ref={pageFrameRef} className="relative flex w-full flex-col overflow-hidden border border-[#b8a88f] shadow-2xl" style={{aspectRatio:'2 / 3',backgroundColor:'#F4EFE6',color:'#2B2723'}}>
+            <div ref={pageHeaderRef} className={activeIndex === 0 ? "shrink-0 px-[9%] pt-[9%] text-center" : "hidden"}>
               {activeIndex === 0 && (
                 <>
                   <p className="mb-2 text-[9px] uppercase tracking-[.24em] text-[#8B6148]">{dossierTitle}</p>
@@ -307,24 +461,18 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
               onKeyUp={rememberSelection}
               onMouseUp={rememberSelection}
               onBlur={rememberSelection}
-              className="novel-composer-editable min-h-0 flex-1 overflow-y-auto px-[10%] pb-[8%] pt-3 outline-none"
+              className="novel-composer-editable min-h-0 flex-1 overflow-hidden px-[10%] pb-[8%] pt-3 outline-none"
               style={{fontFamily:"Georgia, 'Times New Roman', serif",fontSize:'14px',lineHeight:1.72,overflowWrap:'anywhere'}}
             />
             <div className="shrink-0 pb-[5%] text-center text-[9px] tabular-nums text-[#8B6148]">{activeIndex + 1}</div>
           </div>
-          {overflow && (
-            <div className="mt-2 flex items-start gap-2 border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-200">
-              <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-              <span>{t('This text exceeds the visible page. Place the cursor where it should continue and insert a page break.', { fr: 'Le texte dépasse la page visible. Place le curseur où il doit continuer et insère un saut de page.', en: 'This text exceeds the visible page. Place the cursor where it should continue and insert a page break.' })}</span>
-            </div>
-          )}
+          <p className="mt-2 text-[11px] text-teal-300/75">{t('Text automatically continues onto the following pages.', { fr: 'Le texte continue automatiquement sur les pages suivantes.', en: 'Text automatically continues onto the following pages.' })}</p>
         </div>
 
         <div className="min-w-0 space-y-3">
           <div className="flex flex-wrap gap-1.5">
             {toolbarButton(t('Bold', { fr: 'Gras', en: 'Bold' }), <Bold size={14}/>, () => { editorRef.current?.focus(); document.execCommand('bold'); handleInput(); })}
             {toolbarButton(t('Italic', { fr: 'Italique', en: 'Italic' }), <Italic size={14}/>, () => { editorRef.current?.focus(); document.execCommand('italic'); handleInput(); })}
-            {toolbarButton(t('Page break here', { fr: 'Saut de page ici', en: 'Page break here' }), <Scissors size={14}/>, splitAtCursor)}
             {toolbarButton(t('New blank page', { fr: 'Nouvelle page vide', en: 'New blank page' }), <Plus size={14}/>, addPage)}
           </div>
 
