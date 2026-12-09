@@ -214,9 +214,15 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
   const isTouchingVideo = useRef(false);
 
   const handleTouchStart = (e) => {
+    // NovelReaderPage owns page-turn gestures inside its own 6:9 book frame.
+    if (e.target.closest('.novel-reader')) {
+      touchStartX.current = 0;
+      touchEndX.current = 0;
+      return;
+    }
     // Skip if touch started on interactive elements
     if (e.target.closest('video, button, input, [role="button"]')) return;
-    
+
     touchStartX.current = e.touches[0].clientX;
     touchStartY.current = e.touches[0].clientY;
   };
