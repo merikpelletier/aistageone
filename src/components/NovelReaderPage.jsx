@@ -250,7 +250,7 @@ export default function NovelReaderPage({
 
           <div className="mt-14 pt-6 border-t border-white/10 text-center">
             <span className="text-[10px] uppercase tracking-[.28em] text-white/30">
-              {t('Fin de la page', 'End of page')}
+              {t('Fin de la page', { fr: 'Fin de la page', en: 'End of page' })}
             </span>
           </div>
         </article>
@@ -267,34 +267,34 @@ export default function NovelReaderPage({
               onClick={onOpenContents}
               className="inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs sm:text-sm transition-colors hover:bg-black/5"
               style={{color:'var(--novel-text)'}}
-              aria-label={t('Ouvrir le sommaire','Open contents')}
+              aria-label={t('Ouvrir le sommaire', { fr: 'Ouvrir le sommaire', en: 'Open contents' })}
             >
               <BookOpen size={16} />
-              <span>{t('Sommaire', 'Contents')}</span>
+              <span>{t('Sommaire', { fr: 'Sommaire', en: 'Contents' })}</span>
             </button>
             <div className="flex min-w-0 items-center justify-center gap-1 sm:gap-2">
               <button
                 type="button"
                 onClick={onPrevious}
                 disabled={!onPrevious}
-                title={previousTitle || t('Début','Beginning')}
-                aria-label={t('Chapitre précédent','Previous chapter')}
+                title={previousTitle || t('Début', { fr: 'Début', en: 'Beginning' })}
+                aria-label={t('Chapitre précédent', { fr: 'Chapitre précédent', en: 'Previous chapter' })}
                 className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] sm:text-xs transition-colors hover:bg-black/5 disabled:opacity-25 disabled:cursor-not-allowed"
                 style={{color:'var(--novel-text)'}}
               >
                 <ChevronLeft size={16} className="shrink-0" />
-                <span>{t('Précédent','Previous')}</span>
+                <span>{t('Précédent', { fr: 'Précédent', en: 'Previous' })}</span>
               </button>
               <button
                 type="button"
                 onClick={onNext}
                 disabled={!onNext}
-                title={nextTitle || t('Fin','End')}
-                aria-label={t('Chapitre suivant','Next chapter')}
+                title={nextTitle || t('Fin', { fr: 'Fin', en: 'End' })}
+                aria-label={t('Chapitre suivant', { fr: 'Chapitre suivant', en: 'Next chapter' })}
                 className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] sm:text-xs transition-colors hover:bg-black/5 disabled:opacity-25 disabled:cursor-not-allowed"
                 style={{color:'var(--novel-text)'}}
               >
-                <span>{t('Suivant','Next')}</span>
+                <span>{t('Suivant', { fr: 'Suivant', en: 'Next' })}</span>
                 <ChevronRight size={16} className="shrink-0" />
               </button>
             </div>
