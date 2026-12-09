@@ -470,7 +470,6 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
               className="novel-composer-editable min-h-0 flex-1 overflow-hidden px-[10%] pb-[8%] pt-3 outline-none"
               style={{fontFamily:"Georgia, 'Times New Roman', serif",fontSize:'14px',lineHeight:1.72,overflowWrap:'anywhere'}}
             />
-            <div className="shrink-0 pb-[5%] text-center text-[9px] tabular-nums text-[#8B6148]">{activeIndex + 1}</div>
           </div>
           <p className="mt-2 text-[11px] text-teal-300/75">{t('Text automatically continues onto the following pages.', { fr: 'Le texte continue automatiquement sur les pages suivantes.', en: 'Text automatically continues onto the following pages.' })}</p>
         </div>
