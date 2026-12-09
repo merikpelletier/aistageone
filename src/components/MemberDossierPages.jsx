@@ -288,8 +288,7 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
                     dossierTitle={dossier.title || ''}
                     dossierId={dossier.id}
                     userEmail={userEmail}
-                    legacyAudioUrl={editingPage.audio_url || ''}
-                    onChange={value => setEditingPage(current => ({ ...current, content: value, audio_url: '' }))}
+                    onChange={value => setEditingPage(current => ({ ...current, content: value }))}
                   />
                 ) : (
                   <Textarea value={editingPage.content || ''} onChange={e => update('content', e.target.value)} placeholder={t("Page text content","Page text content")} rows={3} className="h-8 bg-neutral-900 border-white/10 text-white text-xs" />
