@@ -256,52 +256,51 @@ export default function NovelReaderPage({
         </article>
       </div>
 
-      <footer className="relative z-30 shrink-0 border-t backdrop-blur-xl" style={{borderColor:'color-mix(in srgb, var(--novel-accent) 28%, transparent)',backgroundColor:'var(--novel-bg)',paddingBottom:'env(safe-area-inset-bottom)',boxShadow:'0 -8px 22px rgba(0,0,0,.08)'}}>
-        <div className="mx-auto max-w-[820px] px-3 sm:px-8 pt-3 pb-3">
-          <div className="flex items-center justify-between gap-3 mb-3">
+      <footer className="relative z-30 shrink-0 border-t backdrop-blur-xl" style={{borderColor:'color-mix(in srgb, var(--novel-accent) 24%, transparent)',backgroundColor:'var(--novel-bg)',paddingBottom:'env(safe-area-inset-bottom)'}}>
+        <div className="mx-auto max-w-[900px] px-3 sm:px-8 py-2">
+          <div className="h-[2px] w-full mb-2 overflow-hidden" style={{background:'color-mix(in srgb, var(--novel-text) 16%, transparent)'}}>
+            <div className="h-full transition-all duration-300" style={{width:`${progress}%`,background:'var(--novel-accent)'}} />
+          </div>
+          <div className="flex min-h-8 items-center justify-between gap-2 sm:gap-4">
             <button
               type="button"
               onClick={onOpenContents}
-              className="inline-flex items-center gap-2 text-xs sm:text-sm transition-colors"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs sm:text-sm transition-colors hover:bg-black/5"
               style={{color:'var(--novel-text)'}}
+              aria-label={t('Ouvrir le sommaire','Open contents')}
             >
               <BookOpen size={16} />
               <span>{t('Sommaire', 'Contents')}</span>
             </button>
-            <span className="text-[10px] sm:text-xs tabular-nums tracking-[.16em]" style={{color:'var(--novel-accent)'}}>
+            <div className="flex min-w-0 items-center justify-center gap-1 sm:gap-2">
+              <button
+                type="button"
+                onClick={onPrevious}
+                disabled={!onPrevious}
+                title={previousTitle || t('Début','Beginning')}
+                aria-label={t('Chapitre précédent','Previous chapter')}
+                className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] sm:text-xs transition-colors hover:bg-black/5 disabled:opacity-25 disabled:cursor-not-allowed"
+                style={{color:'var(--novel-text)'}}
+              >
+                <ChevronLeft size={16} className="shrink-0" />
+                <span>{t('Précédent','Previous')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onNext}
+                disabled={!onNext}
+                title={nextTitle || t('Fin','End')}
+                aria-label={t('Chapitre suivant','Next chapter')}
+                className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] sm:text-xs transition-colors hover:bg-black/5 disabled:opacity-25 disabled:cursor-not-allowed"
+                style={{color:'var(--novel-text)'}}
+              >
+                <span>{t('Suivant','Next')}</span>
+                <ChevronRight size={16} className="shrink-0" />
+              </button>
+            </div>
+            <span className="shrink-0 text-[10px] sm:text-xs tabular-nums tracking-[.12em]" style={{color:'var(--novel-accent)'}}>
               {String(pageNumber).padStart(2, '0')} / {String(totalPages).padStart(2, '0')}
             </span>
-          </div>
-          <div className="h-px w-full mb-3 overflow-hidden" style={{background:'color-mix(in srgb, var(--novel-text) 18%, transparent)'}}>
-            <div className="h-full bg-[#78c6d1] transition-all duration-300" style={{ width: `${progress}%` }} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={onPrevious}
-              disabled={!onPrevious}
-              className="min-w-0 flex items-center gap-2 rounded-md border px-3 py-2.5 text-left disabled:opacity-25 disabled:cursor-not-allowed transition-colors"
-              style={{color:'var(--novel-text)',borderColor:'color-mix(in srgb, var(--novel-text) 20%, transparent)'}}
-            >
-              <ChevronLeft size={18} className="shrink-0" />
-              <span className="min-w-0">
-                <span className="block text-[9px] uppercase tracking-[.2em]" style={{color:'var(--novel-accent)'}}>{t('Précédent', 'Previous')}</span>
-                <span className="block truncate text-xs sm:text-sm">{previousTitle || t('Début', 'Beginning')}</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={onNext}
-              disabled={!onNext}
-              className="min-w-0 flex items-center justify-end gap-2 rounded-md border px-3 py-2.5 text-right disabled:opacity-25 disabled:cursor-not-allowed transition-colors"
-              style={{color:'var(--novel-text)',borderColor:'color-mix(in srgb, var(--novel-accent) 42%, transparent)',backgroundColor:'color-mix(in srgb, var(--novel-accent) 8%, transparent)'}}
-            >
-              <span className="min-w-0">
-                <span className="block text-[9px] uppercase tracking-[.2em]" style={{color:'var(--novel-accent)'}}>{t('Suivant', 'Next')}</span>
-                <span className="block truncate text-xs sm:text-sm">{nextTitle || t('Fin', 'End')}</span>
-              </span>
-              <ChevronRight size={18} className="shrink-0" />
-            </button>
           </div>
         </div>
       </footer>
