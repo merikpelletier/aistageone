@@ -27,6 +27,16 @@
       "has": [
         {
           "type": "host",
+          "value": "(?:www\\.)?thinkdrag\\.com"
+        }
+      ],
+      "destination": "/thinkdrag-vitrine.html"
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
           "value": "(?:www\\.)?sckript\\.com"
         }
       ],
@@ -54,6 +64,28 @@
     }
   ],
   "redirects": [
+    {
+      "source": "/thinkdrag-vitrine.html",
+      "missing": [
+        {
+          "type": "host",
+          "value": "(?:www\\.)?thinkdrag\\.com"
+        }
+      ],
+      "destination": "https://thinkdrag.com/",
+      "permanent": false
+    },
+    {
+      "source": "/:path+",
+      "has": [
+        {
+          "type": "host",
+          "value": "(?:www\\.)?thinkdrag\\.com"
+        }
+      ],
+      "destination": "/",
+      "permanent": false
+    },
     {
       "source": "/sckript-vitrine.html",
       "missing": [
