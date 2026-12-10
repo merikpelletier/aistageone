@@ -33,7 +33,7 @@ export default function NovelReaderPage({
   dossier, page, pageNumber = 1, totalPages = 1, previousTitle = '', nextTitle = '',
   onPrevious, onNext, onOpenContents, mediaUrl = '', images = [], audioUrl = '',
   appearance: appearanceValue = null, onImageClick, onPageCountChange,
-  onPlayAll, onStopAll, continuousAudioPlaying = false,
+  onPlayAll, onStopAll, continuousAudioPlaying = false, audioFollowTarget = null,
 }) {
   const t = useStudioTranslation();
   const design = appearanceValue || {};
@@ -97,6 +97,22 @@ export default function NovelReaderPage({
       audioRef.current.load();
     }
   }, [activeAudioKey]);
+
+  useEffect(() => {
+    if (!continuousAudioPlaying || !audioFollowTarget || audioFollowTarget.chapterId !== page?.id) return;
+    const targetPageIndex = Math.min(
+      Math.max(0, Number(audioFollowTarget.pageIndex) || 0),
+      Math.max(0, sourcePages.length - 1)
+    );
+    setCurrentPage(targetPageIndex);
+  }, [
+    audioFollowTarget?.token,
+    audioFollowTarget?.chapterId,
+    audioFollowTarget?.pageIndex,
+    continuousAudioPlaying,
+    page?.id,
+    sourcePages.length,
+  ]);
 
   const goNext = () => {
     if (currentPage < sourcePages.length - 1) setCurrentPage(value => value + 1);
