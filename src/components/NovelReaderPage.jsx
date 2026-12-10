@@ -66,6 +66,11 @@ function formatNovelPageHtml(html = '', { showDropCap = false, sceneSeparator = 
   return parsed.body.innerHTML;
 }
 
+function formatAudioTime(value = 0) {
+  const seconds = Math.max(0, Math.floor(Number(value) || 0));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 function isVideoUrl(url = '') {
   return /\.(mp4|webm|ogg)(\?|$)/i.test(url) || isCloudflareStreamUrl(url);
 }
@@ -86,13 +91,15 @@ export default function NovelReaderPage({
   const proseRef = useRef(null);
   const paginationRunRef = useRef(0);
   const [audioPlaying, setAudioPlaying] = useState(false);
-  const [audioExpanded, setAudioExpanded] = useState(false);
+
   const [audioTime, setAudioTime] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
   const audioRef = React.useRef(null);
   const touchStart = React.useRef(null);
   const activePage = renderedPages[Math.min(currentPage, renderedPages.length - 1)] || { html: '', audioUrl: '' };
   const activeAudio = activePage.audioUrl || '';
+  const activeAudioKey = `${page?.id || ''}:${currentPage}:${activeAudio}`;
+  const reserveNarrationSlot = sourcePages.some(sourcePage => Boolean(sourcePage.audioUrl));
   const formattedActiveHtml = useMemo(() => formatNovelPageHtml(activePage.html, {
     showDropCap: currentPage === 0 && design.dropCaps !== false,
     sceneSeparator: design.sceneSeparator || 'ornament',
@@ -122,7 +129,6 @@ export default function NovelReaderPage({
   useEffect(() => {
     setCurrentPage(0);
     setRenderedPages(sourcePages);
-    setAudioExpanded(false);
     setAudioPlaying(false);
     setAudioTime(0);
     setAudioDuration(0);
@@ -231,7 +237,7 @@ export default function NovelReaderPage({
       audioRef.current.currentTime = 0;
       audioRef.current.load();
     }
-  }, [activeAudio]);
+  }, [activeAudioKey]);
 
   const goNext = () => {
     if (currentPage < renderedPages.length - 1) setCurrentPage(value => value + 1);
@@ -430,11 +436,61 @@ export default function NovelReaderPage({
         }
         .novel-reader-footer button:disabled { opacity: .25; cursor: not-allowed; }
         .novel-reader-footer input[type="range"] { accent-color: var(--novel-accent); }
-        .novel-reader-audio-panel {
-          border: 1px solid color-mix(in srgb, var(--novel-accent) 55%, transparent);
-          background: #0B1015;
-          color: var(--novel-text);
-          box-shadow: 0 18px 50px rgba(0,0,0,.5);
+        .novel-book-audio {
+          flex: 0 0 42px;
+          min-height: 42px;
+          display: flex;
+          align-items: center;
+          gap: .65rem;
+          margin-top: .35rem;
+          padding: .3rem .55rem;
+          border-top: 1px solid color-mix(in srgb, var(--novel-accent) 28%, transparent);
+          border-bottom: 1px solid color-mix(in srgb, var(--novel-accent) 18%, transparent);
+          background: color-mix(in srgb, var(--novel-accent) 5%, transparent);
+        }
+        .novel-book-audio-empty { visibility: hidden; }
+        .novel-book-audio-play {
+          width: 28px;
+          height: 28px;
+          flex: 0 0 28px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          border: 1px solid color-mix(in srgb, var(--novel-accent) 42%, transparent);
+          border-radius: 50%;
+          color: var(--novel-accent);
+          background: color-mix(in srgb, var(--novel-accent) 9%, transparent);
+        }
+        .novel-book-audio-main { min-width: 0; flex: 1; }
+        .novel-book-audio-heading {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: .5rem;
+          color: color-mix(in srgb, var(--novel-text) 68%, transparent);
+          font-size: 9px;
+          line-height: 1.2;
+          letter-spacing: .08em;
+        }
+        .novel-book-audio-heading span:first-child {
+          display: inline-flex;
+          align-items: center;
+          gap: .3rem;
+          text-transform: uppercase;
+          letter-spacing: .12em;
+        }
+        .novel-book-audio input[type="range"] {
+          display: block;
+          width: 100%;
+          height: 12px;
+          margin: .12rem 0 0;
+          accent-color: var(--novel-accent);
+          cursor: pointer;
+        }
+        .novel-book-audio input[type="range"]:disabled { opacity: .35; cursor: default; }
+        @media (max-width: 640px) {
+          .novel-book-audio { flex-basis: 40px; min-height: 40px; padding-inline: .35rem; }
+          .novel-book-audio-heading { font-size: 8px; }
         }
         @keyframes novel-page-in {
           from { opacity: .55; transform: translateX(8px); }
@@ -486,37 +542,67 @@ export default function NovelReaderPage({
               </figure>
             )}
             <div ref={proseRef} className="novel-book-prose min-h-0 flex-1 overflow-hidden" dangerouslySetInnerHTML={{__html:formattedActiveHtml}} />
+            {reserveNarrationSlot && (
+              <section
+                className={`novel-book-audio ${activeAudio ? '' : 'novel-book-audio-empty'}`}
+                aria-label={t('Narration de cette page', 'Narration for this page')}
+                aria-hidden={!activeAudio}
+              >
+                {activeAudio && (
+                  <>
+                    <button
+                      type="button"
+                      className="novel-book-audio-play"
+                      onClick={toggleAudio}
+                      aria-label={audioPlaying ? t('Mettre en pause', 'Pause narration') : t('Écouter cette page', 'Play this page')}
+                    >
+                      {audioPlaying ? <Pause size={15}/> : <Play size={15}/>}
+                    </button>
+                    <div className="novel-book-audio-main">
+                      <div className="novel-book-audio-heading">
+                        <span><AudioLines size={12}/> {t('Narration de cette page', 'Page narration')}</span>
+                        <span className="tabular-nums">{formatAudioTime(audioTime)} / {formatAudioTime(audioDuration)}</span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0"
+                        max={audioDuration || 0}
+                        step="0.1"
+                        value={Math.min(audioTime, audioDuration || 0)}
+                        disabled={!audioDuration}
+                        aria-label={t('Position dans la narration', 'Narration position')}
+                        onChange={event => {
+                          const nextTime = Number(event.target.value);
+                          if (audioRef.current) audioRef.current.currentTime = nextTime;
+                          setAudioTime(nextTime);
+                        }}
+                      />
+                    </div>
+                  </>
+                )}
+              </section>
+            )}
             {currentPage === 0 && images.length > 0 && (
               <div className="novel-book-gallery">
                 {images.slice(0,2).map((url,index) => <img key={url+index} src={url} alt="" className="cursor-zoom-in" onClick={() => onImageClick?.(url)} />)}
               </div>
             )}
           </div>
+          <audio
+            ref={audioRef}
+            src={activeAudio || undefined}
+            preload="metadata"
+            className="hidden"
+            onPlay={() => setAudioPlaying(true)}
+            onPause={() => setAudioPlaying(false)}
+            onEnded={() => setAudioPlaying(false)}
+            onTimeUpdate={event => setAudioTime(event.currentTarget.currentTime || 0)}
+            onLoadedMetadata={event => setAudioDuration(event.currentTarget.duration || 0)}
+          />
         </div>
       </div>
 
       <footer className="novel-reader-footer relative z-30 shrink-0 border-t px-2 py-1.5" style={{borderColor:'color-mix(in srgb, var(--novel-accent) 28%, transparent)',backgroundColor:'var(--novel-bg)',paddingBottom:'env(safe-area-inset-bottom)'}}>
-        <audio
-          ref={audioRef}
-          src={activeAudio || undefined}
-          preload="metadata"
-          className="hidden"
-          onPlay={() => setAudioPlaying(true)}
-          onPause={() => setAudioPlaying(false)}
-          onEnded={() => setAudioPlaying(false)}
-          onTimeUpdate={event => setAudioTime(event.currentTarget.currentTime || 0)}
-          onLoadedMetadata={event => setAudioDuration(event.currentTarget.duration || 0)}
-        />
-        {audioExpanded && activeAudio && (
-          <div className="novel-reader-audio-panel absolute bottom-full left-3 right-3 mb-2 rounded-lg p-3" style={{backgroundColor:'var(--novel-bg)',borderColor:'var(--novel-accent)',color:'var(--novel-text)'}}>
-            <div className="mb-2 flex items-center justify-between text-xs"><span>{t('Narration de cette page','Narration for this page')}</span><button type="button" onClick={() => setAudioExpanded(false)}>✕</button></div>
-            <div className="flex items-center gap-2 text-[10px] tabular-nums">
-              <span>{Math.floor(audioTime/60)}:{String(Math.floor(audioTime%60)).padStart(2,'0')}</span>
-              <input className="min-w-0 flex-1" type="range" min="0" max={audioDuration || 0} step=".1" value={Math.min(audioTime,audioDuration || 0)} onChange={event => {audioRef.current.currentTime=Number(event.target.value);setAudioTime(Number(event.target.value));}} />
-              <span>{Math.floor(audioDuration/60)}:{String(Math.floor(audioDuration%60)).padStart(2,'0')}</span>
-            </div>
-          </div>
-        )}
         <div className="mx-auto max-w-[900px] px-2 sm:px-5">
           <div className="mb-2 h-[2px] overflow-hidden" style={{background:'color-mix(in srgb, var(--novel-text) 15%, transparent)'}}>
             <div className="h-full" style={{width:`${progress}%`,background:'var(--novel-accent)'}} />
@@ -530,8 +616,6 @@ export default function NovelReaderPage({
                 <ChevronLeft size={16}/><span>{t('Précédent',{fr:'Précédent',en:'Previous'})}</span>
               </button>
               {onPlayAll && <button type="button" onClick={continuousAudioPlaying ? onStopAll : onPlayAll} className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] sm:text-xs" aria-label={continuousAudioPlaying ? t('Arrêter la lecture continue',{fr:'Arrêter la lecture continue',en:'Stop continuous playback'}) : t('Écouter tout le livre',{fr:'Écouter tout le livre',en:'Listen to the whole book'})}>{continuousAudioPlaying ? <Square size={13}/> : <Headphones size={14}/>}<span>{continuousAudioPlaying ? t('Arrêter',{fr:'Arrêter',en:'Stop'}) : t('Tout écouter',{fr:'Tout écouter',en:'Listen all'})}</span></button>}
-              <button type="button" disabled={!activeAudio} onClick={toggleAudio} className="inline-flex items-center rounded px-1.5 py-1 disabled:opacity-30" aria-label={audioPlaying ? 'Pause' : 'Play'}>{audioPlaying ? <Pause size={17}/> : <Play size={17}/>}</button>
-              <button type="button" disabled={!activeAudio} onClick={() => setAudioExpanded(value => !value)} className="inline-flex items-center rounded px-1.5 py-1 disabled:opacity-30" aria-label={t('Commandes audio',{fr:'Commandes audio',en:'Audio controls'})}><AudioLines size={16}/></button>
               <button type="button" onClick={goNext} title={nextTitle || t('Fin',{fr:'Fin',en:'End'})} aria-label={t('Page suivante',{fr:'Page suivante',en:'Next page'})} className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] sm:text-xs">
                 <span>{t('Suivant',{fr:'Suivant',en:'Next'})}</span><ChevronRight size={16}/>
               </button>
