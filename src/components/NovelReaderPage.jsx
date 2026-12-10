@@ -4,6 +4,22 @@ import CloudflareStreamVideo, { isCloudflareStreamUrl } from '@/components/Cloud
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { parseNovelBookContent } from '@/lib/novelBookContent';
 
+function getNovelHeading(title = '') {
+  const value = String(title).trim();
+  const chapter = value.match(/^([IVXLCDM]+)\\s*[—–-]\\s*(.+)$/i);
+  if (chapter) {
+    const continuation = /\\s*\\(suite\\)$/i.test(chapter[2]);
+    return {
+      eyebrow: `CHAPITRE ${chapter[1].toUpperCase()}${continuation ? ' · SUITE' : ''}`,
+      heading: chapter[2].replace(/\\s*\\(suite\\)$/i, ''),
+    };
+  }
+  if (/^épilogue$/i.test(value)) return { eyebrow: 'ÉPILOGUE', heading: value };
+  const introduction = value.match(/^Introduction\\s*[—–-]\\s*(.+)$/i);
+  if (introduction) return { eyebrow: 'INTRODUCTION', heading: introduction[1] };
+  return { eyebrow: 'LECTURE', heading: value };
+}
+
 function formatAudioTime(value = 0) {
   const seconds = Math.max(0, Math.floor(Number(value) || 0));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
