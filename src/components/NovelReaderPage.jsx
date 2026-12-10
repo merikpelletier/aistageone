@@ -7,11 +7,63 @@ import { parseNovelBookContent } from '@/lib/novelBookContent';
 function getNovelHeading(title = '') {
   const value = String(title).trim();
   const chapter = value.match(/^([IVXLCDM]+)\s*[—–-]\s*(.+)$/i);
-  if (chapter) return { eyebrow: `CHAPITRE ${chapter[1].toUpperCase()}`, heading: chapter[2].replace(/\s*\(suite\)$/i, '') };
+  if (chapter) {
+    const continuation = /\s*\(suite\)$/i.test(chapter[2]);
+    return {
+      eyebrow: `CHAPITRE ${chapter[1].toUpperCase()}${continuation ? ' · SUITE' : ''}`,
+      heading: chapter[2].replace(/\s*\(suite\)$/i, ''),
+    };
+  }
   if (/^épilogue$/i.test(value)) return { eyebrow: 'ÉPILOGUE', heading: value };
   const introduction = value.match(/^Introduction\s*[—–-]\s*(.+)$/i);
   if (introduction) return { eyebrow: 'INTRODUCTION', heading: introduction[1] };
   return { eyebrow: 'LECTURE', heading: value };
+}
+
+function formatNovelPageHtml(html = '', { showDropCap = false, sceneSeparator = 'ornament' } = {}) {
+  const source = String(html || '');
+  if (!source || typeof DOMParser === 'undefined') return source;
+  const parsed = new DOMParser().parseFromString(source, 'text/html');
+  const dividers = Array.from(parsed.body.querySelectorAll('div')).filter(element =>
+    /my-8/.test(element.className || '') && /✦/.test(element.textContent || '')
+  );
+
+  dividers.forEach(element => {
+    if (sceneSeparator === 'none') {
+      element.remove();
+      return;
+    }
+    const divider = parsed.createElement('div');
+    divider.className = sceneSeparator === 'minimal'
+      ? 'novel-scene-break novel-scene-break-minimal'
+      : 'novel-scene-break';
+    divider.setAttribute('aria-hidden', 'true');
+    if (sceneSeparator === 'minimal') {
+      divider.appendChild(parsed.createElement('span'));
+    } else {
+      ['✦', '✦', '✦'].forEach(symbol => {
+        const ornament = parsed.createElement('span');
+        ornament.textContent = symbol;
+        divider.appendChild(ornament);
+      });
+    }
+    element.replaceWith(divider);
+  });
+
+  if (showDropCap) {
+    let markNextParagraph = true;
+    Array.from(parsed.body.children).forEach(element => {
+      if (element.classList?.contains('novel-scene-break')) {
+        markNextParagraph = true;
+        return;
+      }
+      if (!markNextParagraph || element.tagName !== 'P') return;
+      const firstText = element.textContent?.trim() || '';
+      if (firstText && !/^[—–-]/.test(firstText)) element.classList.add('novel-dropcap');
+      markNextParagraph = false;
+    });
+  }
+  return parsed.body.innerHTML;
 }
 
 function isVideoUrl(url = '') {
@@ -41,6 +93,10 @@ export default function NovelReaderPage({
   const touchStart = React.useRef(null);
   const activePage = renderedPages[Math.min(currentPage, renderedPages.length - 1)] || { html: '', audioUrl: '' };
   const activeAudio = activePage.audioUrl || '';
+  const formattedActiveHtml = useMemo(() => formatNovelPageHtml(activePage.html, {
+    showDropCap: currentPage === 0 && design.dropCaps !== false,
+    sceneSeparator: design.sceneSeparator || 'ornament',
+  }), [activePage.html, currentPage, design.dropCaps, design.sceneSeparator]);
   const fontFamilies = {
     serif: "Georgia, 'Times New Roman', serif",
     sans: "Arial, Helvetica, sans-serif",
@@ -52,15 +108,15 @@ export default function NovelReaderPage({
   const displayedPageNumber = pageNumber + currentPage;
   const progress = totalPages > 0 ? Math.min(100, Math.max(0, (displayedPageNumber / totalPages) * 100)) : 0;
   const readerStyle = {
-    '--novel-bg': design.background || '#F4EFE6',
-    '--novel-text': design.text || '#2B2723',
-    '--novel-accent': design.accent || '#8B6148',
+    '--novel-bg': design.background || '#0B1015',
+    '--novel-text': design.text || '#EEEAE2',
+    '--novel-accent': design.accent || '#8ECBD4',
     '--novel-body-font': bodyFont,
     '--novel-title-font': titleFont,
     '--novel-font-size': `${design.readerFontSize || 19}px`,
-    '--novel-line-height': design.readerLineHeight || 1.82,
-    '--novel-paragraph-spacing': `${design.paragraphSpacing || 1.05}em`,
-    '--novel-drop-cap-size': design.dropCaps === false ? '1em' : '3.2em',
+    '--novel-line-height': design.readerLineHeight || 1.88,
+    '--novel-paragraph-spacing': `${design.paragraphSpacing || 1.18}em`,
+    '--novel-drop-cap-size': design.dropCaps === false ? '0' : '3.45em',
   };
 
   useEffect(() => {
@@ -164,7 +220,7 @@ export default function NovelReaderPage({
       window.clearTimeout(timer);
       observer?.disconnect();
     };
-  }, [sourcePages, design.readerFontSize, design.readerLineHeight, design.bodyFont, design.paragraphSpacing, mediaUrl, images.length, page?.id, onPageCountChange]);
+  }, [sourcePages, design.readerFontSize, design.readerLineHeight, design.bodyFont, design.titleFont, design.paragraphSpacing, design.dropCaps, mediaUrl, images.length, page?.id, onPageCountChange]);
 
   useEffect(() => {
     setAudioPlaying(false);
@@ -220,7 +276,10 @@ export default function NovelReaderPage({
   return (
     <div className="novel-reader absolute inset-0 flex flex-col overflow-hidden pointer-events-auto" style={readerStyle} onKeyDown={onReaderKeyDown}>
       <style>{`
-        .novel-reader { background: #101114; color: var(--novel-text); }
+        .novel-reader {
+          background: radial-gradient(ellipse at 50% 34%, #111C25 0%, #080D13 68%, #05090E 100%);
+          color: var(--novel-text);
+        }
         .novel-book-frame {
           aspect-ratio: 2 / 3;
           width: min(100%, calc((100vh - 180px) * 2 / 3));
@@ -228,29 +287,172 @@ export default function NovelReaderPage({
           overflow: hidden;
           position: relative;
           background-color: var(--novel-bg);
-          background-image: var(--novel-paper-image, none);
-          background-size: cover;
-          box-shadow: 0 18px 55px rgba(0,0,0,.28), inset 0 0 0 1px rgba(70,50,30,.12);
+          background-image: none;
+          border: 1px solid color-mix(in srgb, var(--novel-accent) 25%, transparent);
+          box-shadow: 0 24px 70px rgba(0,0,0,.48), inset 0 0 0 1px rgba(255,255,255,.035);
         }
         .novel-book-page {
           height: 100%;
           overflow: hidden;
-          padding: 9% 10% 8%;
+          padding: 8.5% 9% 7%;
           font-family: var(--novel-body-font);
           color: var(--novel-text);
           animation: novel-page-in .22s ease-out;
         }
-        .novel-book-prose { font-size: var(--novel-font-size); line-height: var(--novel-line-height); font-weight: 400; overflow-wrap: anywhere; }
-        .novel-book-prose p { margin: 0 0 var(--novel-paragraph-spacing); text-indent: 1.25em; }
+        .novel-book-heading { color: var(--novel-text); text-align: center; margin-bottom: 2rem; }
+        .novel-book-kicker {
+          color: var(--novel-accent);
+          font-size: 10px;
+          text-transform: uppercase;
+          letter-spacing: .34em;
+          margin-bottom: 1.15rem;
+        }
+        .novel-book-eyebrow {
+          color: color-mix(in srgb, var(--novel-text) 48%, transparent);
+          font-size: 10px;
+          text-transform: uppercase;
+          letter-spacing: .28em;
+          margin-bottom: 1rem;
+        }
+        .novel-book-title {
+          color: var(--novel-text);
+          font-family: var(--novel-title-font);
+          font-size: clamp(2rem, 4vw, 2.65rem);
+          font-weight: 400;
+          line-height: 1.12;
+          letter-spacing: -.025em;
+          text-wrap: balance;
+        }
+        .novel-book-ornament {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: .75rem;
+          margin-top: 1.65rem;
+          color: var(--novel-accent);
+        }
+        .novel-book-ornament span:not(.novel-book-star) {
+          width: 3rem;
+          height: 1px;
+          background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--novel-accent) 70%, transparent));
+        }
+        .novel-book-ornament span:last-child { transform: scaleX(-1); }
+        .novel-book-prose {
+          color: var(--novel-text);
+          font-family: var(--novel-body-font);
+          font-size: clamp(1rem, 1.18vw, var(--novel-font-size));
+          font-weight: 400;
+          line-height: var(--novel-line-height);
+          letter-spacing: .006em;
+          overflow-wrap: anywhere;
+        }
+        .novel-book-prose p {
+          margin: 0 0 var(--novel-paragraph-spacing);
+          text-indent: 1.35em;
+          font-weight: 400;
+        }
         .novel-book-prose p:first-child { text-indent: 0; }
-        .novel-book-prose img,.novel-book-prose video { display:block; max-width:100%; max-height:36%; object-fit:contain; margin:1.1em auto; }
-        .novel-book-prose figure { margin:1.1em auto; text-align:center; }
-        .novel-book-prose blockquote { margin:1.3em 1em; padding-left:1em; border-left:2px solid var(--novel-accent); font-style:italic; }
-        @keyframes novel-page-in { from { opacity:.55; transform:translateX(8px); } to { opacity:1; transform:translateX(0); } }
-        @media(max-width:640px) {
-          .novel-book-frame { width:min(100%, calc((100dvh - 164px) * 2 / 3)); }
-          .novel-book-page { padding:8% 8% 7%; }
-          .novel-book-prose { font-size:clamp(14px, 4vw, var(--novel-font-size)); }
+        .novel-book-prose p.novel-dropcap::first-letter {
+          float: left;
+          color: var(--novel-accent);
+          font-size: var(--novel-drop-cap-size);
+          line-height: .82;
+          padding: .09em .12em 0 0;
+        }
+        .novel-book-prose strong { color: var(--novel-text); font-weight: 700; }
+        .novel-book-prose em { color: var(--novel-text); font-style: italic; }
+        .novel-book-prose br { content: ''; display: block; margin-top: .35em; }
+        .novel-book-prose .novel-scene-break {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 1rem;
+          margin: 2.2rem auto;
+          color: var(--novel-accent);
+          font-family: Georgia, 'Times New Roman', serif;
+          font-size: .9rem;
+          letter-spacing: .5em;
+        }
+        .novel-book-prose .novel-scene-break-minimal span {
+          display: block;
+          width: 3.5rem;
+          height: 1px;
+          background: var(--novel-accent);
+          opacity: .65;
+        }
+        .novel-book-media {
+          margin: 0 0 1rem;
+          flex-shrink: 0;
+          overflow: hidden;
+          border: 1px solid rgba(255,255,255,.10);
+          background: rgba(0,0,0,.30);
+          padding: .5rem;
+        }
+        .novel-book-gallery {
+          margin-top: .8rem;
+          display: grid;
+          grid-template-columns: repeat(2,minmax(0,1fr));
+          gap: .55rem;
+          flex-shrink: 0;
+          overflow: hidden;
+        }
+        .novel-book-gallery img {
+          display: block;
+          width: 100%;
+          max-height: 5rem;
+          object-fit: contain;
+          border: 1px solid rgba(255,255,255,.10);
+          background: rgba(0,0,0,.30);
+        }
+        .novel-book-end {
+          flex-shrink: 0;
+          margin-top: .8rem;
+          padding-top: .7rem;
+          border-top: 1px solid rgba(255,255,255,.10);
+          color: rgba(255,255,255,.30);
+          text-align: center;
+          font-size: 9px;
+          text-transform: uppercase;
+          letter-spacing: .28em;
+        }
+        .novel-reader-footer {
+          border-color: color-mix(in srgb, var(--novel-accent) 24%, transparent);
+          background: color-mix(in srgb, var(--novel-bg) 94%, transparent);
+          backdrop-filter: blur(18px);
+        }
+        .novel-reader-footer button {
+          color: color-mix(in srgb, var(--novel-text) 78%, transparent);
+          transition: color .18s ease, background .18s ease, border-color .18s ease;
+        }
+        .novel-reader-footer button:hover:not(:disabled) {
+          color: var(--novel-text);
+          background: rgba(255,255,255,.045);
+        }
+        .novel-reader-footer button:disabled { opacity: .25; cursor: not-allowed; }
+        .novel-reader-footer input[type="range"] { accent-color: var(--novel-accent); }
+        .novel-reader-audio-panel {
+          border: 1px solid color-mix(in srgb, var(--novel-accent) 55%, transparent);
+          background: #0B1015;
+          color: var(--novel-text);
+          box-shadow: 0 18px 50px rgba(0,0,0,.5);
+        }
+        @keyframes novel-page-in {
+          from { opacity: .55; transform: translateX(8px); }
+          to { opacity: 1; transform: translateX(0); }
+        }
+        @media (max-width: 640px) {
+          .novel-book-frame { width: min(100%, calc((100dvh - 164px) * 2 / 3)); }
+          .novel-book-page { padding: 8% 8% 7%; }
+          .novel-book-heading { margin-bottom: 1.35rem; }
+          .novel-book-kicker { margin-bottom: .8rem; }
+          .novel-book-eyebrow { margin-bottom: .7rem; }
+          .novel-book-title { font-size: clamp(1.8rem, 7vw, 2.25rem); }
+          .novel-book-ornament { margin-top: 1.1rem; }
+          .novel-book-prose {
+            font-size: max(1rem, var(--novel-font-size));
+            line-height: var(--novel-line-height);
+          }
+          .novel-book-prose p { margin-bottom: 1.05em; }
         }
       `}</style>
 
@@ -265,31 +467,35 @@ export default function NovelReaderPage({
         }}>
           <div className="novel-book-page flex flex-col">
             {currentPage === 0 && !page?.hide_title && (
-              <header className="mb-5 shrink-0 text-center">
-                <p className="mb-3 text-[9px] uppercase tracking-[.28em]" style={{color:'var(--novel-accent)'}}>{dossier?.title || 'Novel'}</p>
-                <p className="mb-2 text-[9px] uppercase tracking-[.24em]" style={{color:'var(--novel-accent)'}}>{heading.eyebrow}</p>
-                <h1 className="text-2xl sm:text-3xl leading-tight font-normal" style={{fontFamily:'var(--novel-title-font)'}}>{heading.heading}</h1>
-                <div className="mt-4 text-xs" style={{color:'var(--novel-accent)'}}>✦</div>
+              <header className="novel-book-heading shrink-0">
+                <p className="novel-book-kicker">{dossier?.title || 'Dans ta tête'}</p>
+                <p className="novel-book-eyebrow">{heading.eyebrow}</p>
+                <h1 className="novel-book-title">{heading.heading}</h1>
+                <div className="novel-book-ornament" aria-hidden="true">
+                  <span />
+                  <span className="novel-book-star text-xs">✦</span>
+                  <span />
+                </div>
               </header>
             )}
             {currentPage === 0 && mediaUrl && (
-              <figure className="mb-3 shrink-0">
+              <figure className="novel-book-media">
                 {isVideoUrl(mediaUrl)
-                  ? (isCloudflareStreamUrl(mediaUrl) ? <CloudflareStreamVideo src={mediaUrl} controls className="mx-auto max-h-40 max-w-full" /> : <video src={mediaUrl} controls playsInline className="mx-auto max-h-40 max-w-full" />)
-                  : <img src={mediaUrl} alt="" className="mx-auto max-h-40 max-w-full object-contain cursor-zoom-in" onClick={() => onImageClick?.(mediaUrl)} />}
+                  ? (isCloudflareStreamUrl(mediaUrl) ? <CloudflareStreamVideo src={mediaUrl} controls className="mx-auto max-h-36 max-w-full" /> : <video src={mediaUrl} controls playsInline className="mx-auto max-h-36 max-w-full object-contain" />)
+                  : <img src={mediaUrl} alt={page?.title || ''} className="mx-auto max-h-36 max-w-full object-contain cursor-zoom-in" onClick={() => onImageClick?.(mediaUrl)} />}
               </figure>
             )}
-            <div ref={proseRef} className="novel-book-prose min-h-0 flex-1 overflow-hidden" dangerouslySetInnerHTML={{__html:activePage.html}} />
+            <div ref={proseRef} className="novel-book-prose min-h-0 flex-1 overflow-hidden" dangerouslySetInnerHTML={{__html:formattedActiveHtml}} />
             {currentPage === 0 && images.length > 0 && (
-              <div className="mt-2 flex shrink-0 gap-2 overflow-hidden">
-                {images.slice(0,2).map((url,index) => <img key={url+index} src={url} alt="" className="max-h-20 max-w-[48%] object-contain cursor-zoom-in" onClick={() => onImageClick?.(url)} />)}
+              <div className="novel-book-gallery">
+                {images.slice(0,2).map((url,index) => <img key={url+index} src={url} alt="" className="cursor-zoom-in" onClick={() => onImageClick?.(url)} />)}
               </div>
             )}
           </div>
         </div>
       </div>
 
-      <footer className="relative z-30 shrink-0 border-t px-2 py-1.5" style={{borderColor:'color-mix(in srgb, var(--novel-accent) 28%, transparent)',backgroundColor:'var(--novel-bg)',paddingBottom:'env(safe-area-inset-bottom)'}}>
+      <footer className="novel-reader-footer relative z-30 shrink-0 border-t px-2 py-1.5" style={{borderColor:'color-mix(in srgb, var(--novel-accent) 28%, transparent)',backgroundColor:'var(--novel-bg)',paddingBottom:'env(safe-area-inset-bottom)'}}>
         <audio
           ref={audioRef}
           src={activeAudio || undefined}
@@ -302,7 +508,7 @@ export default function NovelReaderPage({
           onLoadedMetadata={event => setAudioDuration(event.currentTarget.duration || 0)}
         />
         {audioExpanded && activeAudio && (
-          <div className="absolute bottom-full left-3 right-3 mb-2 rounded-lg border p-3 shadow-xl" style={{backgroundColor:'var(--novel-bg)',borderColor:'var(--novel-accent)',color:'var(--novel-text)'}}>
+          <div className="novel-reader-audio-panel absolute bottom-full left-3 right-3 mb-2 rounded-lg p-3" style={{backgroundColor:'var(--novel-bg)',borderColor:'var(--novel-accent)',color:'var(--novel-text)'}}>
             <div className="mb-2 flex items-center justify-between text-xs"><span>{t('Narration de cette page','Narration for this page')}</span><button type="button" onClick={() => setAudioExpanded(false)}>✕</button></div>
             <div className="flex items-center gap-2 text-[10px] tabular-nums">
               <span>{Math.floor(audioTime/60)}:{String(Math.floor(audioTime%60)).padStart(2,'0')}</span>
@@ -311,20 +517,26 @@ export default function NovelReaderPage({
             </div>
           </div>
         )}
-        <div className="mx-auto max-w-[900px]">
-          <div className="mb-1 h-[2px] overflow-hidden" style={{background:'color-mix(in srgb, var(--novel-text) 15%, transparent)'}}>
+        <div className="mx-auto max-w-[900px] px-2 sm:px-5">
+          <div className="mb-2 h-[2px] overflow-hidden" style={{background:'color-mix(in srgb, var(--novel-text) 15%, transparent)'}}>
             <div className="h-full" style={{width:`${progress}%`,background:'var(--novel-accent)'}} />
           </div>
-          <div className="flex h-9 items-center justify-between gap-2">
-            <button type="button" onClick={onOpenContents} className="flex items-center gap-1 text-xs"><BookOpen size={16}/><span>{t('Sommaire',{fr:'Sommaire',en:'Contents'})}</span></button>
-            <div className="flex items-center gap-2">
-              {onPlayAll && <button type="button" onClick={continuousAudioPlaying ? onStopAll : onPlayAll} className="flex items-center gap-1 text-[10px]" aria-label={continuousAudioPlaying ? t('Arrêter la lecture continue',{fr:'Arrêter la lecture continue',en:'Stop continuous playback'}) : t('Écouter tout le livre',{fr:'Écouter tout le livre',en:'Listen to the whole book'})}>{continuousAudioPlaying ? <Square size={14}/> : <Headphones size={15}/>}<span>{continuousAudioPlaying ? t('Arrêter',{fr:'Arrêter',en:'Stop'}) : t('Tout écouter',{fr:'Tout écouter',en:'Listen all'})}</span></button>}
-              <button type="button" onClick={goPrevious} aria-label={t('Page précédente',{fr:'Page précédente',en:'Previous page'})}><ChevronLeft size={20}/></button>
-              <button type="button" disabled={!activeAudio} onClick={toggleAudio} className="disabled:opacity-30" aria-label={audioPlaying ? 'Pause' : 'Play'}>{audioPlaying ? <Pause size={18}/> : <Play size={18}/>}</button>
-              <button type="button" disabled={!activeAudio} onClick={() => setAudioExpanded(value => !value)} className="disabled:opacity-30" aria-label={t('Commandes audio',{fr:'Commandes audio',en:'Audio controls'})}><AudioLines size={17}/></button>
-              <button type="button" onClick={goNext} aria-label={t('Page suivante',{fr:'Page suivante',en:'Next page'})}><ChevronRight size={20}/></button>
+          <div className="flex min-h-9 items-center justify-between gap-2 sm:gap-4">
+            <button type="button" onClick={onOpenContents} className="inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs sm:text-sm" aria-label={t('Ouvrir le sommaire',{fr:'Ouvrir le sommaire',en:'Open contents'})}>
+              <BookOpen size={16}/><span>{t('Sommaire',{fr:'Sommaire',en:'Contents'})}</span>
+            </button>
+            <div className="flex min-w-0 items-center justify-center gap-1 sm:gap-2">
+              <button type="button" onClick={goPrevious} title={previousTitle || t('Début',{fr:'Début',en:'Beginning'})} aria-label={t('Page précédente',{fr:'Page précédente',en:'Previous page'})} className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] sm:text-xs">
+                <ChevronLeft size={16}/><span>{t('Précédent',{fr:'Précédent',en:'Previous'})}</span>
+              </button>
+              {onPlayAll && <button type="button" onClick={continuousAudioPlaying ? onStopAll : onPlayAll} className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] sm:text-xs" aria-label={continuousAudioPlaying ? t('Arrêter la lecture continue',{fr:'Arrêter la lecture continue',en:'Stop continuous playback'}) : t('Écouter tout le livre',{fr:'Écouter tout le livre',en:'Listen to the whole book'})}>{continuousAudioPlaying ? <Square size={13}/> : <Headphones size={14}/>}<span>{continuousAudioPlaying ? t('Arrêter',{fr:'Arrêter',en:'Stop'}) : t('Tout écouter',{fr:'Tout écouter',en:'Listen all'})}</span></button>}
+              <button type="button" disabled={!activeAudio} onClick={toggleAudio} className="inline-flex items-center rounded px-1.5 py-1 disabled:opacity-30" aria-label={audioPlaying ? 'Pause' : 'Play'}>{audioPlaying ? <Pause size={17}/> : <Play size={17}/>}</button>
+              <button type="button" disabled={!activeAudio} onClick={() => setAudioExpanded(value => !value)} className="inline-flex items-center rounded px-1.5 py-1 disabled:opacity-30" aria-label={t('Commandes audio',{fr:'Commandes audio',en:'Audio controls'})}><AudioLines size={16}/></button>
+              <button type="button" onClick={goNext} title={nextTitle || t('Fin',{fr:'Fin',en:'End'})} aria-label={t('Page suivante',{fr:'Page suivante',en:'Next page'})} className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] sm:text-xs">
+                <span>{t('Suivant',{fr:'Suivant',en:'Next'})}</span><ChevronRight size={16}/>
+              </button>
             </div>
-            <span className="text-[10px] tabular-nums" style={{color:'var(--novel-accent)'}}>{displayedPageNumber}/{totalPages}</span>
+            <span className="shrink-0 text-[10px] sm:text-xs tabular-nums tracking-[.12em]" style={{color:'var(--novel-accent)'}}>{String(displayedPageNumber).padStart(2,'0')} / {String(totalPages).padStart(2,'0')}</span>
           </div>
         </div>
       </footer>
