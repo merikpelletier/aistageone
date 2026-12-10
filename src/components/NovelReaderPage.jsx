@@ -146,9 +146,12 @@ export default function NovelReaderPage({
           color: #EEEAE2;
         }
         .novel-book-frame {
-          width: min(100%, 390px, calc((100dvh - 150px) * 2 / 3));
+          height: 100%;
+          width: auto;
+          max-height: 100%;
+          max-width: 100%;
           aspect-ratio: 2 / 3;
-          max-height: calc(100% - 16px);
+          box-sizing: border-box;
           overflow: hidden;
           position: relative;
           border: 1px solid #b8a88f;
@@ -261,7 +264,7 @@ export default function NovelReaderPage({
           color: #8ECBD4;
         }
         @media (max-width: 640px) {
-          .novel-book-frame { width: min(100%, calc((100dvh - 150px) * 2 / 3)); }
+          .novel-book-frame { width: auto; height: 100%; max-width: 100%; max-height: 100%; }
           .novel-reader-page-audio input[type="range"] { width: 54px; }
         }
       `}</style>
