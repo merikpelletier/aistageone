@@ -32,3 +32,15 @@ test('brand color values fall back safely',()=>{
   assert.equal(brandTheme(p,{title:'invalid'}).background,p.colors[0]);
   assert.equal(brandTheme(p,{title:'#abcdef'}).background,'#abcdef');
 });
+
+test('every seeded section and item explicitly includes non-null French JSON, including mixed bulk rows',()=>{
+  for(const p of DIGITAL_PROPERTIES){
+    const {sections,items}=defaultPropertyLanding(p.key);
+    for(const row of [...sections,...items]){
+      assert.ok(Object.hasOwn(row,'fr_content'),row.section_key);
+      assert.ok(row.fr_content && typeof row.fr_content==='object' && !Array.isArray(row.fr_content),row.section_key);
+    }
+    assert.deepEqual(sections.find(s=>s.section_key==='brand_theme').fr_content,{});
+    if(p.key==='sckript')assert.ok(items.filter(i=>i.section_key==='studio_tools').every(i=>Object.hasOwn(i,'fr_content')));
+  }
+});

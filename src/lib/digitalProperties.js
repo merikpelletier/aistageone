@@ -29,7 +29,7 @@ export function defaultPropertyLanding(key) {
   if(key==='sckript')for(const [i,id,title] of [[1,'48_6VF4K28k','Sckript Spring 25'],[2,'0usQGgN7U2k','Victorian AI'],[3,'yGEXzCUEbCE','Virtual Characters Kits']])items.push({section_key:'studio_tools',title,media_type:'embed',media_url:'https://www.youtube-nocookie.com/embed/'+id,sort_order:i*10,is_active:true});
   if(key==='sckript') for(const [i,title,link_url] of [[3,'Reallusion','https://marketplace.reallusion.com/iclone/author/Sckript'],[4,'FAB','https://www.fab.com/sellers/Sckript'],[5,'CGTrader','https://www.cgtrader.com/designers/sckript']]) items.push({section_key:'footer_nav',title,link_url,sort_order:i*10,is_active:true,media_type:'image'});
   const brandIndex=DIGITAL_PROPERTIES.indexOf(p)+1;
-  const identify=(row,index,kind)=>({...row,id:'00000000-0000-4000-8'+brandIndex+'0'+kind+'-'+String(index+1).padStart(12,'0')});
+  const identify=(row,index,kind)=>({...row,fr_content:row.fr_content ?? {},id:'00000000-0000-4000-8'+brandIndex+'0'+kind+'-'+String(index+1).padStart(12,'0')});
   return {sections:sections.map((row,i)=>identify(row,i,1)),items:items.map((row,i)=>identify(row,i,2))};
 }
 export function brandTheme(property,record) {

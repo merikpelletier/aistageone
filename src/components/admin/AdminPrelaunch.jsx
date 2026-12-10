@@ -370,7 +370,7 @@ function LandingAdmin({propertyKey=''}) {
   const { data: sections = [], isLoading: sectionsLoading, error: sectionsError } = useQuery({ queryKey:['admin-prelaunch-sections',propertyKey], queryFn: async()=>{ const {data,error}=await scopeLandingQuery(supabase.from('landing_sections').select('*'),propertyKey).order('sort_order'); if(error) throw error; return unScopeLandingRecords(data||[],propertyKey); }});
   const initialize = async()=>{setInitializing(true);try{
     const defaults=defaultPropertyLanding(propertyKey);
-    const scoped=row=>({...row,section_key:scopeSectionKey(propertyKey,row.section_key)});
+    const scoped=row=>({...row,fr_content:row.fr_content ?? {},section_key:scopeSectionKey(propertyKey,row.section_key)});
     const normal=defaults.sections.filter(row=>row.section_key!=='brand_theme').map(scoped);
     const results=await supabase.from('landing_sections').upsert(normal,{onConflict:'id',ignoreDuplicates:true});if(results.error)throw results.error;
     const itemResults=await supabase.from('landing_section_items').upsert(defaults.items.map(scoped),{onConflict:'id',ignoreDuplicates:true});if(itemResults.error)throw itemResults.error;
