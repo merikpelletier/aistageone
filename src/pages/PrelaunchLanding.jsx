@@ -6,6 +6,8 @@ import { supabase } from '@/api/base44Client';
 import { recordNavigationEvent } from '@/lib/NavigationTracker';
 import { translateLanding, localizeLandingRecord } from '@/lib/landingFrench';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
+import { getProperty, scopeLandingQuery, unScopeLandingRecords, defaultPropertyLanding, brandTheme } from '@/lib/digitalProperties';
+import '@/styles/property-landing.css';
 
 const ROLE_ICONS = [Users, PenTool, Code2, Handshake];
 
@@ -46,11 +48,23 @@ function CTA({ label, url, primary = false }) {
   return <SmartLink to={url} className={cls}>{label}<ArrowRight size={14}/></SmartLink>;
 }
 
-export default function PrelaunchLanding() {
-  const [pageLanguage, setPageLanguage] = useState(getPlatformLanguage);
+export default function PrelaunchLanding({ propertyKey = '' }) {
+  const property = getProperty(propertyKey);
+  const defaults = useMemo(()=>defaultPropertyLanding(propertyKey),[propertyKey]);
+  const [pageLanguage, setPageLanguage] = useState(()=>{
+    if (!property) return getPlatformLanguage();
+    const param = new URLSearchParams(window.location.search).get('lang');
+    if (param === 'fr' || param === 'en') return param;
+    try { return window.localStorage.getItem('property-language:'+propertyKey) || property.language; } catch { return property.language; }
+  });
+  React.useEffect(()=>{
+    if (!property) return;
+    document.title=property.name;
+    document.documentElement.lang=pageLanguage;
+  },[property,pageLanguage]);
   const selectPageLanguage = (language) => {
     setPageLanguage(language);
-    try { window.localStorage.setItem('aistage-landing-language', language); } catch { /* Storage is optional. */ }
+    try { window.localStorage.setItem(property ? 'property-language:'+propertyKey : 'aistage-landing-language', language); } catch { /* Storage is optional. */ }
     setWaitlist(current => ({ ...current, language: language === 'fr' ? 'Français' : 'English' }));
   };
   const [waitlist, setWaitlist] = useState({ name: '', email: '', language: pageLanguage === 'fr' ? 'Français' : 'English', interest: 'Creator / Performer' });
@@ -60,26 +74,31 @@ export default function PrelaunchLanding() {
   const [sendingWait, setSendingWait] = useState(false);
   const [sendingTeam, setSendingTeam] = useState(false);
 
-  const { data: sections = [] } = useQuery({
-    queryKey: ['prelaunch-sections'],
+  const { data: storedSections = [] } = useQuery({
+    queryKey: ['prelaunch-sections', propertyKey],
     queryFn: async () => {
-      const { data, error } = await supabase.from('landing_sections').select('*').eq('is_active', true).order('sort_order');
+      const { data, error } = await scopeLandingQuery(supabase.from('landing_sections').select('*'),propertyKey).eq('is_active', true).order('sort_order');
       if (error) throw error;
       return data || [];
     },
     staleTime: 15_000,
   });
 
-  const { data: items = [] } = useQuery({
-    queryKey: ['prelaunch-items'],
+  const { data: storedItems = [] } = useQuery({
+    queryKey: ['prelaunch-items', propertyKey],
     queryFn: async () => {
-      const { data, error } = await supabase.from('landing_section_items').select('*').eq('is_active', true).order('sort_order');
+      const { data, error } = await scopeLandingQuery(supabase.from('landing_section_items').select('*'),propertyKey).eq('is_active', true).order('sort_order');
       if (error) throw error;
       return data || [];
     },
     staleTime: 15_000,
   });
 
+  const scopedSections = useMemo(()=>unScopeLandingRecords(storedSections,propertyKey),[storedSections,propertyKey]);
+  const initialized = !property || scopedSections.some(s=>s.section_key==='brand_theme');
+  const sections = useMemo(()=>initialized ? scopedSections : defaults.sections.filter(s=>s.is_active),[initialized,scopedSections,defaults]);
+  const items = useMemo(()=>initialized ? unScopeLandingRecords(storedItems,propertyKey) : defaults.items.filter(i=>i.is_active),[initialized,storedItems,propertyKey,defaults]);
+  const theme = property ? brandTheme(property,sections.find(s=>s.section_key==='brand_theme')) : null;
   const localizedSections = useMemo(() => sections.map(item => localizeLandingRecord(item, pageLanguage)), [sections, pageLanguage]);
   const localizedItems = useMemo(() => items.map(item => localizeLandingRecord(item, pageLanguage)), [items, pageLanguage]);
   const byKey = useMemo(() => Object.fromEntries(localizedSections.map(s => [s.section_key, s])), [localizedSections]);
@@ -151,7 +170,7 @@ export default function PrelaunchLanding() {
     pillarsSection && { key: 'pillars', order: pillarsSection.sort_order ?? 20 },
     studio && { key: 'studio', order: studio.sort_order ?? 30 },
     joinCast && { key: 'join_cast', order: joinCast.sort_order ?? 40 },
-    forms && { key: 'forms', order: forms.sort_order ?? 50 },
+    !property && forms && { key: 'forms', order: forms.sort_order ?? 50 },
   ].filter(Boolean).sort((a, b) => a.order - b.order);
 
   const renderHero = () => (
@@ -277,10 +296,10 @@ export default function PrelaunchLanding() {
   };
 
   return (
-    <div lang={pageLanguage} className="min-h-screen bg-[#070b0d] text-white selection:bg-[#c8a45f]/35">
+    <div lang={pageLanguage} data-property-landing={property?.key} style={theme ? {'--property-bg':theme.background,'--property-accent':theme.accent,'--property-highlight':theme.highlight} : undefined} className="min-h-screen bg-[#070b0d] text-white selection:bg-[#c8a45f]/35">
       {header && <header className="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-[#070b0d]/90 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-[1500px] items-center justify-between px-5 md:px-8">
-          <a href="#top" className="text-lg font-black tracking-[.18em]">{header.title}</a>
+          <a href="#top" className="text-lg font-black tracking-[.18em]">{theme?.logo ? <img src={theme.logo} alt={header.title} className="max-h-12 max-w-[180px] object-contain"/> : header.title}</a>
           <nav className="hidden items-center gap-7 text-[11px] font-bold uppercase tracking-[.16em] text-white/70 md:flex">
             {headerNav.map(item=><SmartLink key={item.id} to={item.link_url} className="hover:text-white">{item.title}</SmartLink>)}
             <SmartLink to={header.button_1_url} className="border border-[#c8a45f]/70 px-3 py-2 text-[#e0c17e]">{header.button_1_label}</SmartLink>

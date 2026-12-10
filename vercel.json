@@ -23,26 +23,6 @@
   ],
   "rewrites": [
     {
-      "source": "/",
-      "has": [
-        {
-          "type": "host",
-          "value": "(?:www\\.)?thinkdrag\\.com"
-        }
-      ],
-      "destination": "/thinkdrag-vitrine.html"
-    },
-    {
-      "source": "/",
-      "has": [
-        {
-          "type": "host",
-          "value": "(?:www\\.)?sckript\\.com"
-        }
-      ],
-      "destination": "/sckript-vitrine.html"
-    },
-    {
       "source": "/.well-known/oauth-protected-resource/api/mcp",
       "destination": "/api/mcp.js?metadata=1"
     },
@@ -66,46 +46,12 @@
   "redirects": [
     {
       "source": "/thinkdrag-vitrine.html",
-      "missing": [
-        {
-          "type": "host",
-          "value": "(?:www\\.)?thinkdrag\\.com"
-        }
-      ],
       "destination": "https://thinkdrag.com/",
       "permanent": false
     },
     {
-      "source": "/:path+",
-      "has": [
-        {
-          "type": "host",
-          "value": "(?:www\\.)?thinkdrag\\.com"
-        }
-      ],
-      "destination": "/",
-      "permanent": false
-    },
-    {
       "source": "/sckript-vitrine.html",
-      "missing": [
-        {
-          "type": "host",
-          "value": "(?:www\\.)?sckript\\.com"
-        }
-      ],
       "destination": "https://sckript.com/",
-      "permanent": false
-    },
-    {
-      "source": "/:path+",
-      "has": [
-        {
-          "type": "host",
-          "value": "(?:www\\.)?sckript\\.com"
-        }
-      ],
-      "destination": "/",
       "permanent": false
     }
   ]

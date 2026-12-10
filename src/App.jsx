@@ -29,6 +29,7 @@ import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { AppContextProvider, useAppContext } from '@/lib/AppContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import PrelaunchLanding from './pages/PrelaunchLanding';
+import { getProperty, propertyForHost } from '@/lib/digitalProperties';
 import PwaBrandTitlebar from './components/PwaBrandTitlebar';
 
 const { Pages, Layout } = pagesConfig;
@@ -145,7 +146,8 @@ const AdminLandingPreview = () => {
   if (isLoadingAuth) return <div className="fixed inset-0 flex items-center justify-center bg-black"><div className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-white" /></div>;
   if (!isAuthenticated) return <Navigate to="/Login?returnTo=%2FLandingPreview" replace />;
   if (user?.role !== 'admin') return <Navigate to="/" replace />;
-  return <PrelaunchLanding />;
+  const property = getProperty(new URLSearchParams(window.location.search).get('property'));
+  return <PrelaunchLanding key={property?.key||'main'} propertyKey={property?.key||''}/>;
 };
 
 const AuthenticatedApp = () => {
@@ -208,6 +210,8 @@ function PlatformUtilities() {
 }
 
 function App() {
+  const property=propertyForHost();
+  if(property)return <QueryClientProvider client={queryClientInstance}><Router><PrelaunchLanding propertyKey={property.key}/></Router></QueryClientProvider>;
   return (
     <AppContextProvider>
       <AuthProvider>

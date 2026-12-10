@@ -21,13 +21,19 @@ import '@/styles/shoot-editor-timeline.css'
 import { registerServiceWorker } from '@/lib/registerServiceWorker'
 import { installIPadMediaGuard } from '@/lib/ipadMediaGuard'
 
-registerServiceWorker()
-installIPadMediaGuard()
+import { propertyForHost } from '@/lib/digitalProperties'
+const property = propertyForHost()
+if (!property) {
+  registerServiceWorker()
+  installIPadMediaGuard()
+} else {
+  document.querySelectorAll('link[rel="manifest"],link[rel="icon"],link[rel="apple-touch-icon"]').forEach(el=>el.remove())
+}
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <>
     <App />
-    <CloudflareHlsBridge />
+    {!property && <CloudflareHlsBridge />}
     <Analytics />
   </>
 )

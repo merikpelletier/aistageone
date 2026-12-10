@@ -64,7 +64,7 @@ import AdminStyleReferences from '@/components/admin/AdminStyleReferences';
 import AdminPitchDecks from '@/components/admin/AdminPitchDecks';
 import AdminProductPlacements from '@/components/admin/AdminProductPlacements';
 import Admin3DLibrary from '@/components/admin/Admin3DLibrary';
-import AdminPrelaunch from '@/components/admin/AdminPrelaunch';
+import AdminPrelaunch, { AdminDigitalProperties } from '@/components/admin/AdminPrelaunch';
 import AdminSetDesignerImages from '@/components/admin/AdminSetDesignerImages';
 import ActorCostumeTemplates from '@/components/ActorCostumeTemplates';
 import ActorAccessoryTemplates from '@/components/ActorAccessoryTemplates';
@@ -165,6 +165,7 @@ const groups = [
     icon: Settings,
     items: [
       ['prelaunch', 'Pre-launch', Users, <AdminPrelaunch />],
+      ['digital-properties', 'Digital properties / Propriétés numériques', MonitorCog, <AdminDigitalProperties />],
       ['translations', 'Languages & Translations', BookOpen, <AdminTranslations />],
       ['promos', 'Promos', Megaphone, <AdminPromos />],
       ['quiz', 'Quiz', Brain, <AdminQuiz />],

@@ -3,6 +3,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44, supabase } from '@/api/base44Client';
 import { Save, RefreshCw, ExternalLink, Plus, Trash2, ChevronUp, ChevronDown, Upload } from 'lucide-react';
 import { translateLanding } from '@/lib/landingFrench';
+import { DIGITAL_PROPERTIES, getProperty, scopeLandingQuery, unScopeLandingRecords, scopeSectionKey, defaultPropertyLanding, brandTheme } from '@/lib/digitalProperties';
+import { useAuth } from '@/lib/AuthContext';
+import VaultPickerModal from '@/components/studio/VaultPickerModal';
 
 const input = 'w-full border border-white/15 bg-black px-3 py-2 text-sm text-white outline-none focus:border-white/50';
 const btn = 'border border-white/25 bg-white px-3 py-2 text-xs font-black uppercase tracking-wider text-black disabled:opacity-50';
@@ -76,10 +79,15 @@ function MediaPreview({ value, kind = 'auto' }) {
 }
 
 function MediaUrlEditor({ label, value, onChange, accept = 'image/*,video/*', uploadLabel = 'Upload media', onFileUploaded, onUploadComplete, previewKind = 'auto' }) {
+  const {user}=useAuth();
+  const [vaultOpen,setVaultOpen]=useState(false);
+  const vaultType=previewKind==='video'||previewKind==='background_video'?'video':'image';
   return <Field label={label}>
     <div className="space-y-2">
       <MediaPreview value={value} kind={previewKind}/>
       <input className={input} value={value || ''} onChange={e=>onChange(e.target.value)} placeholder="Paste URL or upload a file"/>
+      {user?.email && <button type="button" className={darkBtn} onClick={()=>setVaultOpen(true)}>Vault / Voûte</button>}
+      {vaultOpen && <VaultPickerModal userEmail={user.email} mediaType={vaultType} onClose={()=>setVaultOpen(false)} onSelect={async url=>{setVaultOpen(false);if(onUploadComplete)await onUploadComplete(url,{type:vaultType+'/selected'});else {onChange(url);onFileUploaded?.({type:vaultType+'/selected'});}}}/>}
       <UploadControl
         label={uploadLabel}
         accept={accept}
@@ -311,18 +319,18 @@ function FrenchLandingEditor({ record, kind, onSaved }) {
   </div>;
 }
 
-function NewItem({ onCreated }) {
+function NewItem({ onCreated, propertyKey = '' }) {
   const [sectionKey, setSectionKey] = useState('pillars');
   const [title, setTitle] = useState('New block');
   const [creating, setCreating] = useState(false);
-  const groups = ['pillars','studio_tools','header_nav','footer_nav','join_cast_roles','waitlist_languages','waitlist_interests'];
+  const groups = propertyKey ? ['pillars','studio_tools','header_nav','footer_nav','join_cast_roles'] : ['pillars','studio_tools','header_nav','footer_nav','join_cast_roles','waitlist_languages','waitlist_interests'];
 
   const create = async () => {
     if (!title.trim() || !sectionKey.trim()) return;
     setCreating(true);
-    const { data: existing } = await supabase.from('landing_section_items').select('sort_order').eq('section_key', sectionKey).order('sort_order', { ascending: false }).limit(1);
+    const { data: existing } = await supabase.from('landing_section_items').select('sort_order').eq('section_key', scopeSectionKey(propertyKey,sectionKey)).order('sort_order', { ascending: false }).limit(1);
     const nextOrder = (existing?.[0]?.sort_order || 0) + 10;
-    const { error } = await supabase.from('landing_section_items').insert({ section_key: sectionKey, title: title.trim(), media_type: 'image', is_active: true, sort_order: nextOrder });
+    const { error } = await supabase.from('landing_section_items').insert({ section_key: scopeSectionKey(propertyKey,sectionKey), title: title.trim(), media_type: 'image', is_active: true, sort_order: nextOrder });
     setCreating(false);
     if (error) alert(error.message);
     else { setTitle('New block'); onCreated(); }
@@ -338,18 +346,41 @@ function NewItem({ onCreated }) {
   </div>;
 }
 
-export default function AdminPrelaunch() {
+export default function AdminPrelaunch() { return <LandingAdmin/>; }
+export function AdminDigitalProperties() {
+  const [propertyKey,setPropertyKey]=useState(DIGITAL_PROPERTIES[0].key);
+  return <div className="space-y-4"><div className="flex flex-wrap gap-2">{DIGITAL_PROPERTIES.map(p=><button type="button" key={p.key} className={p.key===propertyKey?btn:darkBtn} onClick={()=>setPropertyKey(p.key)}>{p.name}</button>)}</div><LandingAdmin key={propertyKey} propertyKey={propertyKey}/></div>;
+}
+function BrandThemeEditor({property,record,onSaved}) {
+  const [theme,setTheme]=useState(()=>brandTheme(property,record));
+  const [saving,setSaving]=useState(false);
+  const set=(k,v)=>setTheme(prev=>({...prev,[k]:v}));
+  const save=async()=>{setSaving(true);try{const {error}=await supabase.from('landing_sections').update({title:theme.background,subtitle:theme.accent,eyebrow:theme.highlight,media_url:theme.logo,updated_at:new Date().toISOString()}).eq('id',record.id).select('id').single();if(error)throw error;onSaved();}catch(error){alert(error.message);}finally{setSaving(false);}};
+  return <div className="border border-white/15 p-4"><h3 className="mb-4 text-xl font-black">Visual identity / Identité visuelle</h3><div className="grid gap-3 md:grid-cols-3">{[['background','Background / Fond'],['accent','Accent'],['highlight','Highlight / Contraste']].map(([k,label])=><Field key={k} label={label}><input type="color" value={theme[k]} onChange={e=>set(k,e.target.value)} className="h-12 w-full"/></Field>)}</div><div className="mt-4"><MediaUrlEditor label="Logo" value={theme.logo} onChange={v=>set('logo',v)} accept="image/*" previewKind="image" uploadLabel="Upload logo / Téléverser"/></div><button type="button" disabled={saving} onClick={save} className={btn+' mt-4'}>{saving?'Saving…':'Save identity / Enregistrer'}</button></div>;
+}
+function LandingAdmin({propertyKey=''}) {
+  const property=getProperty(propertyKey);
+  const [initializing,setInitializing]=useState(false);
   const qc = useQueryClient();
   const [view, setView] = useState('content');
   const [contentLanguage, setContentLanguage] = useState('en');
   const [guestEmail, setGuestEmail] = useState('');
   const [accessMessage, setAccessMessage] = useState('');
 
-  const { data: sections = [] } = useQuery({ queryKey:['admin-prelaunch-sections'], queryFn: async()=>{ const {data,error}=await supabase.from('landing_sections').select('*').order('sort_order'); if(error) throw error; return data||[]; }});
-  const { data: items = [] } = useQuery({ queryKey:['admin-prelaunch-items'], queryFn: async()=>{ const {data,error}=await supabase.from('landing_section_items').select('*').order('section_key').order('sort_order'); if(error) throw error; return data||[]; }});
-  const { data: waitlist = [] } = useQuery({ queryKey:['admin-waitlist'], queryFn: async()=>{ const {data,error}=await supabase.from('waitlist_subscribers').select('*').order('created_at',{ascending:false}); if(error) throw error; return data||[]; }});
-  const { data: team = [] } = useQuery({ queryKey:['admin-team-apps'], queryFn: async()=>{ const {data,error}=await supabase.from('team_applications').select('*').order('created_at',{ascending:false}); if(error) throw error; return data||[]; }});
-  const { data: access = [] } = useQuery({ queryKey:['admin-prelaunch-access'], queryFn: async()=>{ const { data, error } = await supabase.functions.invoke('prelaunch-access', { body: { action: 'list' } }); if(error) throw error; if(data?.error) throw new Error(data.error); return data?.users || []; }});
+  const { data: sections = [], isLoading: sectionsLoading, error: sectionsError } = useQuery({ queryKey:['admin-prelaunch-sections',propertyKey], queryFn: async()=>{ const {data,error}=await scopeLandingQuery(supabase.from('landing_sections').select('*'),propertyKey).order('sort_order'); if(error) throw error; return unScopeLandingRecords(data||[],propertyKey); }});
+  const initialize = async()=>{setInitializing(true);try{
+    const defaults=defaultPropertyLanding(propertyKey);
+    const scoped=row=>({...row,section_key:scopeSectionKey(propertyKey,row.section_key)});
+    const normal=defaults.sections.filter(row=>row.section_key!=='brand_theme').map(scoped);
+    const results=await supabase.from('landing_sections').upsert(normal,{onConflict:'id',ignoreDuplicates:true});if(results.error)throw results.error;
+    const itemResults=await supabase.from('landing_section_items').upsert(defaults.items.map(scoped),{onConflict:'id',ignoreDuplicates:true});if(itemResults.error)throw itemResults.error;
+    const marker=await supabase.from('landing_sections').upsert(scoped(defaults.sections.find(row=>row.section_key==='brand_theme')),{onConflict:'id',ignoreDuplicates:true}).select('id');if(marker.error)throw marker.error;
+    refreshAll();
+  }catch(error){alert(error.message);}finally{setInitializing(false);}};
+  const { data: items = [] } = useQuery({ queryKey:['admin-prelaunch-items',propertyKey], queryFn: async()=>{ const {data,error}=await scopeLandingQuery(supabase.from('landing_section_items').select('*'),propertyKey).order('section_key').order('sort_order'); if(error) throw error; return unScopeLandingRecords(data||[],propertyKey); }});
+  const { data: waitlist = [] } = useQuery({ queryKey:['admin-waitlist'], enabled:!property, queryFn: async()=>{ const {data,error}=await supabase.from('waitlist_subscribers').select('*').order('created_at',{ascending:false}); if(error) throw error; return data||[]; }});
+  const { data: team = [] } = useQuery({ queryKey:['admin-team-apps'], enabled:!property, queryFn: async()=>{ const {data,error}=await supabase.from('team_applications').select('*').order('created_at',{ascending:false}); if(error) throw error; return data||[]; }});
+  const { data: access = [] } = useQuery({ queryKey:['admin-prelaunch-access'], enabled:!property, queryFn: async()=>{ const { data, error } = await supabase.functions.invoke('prelaunch-access', { body: { action: 'list' } }); if(error) throw error; if(data?.error) throw new Error(data.error); return data?.users || []; }});
 
   const refreshAll = () => {
     ['admin-prelaunch-sections','admin-prelaunch-items','admin-waitlist','admin-team-apps','admin-prelaunch-access','prelaunch-sections','prelaunch-items'].forEach(key=>qc.invalidateQueries({queryKey:[key]}));
@@ -398,22 +429,25 @@ export default function AdminPrelaunch() {
     const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download='aistageone-prelaunch-waitlist.csv'; a.click(); URL.revokeObjectURL(a.href);
   };
 
+  if(property && sectionsLoading)return <p>Loading / Chargement…</p>;
+  if(property && sectionsError)return <p>{sectionsError.message}</p>;
+  if(property && !sections.some(s=>s.section_key==='brand_theme'))return <div className="border border-white/15 p-5 space-y-4"><h3 className="text-xl font-black">{property.name}</h3><p>Initialize editable landing / Initialiser la page modifiable.</p><button type="button" disabled={initializing} onClick={initialize} className={btn}>{initializing?'Initializing…':'Initialize / Initialiser'}</button><a href={'/LandingPreview?property='+propertyKey} target="_blank" rel="noreferrer" className={darkBtn+' ml-3'}>Preview / Aperçu</a></div>;
   return <div className="text-white">
     <div className="mb-5 flex flex-wrap items-center gap-2">
-      {['content','waitlist','team','access'].map(v=><button key={v} onClick={()=>setView(v)} className={`border px-4 py-2 text-xs font-black uppercase tracking-wider ${view===v?'border-white bg-white text-black':'border-white/20 text-white'}`}>{v==='content'?'Landing content':v==='access'?'Guest access':v}</button>)}
-      <a href="/" target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-2 border border-teal-300/50 px-3 py-2 text-xs font-black uppercase tracking-wider text-teal-200">Open landing <ExternalLink size={13}/></a>
+      {(property?['content']:['content','waitlist','team','access']).map(v=><button key={v} onClick={()=>setView(v)} className={`border px-4 py-2 text-xs font-black uppercase tracking-wider ${view===v?'border-white bg-white text-black':'border-white/20 text-white'}`}>{v==='content'?'Landing content':v==='access'?'Guest access':v}</button>)}
+      <a href={property ? '/LandingPreview?property='+propertyKey : '/'} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-2 border border-teal-300/50 px-3 py-2 text-xs font-black uppercase tracking-wider text-teal-200">Open landing <ExternalLink size={13}/></a>
       <button onClick={refreshAll} className="inline-flex items-center gap-2 border border-white/20 px-3 py-2 text-xs font-black uppercase tracking-wider"><RefreshCw size={13}/>Refresh</button>
     </div>
 
     {view==='content' && <div className="space-y-8">
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={()=>setContentLanguage('en')} className={contentLanguage==='en'?btn:darkBtn}>English — Original</button>
-        <button type="button" onClick={()=>setContentLanguage('fr')} className={contentLanguage==='fr'?btn:darkBtn}>Français — LE PLATEAU IA</button>
-        <a href={contentLanguage==='fr'?'/LandingPreview?lang=fr':'/LandingPreview?lang=en'} target="_blank" rel="noreferrer" className={`${darkBtn} ml-auto`}>Prévisualiser <ExternalLink size={13} className="inline"/></a>
+        <button type="button" onClick={()=>setContentLanguage('fr')} className={contentLanguage==='fr'?btn:darkBtn}>{property?'Français':'Français — LE PLATEAU IA'}</button>
+        <a href={'/LandingPreview?lang='+contentLanguage+(property?'&property='+propertyKey:'')} target="_blank" rel="noreferrer" className={`${darkBtn} ml-auto`}>Prévisualiser <ExternalLink size={13} className="inline"/></a>
       </div>
       <div className="border border-teal-300/20 bg-teal-300/[.04] p-4 text-sm text-white/70">Everything visible on the pre-launch landing is controlled here. Media can be uploaded directly from the admin; the public URL is filled automatically, while manual URLs remain available.</div>
-      <section><h3 className="mb-3 text-xl font-black uppercase">Page sections</h3><div className="space-y-4">{sections.map(s=>contentLanguage==='fr' ? <FrenchLandingEditor key={s.id} record={s} kind="section" onSaved={refreshAll}/> : <SectionEditor key={s.id} section={s} onSaved={refreshAll} onMove={moveSection}/>)}</div></section>
-      {contentLanguage==='en' && <NewItem onCreated={refreshAll}/>}
+      <section>{property && <BrandThemeEditor property={property} record={sections.find(s=>s.section_key==='brand_theme')} onSaved={refreshAll}/>}<h3 className="mb-3 text-xl font-black uppercase">Page sections</h3><div className="space-y-4">{sections.filter(s=>s.section_key!=='brand_theme').map(s=>contentLanguage==='fr' ? <FrenchLandingEditor key={s.id} record={s} kind="section" onSaved={refreshAll}/> : <SectionEditor key={s.id} section={s} onSaved={refreshAll} onMove={moveSection}/>)}</div></section>
+      {contentLanguage==='en' && <NewItem onCreated={refreshAll} propertyKey={propertyKey}/>}
       {Object.entries(grouped).map(([key,list])=><section key={key}><h3 className="mb-3 text-xl font-black uppercase">{key.replaceAll('_',' ')}</h3><div className="grid gap-3 xl:grid-cols-2">{list.map(i=>contentLanguage==='fr' ? <FrenchLandingEditor key={i.id} record={i} kind="item" onSaved={refreshAll}/> : <ItemEditor key={i.id} item={i} onSaved={refreshAll} onDelete={deleteItem} onMove={moveItem}/>)}</div></section>)}
     </div>}
 

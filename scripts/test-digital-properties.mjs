@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DIGITAL_PROPERTIES, getProperty, propertyForHost, propertyPrefix, scopeLandingQuery, unScopeLandingRecords, scopeSectionKey, defaultPropertyLanding, brandTheme } from '../src/lib/digitalProperties.js';
+test('brand hosts are exact and existing platform hosts stay independent',()=>{
+  assert.equal(propertyForHost('www.sckript.com').key,'sckript');
+  assert.equal(propertyForHost('thinkdrag.com').key,'thinkdrag');
+  for(const host of ['aistage.one','plateau-ia.ca','sckript.com.example.org'])assert.equal(propertyForHost(host),undefined);
+});
+test('property records are disjoint, valid, bilingual and do not enable main signup forms',()=>{
+  const ids=new Set();
+  for(const p of DIGITAL_PROPERTIES){
+    const {sections,items}=defaultPropertyLanding(p.key);
+    assert.ok(sections.some(s=>s.section_key==='brand_theme'));
+    assert.ok(!sections.some(s=>['forms','pre_register','join_team'].includes(s.section_key)));
+    assert.ok(sections.find(s=>s.section_key==='hero').fr_content.title);
+    for(const row of [...sections,...items]){
+      assert.match(row.id,/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-8[a-f0-9]{3}-[a-f0-9]{12}$/);
+      assert.ok(!ids.has(row.id));ids.add(row.id);
+      const scoped={...row,section_key:scopeSectionKey(p.key,row.section_key)};
+      assert.ok(scoped.section_key.startsWith(propertyPrefix(p.key)));
+      assert.deepEqual(unScopeLandingRecords([scoped],p.key),[row]);
+    }
+  }
+});
+test('query filters keep the primary landing separate',()=>{
+  const query={like:(...args)=>args,not:(...args)=>args};
+  assert.deepEqual(scopeLandingQuery(query,''),['section_key','like','property:%']);
+  assert.deepEqual(scopeLandingQuery(query,'sckript'),['section_key','property:sckript:%']);
+});
+test('brand color values fall back safely',()=>{
+  const p=getProperty('cochon-savant');
+  assert.equal(brandTheme(p,{title:'invalid'}).background,p.colors[0]);
+  assert.equal(brandTheme(p,{title:'#abcdef'}).background,'#abcdef');
+});

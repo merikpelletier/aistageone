@@ -1,0 +1,9 @@
+/* Only additional property pages are themed; main landing remains untouched. */
+[data-property-landing]{background:var(--property-bg)!important}
+[data-property-landing] [class*="bg-[#070b0d]"],[data-property-landing] [class*="bg-[#0b1114]"],[data-property-landing] [class*="bg-[#080d0f]"],[data-property-landing] [class*="bg-[#050809]"]{background-color:var(--property-bg)!important}
+[data-property-landing] [class*="text-[#7ec7c1]"]{color:var(--property-accent)!important}
+[data-property-landing] [class*="text-[#e0c17e]"],[data-property-landing] [class*="text-[#c8a45f]"]{color:var(--property-highlight)!important}
+[data-property-landing] [class*="border-[#c8a45f]"]{border-color:var(--property-highlight)!important}
+[data-property-landing] [class*="bg-[#c8a45f]"]{background-color:var(--property-highlight)!important}
+[data-property-landing] [class*="linear-gradient(90deg"]{background:linear-gradient(90deg,var(--property-bg),color-mix(in srgb,var(--property-bg) 90%,transparent) 35%,transparent 100%)!important}
+[data-property-landing] [class*="from-[#070b0d]"]{--tw-gradient-from:var(--property-bg) var(--tw-gradient-from-position)!important}
