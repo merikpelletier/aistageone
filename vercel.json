@@ -23,6 +23,16 @@
   ],
   "rewrites": [
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "(?:www\\.)?sckript\\.com"
+        }
+      ],
+      "destination": "/sckript-vitrine.html"
+    },
+    {
       "source": "/.well-known/oauth-protected-resource/api/mcp",
       "destination": "/api/mcp.js?metadata=1"
     },
@@ -41,6 +51,30 @@
     {
       "source": "/(.*)",
       "destination": "/index.html"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/sckript-vitrine.html",
+      "missing": [
+        {
+          "type": "host",
+          "value": "(?:www\\.)?sckript\\.com"
+        }
+      ],
+      "destination": "https://sckript.com/",
+      "permanent": false
+    },
+    {
+      "source": "/:path+",
+      "has": [
+        {
+          "type": "host",
+          "value": "(?:www\\.)?sckript\\.com"
+        }
+      ],
+      "destination": "/",
+      "permanent": false
     }
   ]
 }
