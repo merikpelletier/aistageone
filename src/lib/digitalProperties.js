@@ -45,7 +45,7 @@ export function propertyContactPayload(key, values) {
   const role_interest=contactMarker(key);
   const field=(name,max)=>String(values[name]??'').trim().slice(0,max);
   const name=field('name',200),email=field('email',254),subject=field('subject',200),company=field('company',200),message=field('message',10000);
-  if(!role_interest||!name||!subject||!message||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))throw new Error('Invalid contact details');
+  if(!role_interest||!name||!subject||!message||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error('Invalid contact details');
   return {name,email,role_interest,message:JSON.stringify({subject,company,message})};
 }
 export function readPropertyContact(row) {
