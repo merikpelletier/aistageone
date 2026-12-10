@@ -180,6 +180,19 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
   const continuousAudioQueueRef = useRef([]);
   const continuousAudioIndexRef = useRef(0);
   const [continuousAudioPlaying, setContinuousAudioPlaying] = useState(false);
+  const [continuousAudioTarget, setContinuousAudioTarget] = useState(null);
+  const continuousAudioTargetTokenRef = useRef(0);
+
+  const followContinuousAudioPage = (entry) => {
+    if (!entry?.chapterId || !Number.isInteger(entry.pageIndex)) return;
+    const targetChapterIndex = filteredPages.findIndex(item => item.id === entry.chapterId);
+    if (targetChapterIndex >= 0) setCurrentPage(targetChapterIndex);
+    setContinuousAudioTarget({
+      chapterId: entry.chapterId,
+      pageIndex: entry.pageIndex,
+      token: ++continuousAudioTargetTokenRef.current,
+    });
+  };
 
   const handleNovelPageCountChange = useCallback((pageId, count) => {
     if (!pageId || !Number.isFinite(count) || count < 1) return;
@@ -194,17 +207,22 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
   const playAllNovelNarrations = async () => {
     const queue = novelPages.flatMap(chapter =>
       parseNovelBookContent(chapter.content || '')
-        .map(page => page.audioUrl)
+        .map((bookPage, pageIndex) => bookPage.audioUrl ? ({
+          chapterId: chapter.id,
+          pageIndex,
+          url: bookPage.audioUrl,
+        }) : null)
         .filter(Boolean)
     );
     if (!queue.length || !continuousAudioRef.current) return;
     continuousAudioQueueRef.current = queue;
     continuousAudioIndexRef.current = 0;
     const player = continuousAudioRef.current;
-    player.src = queue[0];
+    player.src = queue[0].url;
     try {
       await player.play();
       setContinuousAudioPlaying(true);
+      followContinuousAudioPage(queue[0]);
     } catch {
       setContinuousAudioPlaying(false);
     }
@@ -219,6 +237,7 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
       continuousAudioRef.current.load();
     }
     setContinuousAudioPlaying(false);
+    setContinuousAudioTarget(null);
   };
 
   const handleContinuousNovelAudioEnded = () => {
@@ -231,7 +250,9 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
     continuousAudioIndexRef.current = nextIndex;
     const player = continuousAudioRef.current;
     if (!player) return stopContinuousNovelNarration();
-    player.src = queue[nextIndex];
+    const nextEntry = queue[nextIndex];
+    player.src = nextEntry.url;
+    followContinuousAudioPage(nextEntry);
     player.play().catch(() => setContinuousAudioPlaying(false));
   };
 
@@ -756,6 +777,7 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
               onPlayAll={playAllNovelNarrations}
               onStopAll={stopContinuousNovelNarration}
               continuousAudioPlaying={continuousAudioPlaying}
+              audioFollowTarget={continuousAudioTarget}
             />
           )}
 
