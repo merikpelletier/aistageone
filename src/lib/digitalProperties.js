@@ -23,6 +23,7 @@ export function defaultPropertyLanding(key) {
     defaultSection('hero_note','Discover',11,{is_active:false,fr_content:{title:'Découvrir'}}),
     defaultSection('footer',p.name,100,{body:p.body[0],fr_content:{body:p.body[1]}}),
     defaultSection('brand_theme',p.colors[0],-10,{subtitle:p.colors[1],eyebrow:p.colors[2]}),
+    defaultSection('contact','Contact us',90,{body:'Have a question or a project in mind? Get in touch.',button_1_label:'Send message',fr_content:{title:'Contactez-nous',body:'Une question ou un projet en tête? Écrivez-nous.',button_1_label:'Envoyer le message'}}),
   ];
   const items=[...p.pillars.map(([title,fr],i)=>({section_key:'pillars',title,fr_content:{title:fr},sort_order:10*(i+1),is_active:true,media_type:'image'})),
     ...[['header_nav','Collections','Collections','#vision',10],['header_nav','About','À propos','#studio',20],['footer_nav','Collections','Collections','#vision',10],['footer_nav','About','À propos','#studio',20]].map(([section_key,title,fr,link_url,sort_order])=>({section_key,title,link_url,sort_order,is_active:true,media_type:'image',fr_content:{title:fr}}))];
@@ -35,4 +36,19 @@ export function defaultPropertyLanding(key) {
 export function brandTheme(property,record) {
   const color=(v,fallback)=>/^#[0-9a-f]{6}$/i.test(v||'')?v:fallback;
   return {background:color(record?.title,property.colors[0]),accent:color(record?.subtitle,property.colors[1]),highlight:color(record?.eyebrow,property.colors[2]),logo:record?.media_url||''};
+}
+
+// The existing private landing intake is shared; reserved role markers isolate contact messages from applications.
+export const CONTACT_PREFIX = 'property-contact:';
+export const contactMarker = key => getProperty(key) ? CONTACT_PREFIX+key : null;
+export function propertyContactPayload(key, values) {
+  const role_interest=contactMarker(key);
+  const field=(name,max)=>String(values[name]??'').trim().slice(0,max);
+  const name=field('name',200),email=field('email',254),subject=field('subject',200),company=field('company',200),message=field('message',10000);
+  if(!role_interest||!name||!subject||!message||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))throw new Error('Invalid contact details');
+  return {name,email,role_interest,message:JSON.stringify({subject,company,message})};
+}
+export function readPropertyContact(row) {
+  try { const value=JSON.parse(row.message); return {subject:String(value.subject??''),company:String(value.company??''),message:String(value.message??'')}; }
+  catch { return {subject:'',company:'',message:row.message||''}; }
 }

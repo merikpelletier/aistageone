@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DIGITAL_PROPERTIES, getProperty, propertyForHost, propertyPrefix, scopeLandingQuery, unScopeLandingRecords, scopeSectionKey, defaultPropertyLanding, brandTheme } from '../src/lib/digitalProperties.js';
+import { DIGITAL_PROPERTIES, getProperty, propertyForHost, propertyPrefix, scopeLandingQuery, unScopeLandingRecords, scopeSectionKey, defaultPropertyLanding, brandTheme, propertyContactPayload, readPropertyContact, contactMarker } from '../src/lib/digitalProperties.js';
 test('brand hosts are exact and existing platform hosts stay independent',()=>{
   assert.equal(propertyForHost('www.sckript.com').key,'sckript');
   assert.equal(propertyForHost('thinkdrag.com').key,'thinkdrag');
@@ -43,4 +43,9 @@ test('every seeded section and item explicitly includes non-null French JSON, in
     assert.deepEqual(sections.find(s=>s.section_key==='brand_theme').fr_content,{});
     if(p.key==='sckript')assert.ok(items.filter(i=>i.section_key==='studio_tools').every(i=>Object.hasOwn(i,'fr_content')));
   }
+});
+
+test('contact configuration and intake stay isolated by property',()=>{
+  for(const p of DIGITAL_PROPERTIES){const contact=defaultPropertyLanding(p.key).sections.find(s=>s.section_key==='contact');assert.ok(contact.is_active&&contact.fr_content.title);const row=propertyContactPayload(p.key,{name:' Test ',email:'test@example.com',subject:'Question',company:'Example',message:'Hello'});assert.equal(row.role_interest,contactMarker(p.key));assert.equal(row.name,'Test');assert.deepEqual(readPropertyContact(row),{subject:'Question',company:'Example',message:'Hello'});}
+  assert.throws(()=>propertyContactPayload('unknown',{name:'A',email:'a@b.co',subject:'x',message:'x'}));assert.throws(()=>propertyContactPayload('sckript',{name:'A',email:'invalid',subject:'x',message:'x'}));
 });

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44, supabase } from '@/api/base44Client';
 import { Save, RefreshCw, ExternalLink, Plus, Trash2, ChevronUp, ChevronDown, Upload } from 'lucide-react';
 import { translateLanding } from '@/lib/landingFrench';
-import { DIGITAL_PROPERTIES, getProperty, scopeLandingQuery, unScopeLandingRecords, scopeSectionKey, defaultPropertyLanding, brandTheme } from '@/lib/digitalProperties';
+import { DIGITAL_PROPERTIES, getProperty, scopeLandingQuery, unScopeLandingRecords, scopeSectionKey, defaultPropertyLanding, brandTheme, CONTACT_PREFIX, contactMarker, readPropertyContact } from '@/lib/digitalProperties';
 import { useAuth } from '@/lib/AuthContext';
 import VaultPickerModal from '@/components/studio/VaultPickerModal';
 
@@ -25,6 +25,7 @@ const SECTION_HELP = {
   join_team: 'Join the Team heading, copy, submit labels and feedback messages.',
   join_team_fields: 'Join the Team field placeholders.',
   footer: 'Footer brand and tagline.',
+  contact: 'Contact heading, description, submit label, visibility and order.',
 };
 
 function Field({ label, children, className = '' }) {
@@ -139,10 +140,10 @@ function SectionEditor({ section, onSaved, onMove }) {
     else onSaved();
   };
 
-  const showEyebrow = !['header','hero_note','pillars_section','studio_preview','forms','pre_register_fields','join_team_fields','footer'].includes(key);
+  const showEyebrow = !['contact','header','hero_note','pillars_section','studio_preview','forms','pre_register_fields','join_team_fields','footer'].includes(key);
   const showMedia = ['hero','studio','join_cast'].includes(key);
   const showBody = !['header','hero_note','pillars_section','studio_preview','forms','pre_register_fields'].includes(key);
-  const showButtons = ['header','hero','studio','join_cast','pre_register','join_team','join_team_fields'].includes(key);
+  const showButtons = ['header','hero','studio','join_cast','pre_register','join_team','join_team_fields','contact'].includes(key);
   const showSubtitle = !['header','hero_note','pillars_section','studio_preview','forms','footer'].includes(key);
 
   return <div className="border border-white/15 bg-neutral-950 p-4">
@@ -164,7 +165,8 @@ function SectionEditor({ section, onSaved, onMove }) {
       {showSubtitle && <Field label={labels.subtitle}><input className={input} value={form.subtitle || ''} onChange={e=>setForm({...form,subtitle:e.target.value})}/></Field>}
       <Field label="Order"><input className={input} type="number" value={form.sort_order ?? 0} onChange={e=>setForm({...form,sort_order:e.target.value})}/></Field>
       {showBody && <Field label={labels.body} className="md:col-span-2"><textarea className={input} rows="3" value={form.body || ''} onChange={e=>setForm({...form,body:e.target.value})}/></Field>}
-      {showButtons && <>
+      {key==='contact' && <Field label="Submit button label"><input className={input} value={form.button_1_label||''} onChange={e=>setForm({...form,button_1_label:e.target.value})}/></Field>}
+      {showButtons && key!=='contact' && <>
         <Field label={labels.button1Label}><input className={input} value={form.button_1_label || ''} onChange={e=>setForm({...form,button_1_label:e.target.value})}/></Field>
         <Field label={labels.button1Url}><input className={input} value={form.button_1_url || ''} onChange={e=>setForm({...form,button_1_url:e.target.value})}/></Field>
         <Field label={labels.button2Label}><input className={input} value={form.button_2_label || ''} onChange={e=>setForm({...form,button_2_label:e.target.value})}/></Field>
@@ -379,13 +381,17 @@ function LandingAdmin({propertyKey=''}) {
   }catch(error){alert(error.message);}finally{setInitializing(false);}};
   const { data: items = [] } = useQuery({ queryKey:['admin-prelaunch-items',propertyKey], queryFn: async()=>{ const {data,error}=await scopeLandingQuery(supabase.from('landing_section_items').select('*'),propertyKey).order('section_key').order('sort_order'); if(error) throw error; return unScopeLandingRecords(data||[],propertyKey); }});
   const { data: waitlist = [] } = useQuery({ queryKey:['admin-waitlist'], enabled:!property, queryFn: async()=>{ const {data,error}=await supabase.from('waitlist_subscribers').select('*').order('created_at',{ascending:false}); if(error) throw error; return data||[]; }});
-  const { data: team = [] } = useQuery({ queryKey:['admin-team-apps'], enabled:!property, queryFn: async()=>{ const {data,error}=await supabase.from('team_applications').select('*').order('created_at',{ascending:false}); if(error) throw error; return data||[]; }});
+  const { data: team = [] } = useQuery({ queryKey:['admin-team-apps'], enabled:!property, queryFn: async()=>{ const {data,error}=await supabase.from('team_applications').select('*').or('role_interest.is.null,role_interest.not.like.'+CONTACT_PREFIX+'%').order('created_at',{ascending:false}); if(error) throw error; return data||[]; }});
+  const {data: contacts=[],error: contactsError,isLoading: contactsLoading}=useQuery({queryKey:['admin-property-contacts',propertyKey],enabled:!!property&&view==='contacts',queryFn:async()=>{const {data,error}=await supabase.from('team_applications').select('*').eq('role_interest',contactMarker(propertyKey)).order('created_at',{ascending:false});if(error)throw error;return data||[];}});
   const { data: access = [] } = useQuery({ queryKey:['admin-prelaunch-access'], enabled:!property, queryFn: async()=>{ const { data, error } = await supabase.functions.invoke('prelaunch-access', { body: { action: 'list' } }); if(error) throw error; if(data?.error) throw new Error(data.error); return data?.users || []; }});
 
   const refreshAll = () => {
-    ['admin-prelaunch-sections','admin-prelaunch-items','admin-waitlist','admin-team-apps','admin-prelaunch-access','prelaunch-sections','prelaunch-items'].forEach(key=>qc.invalidateQueries({queryKey:[key]}));
+    ['admin-prelaunch-sections','admin-prelaunch-items','admin-waitlist','admin-team-apps','admin-property-contacts','admin-prelaunch-access','prelaunch-sections','prelaunch-items'].forEach(key=>qc.invalidateQueries({queryKey:[key]}));
   };
 
+  const [contactSetupError,setContactSetupError]=useState('');
+  const needsContact=!!property&&sections.some(s=>s.section_key==='brand_theme')&&!sections.some(s=>s.section_key==='contact');
+  React.useEffect(()=>{if(!needsContact)return;let active=true;const row=defaultPropertyLanding(propertyKey).sections.find(s=>s.section_key==='contact');supabase.from('landing_sections').upsert({...row,section_key:scopeSectionKey(propertyKey,'contact')},{onConflict:'section_key',ignoreDuplicates:true}).then(({error})=>{if(!active)return;if(error)setContactSetupError(error.message);else{qc.invalidateQueries({queryKey:['admin-prelaunch-sections',propertyKey]});qc.invalidateQueries({queryKey:['prelaunch-sections',propertyKey]});}});return()=>{active=false;};},[needsContact,propertyKey,qc]);
   const grouped = useMemo(()=>items.reduce((a,i)=>{ (a[i.section_key] ||= []).push(i); return a; },{}),[items]);
 
   const moveSection = async (section, delta) => {
@@ -434,11 +440,13 @@ function LandingAdmin({propertyKey=''}) {
   if(property && !sections.some(s=>s.section_key==='brand_theme'))return <div className="border border-white/15 p-5 space-y-4"><h3 className="text-xl font-black">{property.name}</h3><p>Initialize editable landing / Initialiser la page modifiable.</p><button type="button" disabled={initializing} onClick={initialize} className={btn}>{initializing?'Initializing…':'Initialize / Initialiser'}</button><a href={'/LandingPreview?property='+propertyKey} target="_blank" rel="noreferrer" className={darkBtn+' ml-3'}>Preview / Aperçu</a></div>;
   return <div className="text-white">
     <div className="mb-5 flex flex-wrap items-center gap-2">
-      {(property?['content']:['content','waitlist','team','access']).map(v=><button key={v} onClick={()=>setView(v)} className={`border px-4 py-2 text-xs font-black uppercase tracking-wider ${view===v?'border-white bg-white text-black':'border-white/20 text-white'}`}>{v==='content'?'Landing content':v==='access'?'Guest access':v}</button>)}
+      {(property?['content','contacts']:['content','waitlist','team','access']).map(v=><button key={v} onClick={()=>setView(v)} className={`border px-4 py-2 text-xs font-black uppercase tracking-wider ${view===v?'border-white bg-white text-black':'border-white/20 text-white'}`}>{v==='content'?'Landing content':v==='access'?'Guest access':v==='contacts'?'Contacts / Messages':v}</button>)}
       <a href={property ? '/LandingPreview?property='+propertyKey : '/'} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-2 border border-teal-300/50 px-3 py-2 text-xs font-black uppercase tracking-wider text-teal-200">Open landing <ExternalLink size={13}/></a>
       <button onClick={refreshAll} className="inline-flex items-center gap-2 border border-white/20 px-3 py-2 text-xs font-black uppercase tracking-wider"><RefreshCw size={13}/>Refresh</button>
     </div>
 
+    {contactSetupError && <p role="alert" className="text-red-300">{contactSetupError}</p>}
+    {view==='contacts' && property && <section className="space-y-4"><h3 className="text-xl font-black">{property.name} — Contacts</h3>{contactsLoading?<p>Loading / Chargement…</p>:contactsError?<p role="alert">{contactsError.message}</p>:contacts.length===0?<p>No messages / Aucun message</p>:contacts.map(row=>{const detail=readPropertyContact(row);return <article key={row.id} className="border border-white/15 p-4 space-y-2"><div className="flex flex-wrap justify-between gap-2"><h4 className="font-bold">{detail.subject||'Contact'} — {row.name}</h4><span className="text-xs text-white/50">{new Date(row.created_at).toLocaleString()}</span></div><p>{row.email}{detail.company?' · '+detail.company:''}</p><p className="whitespace-pre-wrap break-words">{detail.message}</p><a className={darkBtn+' inline-block'} href={'mailto:'+encodeURIComponent(row.email)+'?subject='+encodeURIComponent('Re: '+detail.subject)}>Reply / Répondre</a></article>;})}</section>}
     {view==='content' && <div className="space-y-8">
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={()=>setContentLanguage('en')} className={contentLanguage==='en'?btn:darkBtn}>English — Original</button>

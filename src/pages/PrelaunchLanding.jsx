@@ -6,7 +6,7 @@ import { supabase } from '@/api/base44Client';
 import { recordNavigationEvent } from '@/lib/NavigationTracker';
 import { translateLanding, localizeLandingRecord } from '@/lib/landingFrench';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
-import { getProperty, scopeLandingQuery, unScopeLandingRecords, defaultPropertyLanding, brandTheme } from '@/lib/digitalProperties';
+import { getProperty, scopeLandingQuery, unScopeLandingRecords, defaultPropertyLanding, brandTheme, propertyContactPayload } from '@/lib/digitalProperties';
 import '@/styles/property-landing.css';
 
 const ROLE_ICONS = [Users, PenTool, Code2, Handshake];
@@ -46,6 +46,34 @@ function CTA({ label, url, primary = false }) {
   if (!label || !url) return null;
   const cls = `inline-flex items-center justify-center gap-2 border px-5 py-3 text-xs font-black tracking-[.16em] transition hover:-translate-y-0.5 ${primary ? 'border-[#c8a45f] bg-[#c8a45f] text-black hover:bg-[#d7b773]' : 'border-white/30 bg-black/35 text-white hover:border-white'}`;
   return <SmartLink to={url} className={cls}>{label}<ArrowRight size={14}/></SmartLink>;
+}
+
+function PropertyContact({propertyKey,contact,t}) {
+  const empty={name:'',email:'',company:'',subject:'',message:'',website:''};
+  const [values,setValues]=useState(empty),[sending,setSending]=useState(false),[feedback,setFeedback]=useState('');
+  const set=(key,value)=>setValues(prev=>({...prev,[key]:value}));
+  const submit=async e=>{
+    e.preventDefault();if(sending)return;setSending(true);setFeedback('');
+    try {
+      if(values.website)throw new Error('Invalid submission');
+      const {error}=await supabase.from('team_applications').insert(propertyContactPayload(propertyKey,values));
+      if(error)throw error;
+      setValues(empty);setFeedback('success');
+    }catch{setFeedback('error');}finally{setSending(false);}
+  };
+  const cls="w-full border border-white/20 bg-white/5 px-4 py-3 text-sm text-white outline-none focus:border-white/60";
+  return <section id="contact" className="scroll-mt-20 border-t border-white/10 bg-[#0b1114]">
+    <div className="mx-auto grid max-w-[1500px] gap-10 px-5 py-20 md:px-8 lg:grid-cols-[.75fr_1.55fr]">
+      <div><h2 className="text-5xl font-black uppercase leading-[.94]">{contact.title}</h2>{contact.subtitle && <p className="mt-4 text-lg font-bold">{contact.subtitle}</p>}{contact.body && <p className="mt-5 text-sm leading-7 text-white/70">{contact.body}</p>}</div>
+      <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+        {['name','email','company','subject'].map((key,i)=><label key={key} className="space-y-2"><span className="block text-xs font-bold">{t(['Your name','Email','Company (optional)','Subject'][i])}</span><input className={cls} type={key==='email'?'email':'text'} maxLength={key==='email'?254:200} required={key!=='company'} value={values[key]} onChange={e=>set(key,e.target.value)}/></label>)}
+        <label className="sm:col-span-2 space-y-2"><span className="block text-xs font-bold">{t('Message')}</span><textarea required maxLength={10000} rows={6} className={cls} value={values.message} onChange={e=>set('message',e.target.value)}/></label>
+        <div className="hidden" aria-hidden="true"><input tabIndex={-1} autoComplete="off" name="website" value={values.website} onChange={e=>set('website',e.target.value)}/></div>
+        <button disabled={sending} className="sm:col-span-2 border border-[#c8a45f] bg-[#c8a45f] px-5 py-4 text-xs font-black uppercase tracking-[.16em] text-black disabled:opacity-50">{sending?t('Sending…'):contact.button_1_label||t('Send message')}</button>
+        {feedback && <p role={feedback==='error'?'alert':'status'} className="sm:col-span-2 text-sm">{t(feedback==='success'?'Thank you. Your message has been received.':'Unable to send your message. Please try again.')}</p>}
+      </form>
+    </div>
+  </section>;
 }
 
 export default function PrelaunchLanding({ propertyKey = '' }) {
@@ -118,6 +146,7 @@ export default function PrelaunchLanding({ propertyKey = '' }) {
   const preRegisterFields = byKey.pre_register_fields;
   const joinTeam = byKey.join_team;
   const joinTeamFields = byKey.join_team_fields;
+  const contact = property && byKey.contact;
   const header = byKey.header;
   const footer = byKey.footer;
 
@@ -171,6 +200,7 @@ export default function PrelaunchLanding({ propertyKey = '' }) {
     studio && { key: 'studio', order: studio.sort_order ?? 30 },
     joinCast && { key: 'join_cast', order: joinCast.sort_order ?? 40 },
     !property && forms && { key: 'forms', order: forms.sort_order ?? 50 },
+    contact && { key: 'contact', order: contact.sort_order ?? 90 },
   ].filter(Boolean).sort((a, b) => a.order - b.order);
 
   const renderHero = () => (
@@ -292,6 +322,7 @@ export default function PrelaunchLanding({ propertyKey = '' }) {
     if (key === 'studio') return renderStudio();
     if (key === 'join_cast') return renderJoinCast();
     if (key === 'forms') return renderForms();
+    if (key === 'contact') return <PropertyContact key={propertyKey} propertyKey={propertyKey} contact={contact} t={t}/>;
     return null;
   };
 
@@ -302,6 +333,7 @@ export default function PrelaunchLanding({ propertyKey = '' }) {
           <a href="#top" className="text-lg font-black tracking-[.18em]">{theme?.logo ? <img src={theme.logo} alt={header.title} className="max-h-12 max-w-[180px] object-contain"/> : header.title}</a>
           <nav className="hidden items-center gap-7 text-[11px] font-bold uppercase tracking-[.16em] text-white/70 md:flex">
             {headerNav.map(item=><SmartLink key={item.id} to={item.link_url} className="hover:text-white">{item.title}</SmartLink>)}
+            {contact && !headerNav.some(i=>i.link_url==='#contact') && <SmartLink to="#contact" className="hover:text-white">{t('Contact')}</SmartLink>}
             <SmartLink to={header.button_1_url} className="border border-[#c8a45f]/70 px-3 py-2 text-[#e0c17e]">{header.button_1_label}</SmartLink>
           </nav>
           <div role="group" aria-label="Language / Langue" className="ml-auto mr-3 flex shrink-0 gap-1 text-[11px] font-bold md:ml-4 md:mr-0">
@@ -317,7 +349,7 @@ export default function PrelaunchLanding({ propertyKey = '' }) {
       {footer && <footer className="border-t border-white/10 bg-[#050809]">
         <div className="mx-auto flex max-w-[1500px] flex-col gap-6 px-5 py-10 md:flex-row md:items-end md:justify-between md:px-8">
           <div><div className="text-lg font-black tracking-[.18em]">{footer.title}</div>{footer.body && <p className="mt-2 text-[10px] font-bold uppercase tracking-[.18em] text-white/35">{footer.body}</p>}</div>
-          <div className="flex flex-wrap gap-5 text-[10px] font-black uppercase tracking-wider text-white/50">{footerNav.map(item=><SmartLink key={item.id} to={item.link_url}>{item.title}</SmartLink>)}</div>
+          <div className="flex flex-wrap gap-5 text-[10px] font-black uppercase tracking-wider text-white/50">{footerNav.map(item=><SmartLink key={item.id} to={item.link_url}>{item.title}</SmartLink>)}{contact && !footerNav.some(i=>i.link_url==='#contact') && <SmartLink to="#contact">{t('Contact')}</SmartLink>}</div>
         </div>
       </footer>}
     </div>
