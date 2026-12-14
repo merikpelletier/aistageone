@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setNovelPageNarration, serializeNovelBookContent } from '../src/lib/novelBookContent.js';
+
+test('a narration changes only its own page, including late pages in long novels', () => {
+  const original = Array.from({ length: 250 }, (_, index) => Object.freeze({
+    html: '<p>Page ' + index + '</p>',
+    audioUrl: 'https://example.test/old-' + index + '.mp3',
+    manualBreakBefore: index % 3 === 0
+  }));
+  Object.freeze(original);
+  let latest = original;
+  for (let index = 0; index < original.length; index++) {
+    latest = setNovelPageNarration(latest, index, 'https://example.test/new-' + index + '.mp3');
+  }
+  assert.equal(latest.length, 250);
+  assert.equal(new Set(latest.map(page => page.audioUrl)).size, 250);
+  assert.equal((serializeNovelBookContent(latest).match(/data-novel-audio-url=/g) || []).length, 250);
+  assert.deepEqual(latest.map(({html, manualBreakBefore}) => ({html, manualBreakBefore})), original.map(({html, manualBreakBefore}) => ({html, manualBreakBefore})));
+  assert.equal(original[249].audioUrl, 'https://example.test/old-249.mp3');
+  assert.equal(latest[249].audioUrl, 'https://example.test/new-249.mp3');
+});
+
+test('replacing or removing a narration preserves every other page', () => {
+  const pages = [{html:'A',audioUrl:'a'}, {html:'B',audioUrl:'b',manualBreakBefore:true}, {html:'C',audioUrl:'c'}];
+  const updated = setNovelPageNarration(pages, 1, 'new-b');
+  assert.equal(updated[0], pages[0]);
+  assert.equal(updated[2], pages[2]);
+  assert.deepEqual(updated[1], {html:'B',audioUrl:'new-b',manualBreakBefore:true});
+  const removed = setNovelPageNarration(updated, 1, '');
+  assert.equal(removed[1].audioUrl, '');
+  assert.equal(removed[0], pages[0]);
+  assert.equal(removed[2], pages[2]);
+  assert.equal(setNovelPageNarration(pages, 3, 'x'), pages);
+  assert.equal(setNovelPageNarration(pages, -1, 'x'), pages);
+});

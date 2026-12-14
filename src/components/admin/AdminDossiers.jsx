@@ -645,6 +645,8 @@ function PageEditor({ dossier, pages, onClose }) {
                 title={editingPage.title || ''}
                 dossierTitle={dossier.title || ''}
                 dossierId={dossier.id}
+                key={editingPage.id || `new-${editingPage.order || 0}`}
+                chapterId={editingPage.id || `new-${editingPage.order || 0}`}
                 legacyAudioUrl={editingPage.audio_url || ''}
                 onChange={value => setEditingPage(current => ({ ...current, content: value }))}
               />

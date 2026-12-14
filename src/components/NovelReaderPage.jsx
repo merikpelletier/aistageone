@@ -323,6 +323,7 @@ export default function NovelReaderPage({
 
       <footer className="novel-reader-footer relative z-30 shrink-0 border-t px-2 py-1.5" style={{borderColor:'color-mix(in srgb, var(--novel-accent) 28%, transparent)',backgroundColor:'var(--novel-bg)',paddingBottom:'env(safe-area-inset-bottom)'}}>
         <audio
+          key={activeAudioKey}
           ref={audioRef}
           src={activeAudio || undefined}
           preload="metadata"

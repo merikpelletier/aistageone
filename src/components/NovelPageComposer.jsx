@@ -5,7 +5,7 @@ import { base44 } from '@/api/base44Client';
 import VaultDrawer from '@/components/VaultDrawer';
 import { toast } from 'sonner';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
-import { escapeNovelHtml, parseNovelBookContent, serializeNovelBookContent } from '@/lib/novelBookContent';
+import { escapeNovelHtml, parseNovelBookContent, serializeNovelBookContent, setNovelPageNarration } from '@/lib/novelBookContent';
 
 const EMPTY_PAGE = { html: '<p><br /></p>', audioUrl: '' };
 
@@ -24,7 +24,27 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
   const pageHeaderRef = useRef(null);
   const savedRangeRef = useRef(null);
   const reflowTimerRef = useRef(null);
+  const reflowFrameRef = useRef(null);
+  const pagesRef = useRef(pages);
+  const activeIndexRef = useRef(activeIndex);
+  const editorIndexRef = useRef(null);
+  const mountedRef = useRef(true);
+  const narrationOperationRef = useRef(false);
   const focusNextPageRef = useRef(false);
+  const narrationBusy = showTts || vaultType === 'audio' || uploading === 'audio';
+
+  const cancelPendingReflow = () => {
+    window.clearTimeout(reflowTimerRef.current);
+    window.cancelAnimationFrame(reflowFrameRef.current);
+    reflowTimerRef.current = null;
+    reflowFrameRef.current = null;
+  };
+
+  const changeActiveIndex = (index) => {
+    cancelPendingReflow();
+    activeIndexRef.current = index;
+    setActiveIndex(index);
+  };
 
   const activePage = pages[activeIndex] || EMPTY_PAGE;
   const activeAudio = activePage.audioUrl || '';
@@ -39,14 +59,17 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
   const displayedBookPageTotal = Math.max(displayedPageNumber, Number(totalBookPages) || 0, pages.length);
 
   const publishPages = (nextPages) => {
+    if (!mountedRef.current) return;
+    pagesRef.current = nextPages;
     setPages(nextPages);
     onChange?.(serializeNovelBookContent(nextPages));
   };
 
-  const captureCurrentPage = (sourcePages = pages) => {
+  const captureCurrentPage = (sourcePages = pagesRef.current) => {
+    const index = activeIndexRef.current;
     const html = editorRef.current?.innerHTML;
-    if (typeof html !== 'string') return sourcePages;
-    return sourcePages.map((item, index) => index === activeIndex ? { ...item, html: html || '<p><br /></p>' } : item);
+    if (editorIndexRef.current !== index || typeof html !== 'string') return sourcePages;
+    return sourcePages.map((item, itemIndex) => itemIndex === index ? { ...item, html: html || '<p><br /></p>' } : item);
   };
 
   const getCaretTextOffset = (editor) => {
@@ -155,7 +178,8 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
     return chunks;
   };
 
-  const autoPaginateCurrentPage = (sourcePages = pages) => {
+  const autoPaginateCurrentPage = (sourcePages = pagesRef.current) => {
+    if (!mountedRef.current || narrationOperationRef.current || activeIndexRef.current !== activeIndex || editorIndexRef.current !== activeIndex) return 0;
     const editor = editorRef.current;
     const frame = pageFrameRef.current;
     if (!editor || !frame || !editor.clientHeight || !editor.clientWidth) return 0;
@@ -251,14 +275,15 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
 
     if (caretOffset !== null && caretOffset > currentHtml.replace(/<[^>]*>/g, '').length && output.length > 1) {
       focusNextPageRef.current = true;
-      setActiveIndex(activeIndex + 1);
+      changeActiveIndex(activeIndex + 1);
     }
     return insertedCount;
   };
 
   useEffect(() => {
     if (!editorRef.current) return;
-    editorRef.current.innerHTML = pages[activeIndex]?.html || '<p><br /></p>';
+    editorRef.current.innerHTML = pagesRef.current[activeIndex]?.html || '<p><br /></p>';
+    editorIndexRef.current = activeIndex;
     editorRef.current.scrollTop = 0;
     savedRangeRef.current = null;
     if (focusNextPageRef.current) {
@@ -273,18 +298,26 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
         selection?.addRange(range);
       });
     }
-    requestAnimationFrame(() => autoPaginateCurrentPage(pages));
+    reflowFrameRef.current = requestAnimationFrame(() => {
+      reflowFrameRef.current = null;
+      if (activeIndexRef.current === activeIndex && editorRef.current?.scrollHeight > editorRef.current?.clientHeight + 2) autoPaginateCurrentPage(pagesRef.current);
+    });
+    return cancelPendingReflow;
   }, [activeIndex]);
 
-  useEffect(() => () => window.clearTimeout(reflowTimerRef.current), []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; cancelPendingReflow(); };
+  }, []);
 
   const handleInput = () => {
     const nextPages = captureCurrentPage();
     publishPages(nextPages);
-    window.clearTimeout(reflowTimerRef.current);
+    cancelPendingReflow();
     reflowTimerRef.current = window.setTimeout(() => {
-      const latest = captureCurrentPage(nextPages);
-      autoPaginateCurrentPage(latest);
+      reflowTimerRef.current = null;
+      if (activeIndexRef.current !== activeIndex) return;
+      autoPaginateCurrentPage(captureCurrentPage());
     }, 250);
   };
 
@@ -334,17 +367,29 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
     handleInput();
   };
 
-  const setActiveAudio = (url) => {
-    const currentPages = captureCurrentPage();
-    const nextPages = currentPages.map((item, index) => index === activeIndex ? { ...item, audioUrl: url } : item);
-    publishPages(nextPages);
+  // Audio operations must never serialize an old chapter snapshot or reflow its text.
+  const setActiveAudio = (url, targetIndex = activeIndex) => {
+    if (!mountedRef.current || targetIndex !== activeIndexRef.current || !pagesRef.current[targetIndex]) return false;
+    cancelPendingReflow();
+    publishPages(setNovelPageNarration(pagesRef.current, targetIndex, url));
+    return true;
   };
+
+  const beginNarrationOperation = () => {
+    if (narrationOperationRef.current) return false;
+    cancelPendingReflow();
+    narrationOperationRef.current = true;
+    return true;
+  };
+
+  const endNarrationOperation = () => { narrationOperationRef.current = false; };
+  const closeTts = () => { endNarrationOperation(); setShowTts(false); };
+  const closeVault = () => { if (vaultType === 'audio') endNarrationOperation(); setVaultType(null); };
 
   const selectVaultAsset = (url, asset) => {
     if (!url || !vaultType) return;
     if (vaultType === 'audio') {
-      setActiveAudio(url);
-      toast.success(t('Narration added to this page', { fr: 'Narration ajoutée à cette page', en: 'Narration added to this page' }));
+      if (setActiveAudio(url, activeIndex)) toast.success(t('Narration added to this page', { fr: 'Narration ajoutée à cette page', en: 'Narration added to this page' }));
     } else {
       const mediaType = vaultType;
       const name = escapeNovelHtml(asset?.name || '');
@@ -354,11 +399,13 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
       insertHtmlAtCursor(block);
       toast.success(t('Media inserted at cursor', { fr: 'Média inséré à la position du curseur', en: 'Media inserted at cursor' }));
     }
-    setVaultType(null);
+    closeVault();
   };
 
   const uploadToVault = async (file, mediaType) => {
     if (!file || uploading) return;
+    if (mediaType === 'audio' && !beginNarrationOperation()) return;
+    const targetIndex = activeIndexRef.current;
     setUploading(mediaType);
     try {
       const { file_url } = await base44.integrations.Core.UploadFile({ file });
@@ -374,7 +421,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
       });
 
       if (mediaType === 'audio') {
-        setActiveAudio(file_url);
+        setActiveAudio(file_url, targetIndex);
         toast.success(t('Audio uploaded and saved to Vault', { fr: 'Audio téléversé et enregistré dans la Voûte', en: 'Audio uploaded and saved to Vault' }));
       } else {
         const name = escapeNovelHtml(file.name.replace(/\\.[^.]+$/, ''));
@@ -387,18 +434,20 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
     } catch (error) {
       toast.error(error?.response?.data?.message || error?.message || t('Unable to upload media.', { fr: 'Impossible de téléverser le média.', en: 'Unable to upload media.' }));
     } finally {
+      if (mediaType === 'audio') endNarrationOperation();
       setUploading('');
     }
   };
 
   const handlePageChange = (index) => {
-    if (index < 0 || index >= pages.length || index === activeIndex) return;
+    if (narrationOperationRef.current || index < 0 || index >= pagesRef.current.length || index === activeIndex) return;
     const nextPages = captureCurrentPage();
     publishPages(nextPages);
-    setActiveIndex(index);
+    changeActiveIndex(index);
   };
 
   const addPage = () => {
+    if (narrationOperationRef.current) return;
     const nextPages = captureCurrentPage();
     const nextIndex = activeIndex + 1;
     if (nextPages[nextIndex]) {
@@ -406,30 +455,31 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
     }
     nextPages.splice(nextIndex, 0, { ...EMPTY_PAGE, manualBreakBefore: true });
     publishPages(nextPages);
-    setActiveIndex(nextIndex);
+    changeActiveIndex(nextIndex);
   };
 
   const deleteCurrentPage = () => {
+    if (narrationOperationRef.current) return;
     const current = captureCurrentPage()[activeIndex] || EMPTY_PAGE;
     const document = new DOMParser().parseFromString(current.html || '', 'text/html');
     const hasVisibleContent = Boolean(
       document.body.textContent?.trim() ||
       document.body.querySelector('img,video,audio,figure,svg,hr')
     );
-    if (hasVisibleContent && !window.confirm(t('This page contains content. Delete it anyway?', {
+    if ((hasVisibleContent || current.audioUrl) && !window.confirm(t('This page contains content. Delete it anyway?', {
       fr: 'Cette page contient du contenu. Veux-tu vraiment la supprimer ?',
       en: 'This page contains content. Delete it anyway?'
     }))) return;
 
     if (pages.length === 1) {
       publishPages([{ ...EMPTY_PAGE }]);
-      setActiveIndex(0);
+      changeActiveIndex(0);
       return;
     }
     const nextPages = captureCurrentPage().filter((_, index) => index !== activeIndex);
     const nextIndex = Math.min(activeIndex, nextPages.length - 1);
     publishPages(nextPages);
-    setActiveIndex(nextIndex);
+    changeActiveIndex(nextIndex);
     toast.success(t('Page removed', { fr: 'Page supprimée', en: 'Page removed' }));
   };
 
@@ -459,14 +509,15 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
       </div>
 
       <div className="sticky top-0 z-20 flex min-h-12 items-center justify-between gap-2 border border-teal-500/30 bg-neutral-950 px-2 py-1.5 shadow-lg">
-        <button type="button" onClick={() => activeIndex > 0 ? handlePageChange(activeIndex - 1) : onNavigateAcrossChapters?.(-1)} disabled={activeIndex === 0 && !canNavigatePreviousChapter} className="flex h-8 shrink-0 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30"><ChevronLeft size={15}/>{t('Previous', { fr: 'Précédente', en: 'Previous' })}</button>
+        <button type="button" onClick={() => activeIndex > 0 ? handlePageChange(activeIndex - 1) : onNavigateAcrossChapters?.(-1)} disabled={narrationBusy || (activeIndex === 0 && !canNavigatePreviousChapter)} className="flex h-8 shrink-0 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30"><ChevronLeft size={15}/>{t('Previous', { fr: 'Précédente', en: 'Previous' })}</button>
         <span className="min-w-0 text-center text-xs font-semibold tabular-nums text-teal-300">{t('Page', { fr: 'Page', en: 'Page' })} {displayedPageNumber} / {displayedBookPageTotal}</span>
-        <button type="button" onClick={() => activeIndex < pages.length - 1 ? handlePageChange(activeIndex + 1) : onNavigateAcrossChapters?.(1)} disabled={activeIndex >= pages.length - 1 && !canNavigateNextChapter} className="flex h-8 shrink-0 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30">{t('Next', { fr: 'Suivante', en: 'Next' })}<ChevronRight size={15}/></button>
+        <button type="button" onClick={() => activeIndex < pages.length - 1 ? handlePageChange(activeIndex + 1) : onNavigateAcrossChapters?.(1)} disabled={narrationBusy || (activeIndex >= pages.length - 1 && !canNavigateNextChapter)} className="flex h-8 shrink-0 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30">{t('Next', { fr: 'Suivante', en: 'Next' })}<ChevronRight size={15}/></button>
         <label className="flex shrink-0 items-center gap-1 text-[10px] text-white/55">
           {t('Go to', { fr: 'Aller à', en: 'Go to' })}
           <select
             aria-label={t('Select a page', { fr: 'Choisir une page', en: 'Select a page' })}
             value={activeIndex}
+            disabled={narrationBusy}
             onChange={event => handlePageChange(Number(event.target.value))}
             className="h-8 max-w-[76px] border border-white/20 bg-neutral-900 px-1 text-xs text-white"
           >
@@ -476,7 +527,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
         <button
           type="button"
           onClick={deleteCurrentPage}
-          disabled={pages.length === 1}
+          disabled={narrationBusy || pages.length === 1}
           title={t('Remove this page', { fr: 'Retirer cette page', en: 'Remove this page' })}
           aria-label={t('Remove this page', { fr: 'Retirer cette page', en: 'Remove this page' })}
           className="flex h-8 w-8 shrink-0 items-center justify-center border border-red-500/35 text-red-300 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-30"
@@ -499,7 +550,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
             </div>
             <div
               ref={editorRef}
-              contentEditable
+              contentEditable={!narrationBusy}
               suppressContentEditableWarning
               spellCheck
               onInput={handleInput}
@@ -515,9 +566,9 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
 
         <div className="min-w-0 space-y-3">
           <div className="flex flex-wrap gap-1.5">
-            {toolbarButton(t('Bold', { fr: 'Gras', en: 'Bold' }), <Bold size={14}/>, () => { editorRef.current?.focus(); document.execCommand('bold'); handleInput(); })}
-            {toolbarButton(t('Italic', { fr: 'Italique', en: 'Italic' }), <Italic size={14}/>, () => { editorRef.current?.focus(); document.execCommand('italic'); handleInput(); })}
-            {toolbarButton(t('New blank page', { fr: 'Nouvelle page vide', en: 'New blank page' }), <Plus size={14}/>, addPage)}
+            {toolbarButton(t('Bold', { fr: 'Gras', en: 'Bold' }), <Bold size={14}/>, () => { editorRef.current?.focus(); document.execCommand('bold'); handleInput(); }, narrationBusy)}
+            {toolbarButton(t('Italic', { fr: 'Italique', en: 'Italic' }), <Italic size={14}/>, () => { editorRef.current?.focus(); document.execCommand('italic'); handleInput(); }, narrationBusy)}
+            {toolbarButton(t('New blank page', { fr: 'Nouvelle page vide', en: 'New blank page' }), <Plus size={14}/>, addPage, narrationBusy)}
           </div>
 
           <div className="space-y-2 border border-white/10 bg-black/25 p-3">
@@ -525,30 +576,30 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
             <div className="flex flex-wrap gap-2">
               <label onPointerDown={rememberSelection} className="inline-flex h-9 cursor-pointer items-center gap-1.5 border border-white/15 bg-neutral-900 px-2 text-xs hover:border-teal-400/60">
                 <Upload size={14}/>{uploading === 'image' ? t('Uploading…',{fr:'Téléversement…',en:'Uploading…'}) : t('Upload image',{fr:'Téléverser une image',en:'Upload image'})}
-                <input type="file" accept="image/*" className="hidden" disabled={!!uploading} onChange={event => { const file = event.target.files?.[0]; event.target.value=''; uploadToVault(file,'image'); }}/>
+                <input type="file" accept="image/*" className="hidden" disabled={!!uploading || narrationBusy} onChange={event => { const file = event.target.files?.[0]; event.target.value=''; uploadToVault(file,'image'); }}/>
               </label>
-              <button type="button" onPointerDown={rememberSelection} onClick={() => setVaultType('image')} className="inline-flex h-9 items-center gap-1.5 border border-white/15 bg-neutral-900 px-2 text-xs hover:border-teal-400/60"><FolderOpen size={14}/>{t('Vault images',{fr:'Images de la Voûte',en:'Vault images'})}</button>
+              <button type="button" onPointerDown={rememberSelection} disabled={narrationBusy} onClick={() => setVaultType('image')} className="inline-flex h-9 items-center gap-1.5 border border-white/15 bg-neutral-900 px-2 text-xs hover:border-teal-400/60"><FolderOpen size={14}/>{t('Vault images',{fr:'Images de la Voûte',en:'Vault images'})}</button>
               <label onPointerDown={rememberSelection} className="inline-flex h-9 cursor-pointer items-center gap-1.5 border border-white/15 bg-neutral-900 px-2 text-xs hover:border-teal-400/60">
                 <Upload size={14}/>{uploading === 'video' ? t('Uploading…',{fr:'Téléversement…',en:'Uploading…'}) : t('Upload video',{fr:'Téléverser une vidéo',en:'Upload video'})}
-                <input type="file" accept="video/*" className="hidden" disabled={!!uploading} onChange={event => { const file = event.target.files?.[0]; event.target.value=''; uploadToVault(file,'video'); }}/>
+                <input type="file" accept="video/*" className="hidden" disabled={!!uploading || narrationBusy} onChange={event => { const file = event.target.files?.[0]; event.target.value=''; uploadToVault(file,'video'); }}/>
               </label>
-              <button type="button" onPointerDown={rememberSelection} onClick={() => setVaultType('video')} className="inline-flex h-9 items-center gap-1.5 border border-white/15 bg-neutral-900 px-2 text-xs hover:border-teal-400/60"><FolderOpen size={14}/>{t('Vault videos',{fr:'Vidéos de la Voûte',en:'Vault videos'})}</button>
+              <button type="button" onPointerDown={rememberSelection} disabled={narrationBusy} onClick={() => setVaultType('video')} className="inline-flex h-9 items-center gap-1.5 border border-white/15 bg-neutral-900 px-2 text-xs hover:border-teal-400/60"><FolderOpen size={14}/>{t('Vault videos',{fr:'Vidéos de la Voûte',en:'Vault videos'})}</button>
             </div>
           </div>
 
           <div className="space-y-2 border border-white/10 bg-black/25 p-3">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-medium text-white">{t('Narration for this page', { fr: 'Narration de cette page', en: 'Narration for this page' })}</p>
-              {activeAudio && <button type="button" onClick={() => setActiveAudio('')} className="text-[11px] text-red-300 hover:text-red-200">{t('Remove', { fr: 'Retirer', en: 'Remove' })}</button>}
+              {activeAudio && <button type="button" disabled={narrationBusy} onClick={() => setActiveAudio('')} className="text-[11px] text-red-300 hover:text-red-200">{t('Remove', { fr: 'Retirer', en: 'Remove' })}</button>}
             </div>
-            {activeAudio ? <audio src={activeAudio} controls preload="metadata" className="w-full"/> : <p className="text-[11px] text-white/40">{t('No narration attached to this page yet.', { fr: 'Aucune narration associée à cette page.', en: 'No narration attached to this page yet.' })}</p>}
+            {activeAudio ? <audio key={`${chapterId}:${activeIndex}:${activeAudio}`} src={activeAudio} controls preload="metadata" className="w-full"/> : <p className="text-[11px] text-white/40">{t('No narration attached to this page yet.', { fr: 'Aucune narration associée à cette page.', en: 'No narration attached to this page yet.' })}</p>}
             <div className="flex flex-wrap gap-2">
               <label onPointerDown={rememberSelection} className="inline-flex h-9 cursor-pointer items-center gap-1.5 border border-white/15 bg-neutral-900 px-2 text-xs hover:border-teal-400/60">
                 <Upload size={14}/>{uploading === 'audio' ? t('Uploading…',{fr:'Téléversement…',en:'Uploading…'}) : t('Upload narration',{fr:'Téléverser la narration',en:'Upload narration'})}
-                <input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" className="hidden" disabled={!!uploading} onChange={event => { const file = event.target.files?.[0]; event.target.value=''; uploadToVault(file,'audio'); }}/>
+                <input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" className="hidden" disabled={!!uploading || narrationBusy} onChange={event => { const file = event.target.files?.[0]; event.target.value=''; uploadToVault(file,'audio'); }}/>
               </label>
-              <button type="button" onClick={() => setVaultType('audio')} className="inline-flex h-9 items-center gap-1.5 border border-white/15 bg-neutral-900 px-2 text-xs hover:border-teal-400/60"><FolderOpen size={14}/>{t('Vault audio',{fr:'Audio de la Voûte',en:'Vault audio'})}</button>
-              <button type="button" onClick={() => setShowTts(true)} disabled={!narrationText} className="inline-flex h-9 items-center gap-1.5 border border-teal-500/40 bg-teal-500/10 px-2 text-xs text-teal-200 hover:border-teal-300 disabled:opacity-40">{t('Create narration with TTS',{fr:'Créer la narration avec TTS',en:'Create narration with TTS'})}</button>
+              <button type="button" disabled={narrationBusy || !!uploading} onClick={() => { if (beginNarrationOperation()) setVaultType('audio'); }} className="inline-flex h-9 items-center gap-1.5 border border-white/15 bg-neutral-900 px-2 text-xs hover:border-teal-400/60"><FolderOpen size={14}/>{t('Vault audio',{fr:'Audio de la Voûte',en:'Vault audio'})}</button>
+              <button type="button" onClick={() => { if (beginNarrationOperation()) setShowTts(true); }} disabled={!narrationText || narrationBusy || !!uploading} className="inline-flex h-9 items-center gap-1.5 border border-teal-500/40 bg-teal-500/10 px-2 text-xs text-teal-200 hover:border-teal-300 disabled:opacity-40">{t('Create narration with TTS',{fr:'Créer la narration avec TTS',en:'Create narration with TTS'})}</button>
             </div>
           </div>
 
@@ -562,16 +613,18 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
         <div className="mt-3 border border-teal-500/30 bg-neutral-950 p-2">
           <div className="mb-2 flex items-center justify-between px-2">
             <p className="text-xs font-semibold text-teal-200">{t('Narration for this page', { fr: 'Narration de cette page', en: 'Narration for this page' })} · {displayedPageNumber}</p>
-            <button type="button" onClick={() => setShowTts(false)} className="border border-white/15 px-2 py-1 text-xs text-white/70">{t('Back to chapter', { fr: 'Retour au chapitre', en: 'Back to chapter' })}</button>
+            <button type="button" onClick={closeTts} className="border border-white/15 px-2 py-1 text-xs text-white/70">{t('Back to chapter', { fr: 'Retour au chapitre', en: 'Back to chapter' })}</button>
           </div>
           <TextToSpeech
+            key={ttsDraftKey}
             inline
+            pageScopedDraft
             initialText={narrationText}
             initialLanguageCode="fr"
             draftKey={ttsDraftKey}
             user={userEmail ? { email: userEmail } : null}
-            onComplete={(url) => { setActiveAudio(url); setShowTts(false); }}
-            onClose={() => setShowTts(false)}
+            onComplete={(url) => { setActiveAudio(url, activeIndex); closeTts(); }}
+            onClose={closeTts}
           />
         </div>
       )}
@@ -579,7 +632,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
       {vaultType && (
         <VaultDrawer
           open={!!vaultType}
-          onClose={() => setVaultType(null)}
+          onClose={closeVault}
           onSelect={selectVaultAsset}
           mediaType={vaultType}
           title={t('Choose from Vault', { fr: 'Choisir dans la Voûte', en: 'Choose from Vault' })}

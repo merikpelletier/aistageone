@@ -171,3 +171,9 @@ export function serializeNovelBookContent(pages = []) {
     return `<section ${PAGE_ATTRIBUTE}="true"${audioAttribute}${manualBreakAttribute}>${audioMarker}${html}</section>`;
   }).join('');
 }
+
+// Change a single narration without modifying page text, order, breaks, or other audio links.
+export function setNovelPageNarration(pages, index, audioUrl) {
+  if (!Number.isInteger(index) || index < 0 || index >= pages.length) return pages;
+  return pages.map((page, pageIndex) => pageIndex === index ? { ...page, audioUrl } : page);
+}

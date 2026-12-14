@@ -31,14 +31,16 @@ function readTextToSpeechDraft(key) {
   }
 }
 
-export default function TextToSpeech({ onComplete, onClose, productionMethod = null, block = null, character = null, episodePageId, blockId, user, embedded = false, inline = false, draftKey: draftKeyProp = null, initialText = '', initialLanguageCode = 'en' }) {
+export default function TextToSpeech({ onComplete, onClose, productionMethod = null, block = null, character = null, episodePageId, blockId, user, embedded = false, inline = false, draftKey: draftKeyProp = null, initialText = '', initialLanguageCode = 'en', pageScopedDraft = false }) {
   const t = useStudioTranslation();
   const draftKey = draftKeyProp || `studio-tts-draft:${user?.id || user?.email || 'guest'}`;
   const [initialDraft] = useState(() => readTextToSpeechDraft(draftKey));
   const showContext = productionMethod && block;
   const textAreaRef = useRef(null);
   const [voice, setVoice] = useState(() => initialDraft?.voice || character?.voice_id || 'Rachel');
-  const [text, setText] = useState(() => initialDraft?.text ?? initialText ?? '');
+  const [text, setText] = useState(() => pageScopedDraft
+    ? (initialDraft?.sourceText === initialText ? initialDraft?.text ?? initialText : initialText)
+    : initialDraft?.text ?? initialText ?? '');
   const [stability, setStability] = useState(() => Number.isFinite(initialDraft?.stability) ? initialDraft.stability : 0.5);
   const [style, setStyle] = useState(() => Number.isFinite(initialDraft?.style) ? initialDraft.style : 0);
   const [speed, setSpeed] = useState(() => Number.isFinite(initialDraft?.speed) ? initialDraft.speed : 1);
@@ -58,6 +60,7 @@ export default function TextToSpeech({ onComplete, onClose, productionMethod = n
     try {
       sessionStorage.setItem(draftKey, JSON.stringify({
         version: 1,
+        ...(pageScopedDraft ? { sourceText: initialText } : {}),
         voice,
         text,
         stability,
@@ -70,7 +73,7 @@ export default function TextToSpeech({ onComplete, onClose, productionMethod = n
     } catch {
       // Keep the TTS usable if this browser blocks session storage.
     }
-  }, [draftKey, voice, text, stability, style, speed, languageCode, selectedModel, showAdvanced]);
+  }, [draftKey, voice, text, stability, style, speed, languageCode, selectedModel, showAdvanced, pageScopedDraft, initialText]);
 
   const pricingInput = { text, voice, voice_id: character?.voice_id || undefined, speed, stability, similarity_boost: 0.75, style, language_code: languageCode };
   const { options: modelOptions, loading: modelsLoading } = useAiModelOptions({ service: 'generateSpeech', kind: 'speech', input: pricingInput });
