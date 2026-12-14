@@ -31,6 +31,20 @@ function readTextToSpeechDraft(key) {
   }
 }
 
+function readPageSpeechResult(key, sourceText, text) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key + ':result') || 'null');
+    return saved?.sourceText === sourceText && saved?.text === text && typeof saved?.url === 'string' ? saved.url : null;
+  } catch { return null; }
+}
+
+function savePageSpeechResult(key, sourceText, text, url) {
+  try {
+    if (url) sessionStorage.setItem(key + ':result', JSON.stringify({ sourceText, text, url }));
+    else sessionStorage.removeItem(key + ':result');
+  } catch { /* Session storage may be unavailable. */ }
+}
+
 export default function TextToSpeech({ onComplete, onClose, productionMethod = null, block = null, character = null, episodePageId, blockId, user, embedded = false, inline = false, draftKey: draftKeyProp = null, initialText = '', initialLanguageCode = 'en', pageScopedDraft = false }) {
   const t = useStudioTranslation();
   const draftKey = draftKeyProp || `studio-tts-draft:${user?.id || user?.email || 'guest'}`;
@@ -46,7 +60,7 @@ export default function TextToSpeech({ onComplete, onClose, productionMethod = n
   const [speed, setSpeed] = useState(() => Number.isFinite(initialDraft?.speed) ? initialDraft.speed : 1);
   const [languageCode, setLanguageCode] = useState(() => initialDraft?.languageCode || initialLanguageCode || 'en');
   const [isGenerating, setIsGenerating] = useState(false);
-  const [result, setResult] = useState(null);
+  const [result, setResult] = useState(() => pageScopedDraft ? readPageSpeechResult(draftKey, initialText, text) : null);
   const [showAdvanced, setShowAdvanced] = useState(() => Boolean(initialDraft?.showAdvanced));
   const [showSaveVault, setShowSaveVault] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -123,7 +137,10 @@ export default function TextToSpeech({ onComplete, onClose, productionMethod = n
         language_code: languageCode,
         model_key: effectiveModel,
       });
-      if (response.data?.file_url) setResult(response.data.file_url);
+      if (response.data?.file_url) {
+        if (pageScopedDraft) savePageSpeechResult(draftKey, initialText, text, response.data.file_url);
+        setResult(response.data.file_url);
+      }
       else throw new Error(response.data?.error || t('No audio returned', 'No audio returned'));
     } catch (error) {
       const msg = error.response?.data?.message || error.response?.data?.error || error?.message;
@@ -133,9 +150,13 @@ export default function TextToSpeech({ onComplete, onClose, productionMethod = n
     }
   };
 
-  const handleEditAgain = () => { setResult(null); requestAnimationFrame(() => textAreaRef.current?.focus()); };
-  const handleStartOver = () => { setResult(null); setText(''); setStability(0.5); setStyle(0); setSpeed(1); requestAnimationFrame(() => textAreaRef.current?.focus()); };
-  const handleUseAudio = () => { if (!result) return; if (!user?.email) return onComplete(result); setShowSaveVault(true); };
+  const clearResult = () => {
+    if (pageScopedDraft) savePageSpeechResult(draftKey, initialText, text, null);
+    setResult(null);
+  };
+  const handleEditAgain = () => { clearResult(); requestAnimationFrame(() => textAreaRef.current?.focus()); };
+  const handleStartOver = () => { clearResult(); setText(''); setStability(0.5); setStyle(0); setSpeed(1); requestAnimationFrame(() => textAreaRef.current?.focus()); };
+  const handleUseAudio = () => { if (!result) return; if (!user?.email) { if (pageScopedDraft) savePageSpeechResult(draftKey, initialText, text, null); return onComplete(result); } setShowSaveVault(true); };
 
   const handleVaultSaved = async () => {
     setShowSaveVault(false);
@@ -156,6 +177,7 @@ export default function TextToSpeech({ onComplete, onClose, productionMethod = n
         toast.error(t('Saved to Vault, but failed to attach to episode', 'Saved to Vault, but failed to attach to episode'));
       } finally { setIsSaving(false); }
     }
+    if (pageScopedDraft) savePageSpeechResult(draftKey, initialText, text, null);
     onComplete(result);
   };
 
@@ -207,7 +229,7 @@ export default function TextToSpeech({ onComplete, onClose, productionMethod = n
           </div>
 
           <aside className="space-y-4">
-            <section className="rounded-[4px] border border-white/10 bg-[#17191d] p-4"><p className="mb-2 text-[10px] font-black uppercase tracking-[.12em] text-white/45">{t('AI Model', 'AI Model')}</p><select value={effectiveModel || ''} onChange={e => { setSelectedModel(e.target.value || null); setResult(null); }} disabled={modelsLoading || modelOptions.length === 0} className="w-full rounded-[3px] border border-white/15 bg-black/25 px-3 py-3 text-sm font-bold text-white outline-none focus:border-[#23c7be] disabled:opacity-50">{modelsLoading && <option value="">{t('Loading models…', 'Loading models…')}</option>}{!modelsLoading && modelOptions.length === 0 && <option value="">{t('No model available', 'No model available')}</option>}{modelOptions.map(m => <option key={m.model_key} value={m.model_key}>{m.name || m.model_key}{m.recommended ? ` — ${t('Recommended', 'Recommended')}` : ''}{m.credits ? ` — ${m.credits} credits` : ''}</option>)}</select></section>
+            <section className="rounded-[4px] border border-white/10 bg-[#17191d] p-4"><p className="mb-2 text-[10px] font-black uppercase tracking-[.12em] text-white/45">{t('AI Model', 'AI Model')}</p><select value={effectiveModel || ''} onChange={e => { setSelectedModel(e.target.value || null); clearResult(); }} disabled={modelsLoading || modelOptions.length === 0} className="w-full rounded-[3px] border border-white/15 bg-black/25 px-3 py-3 text-sm font-bold text-white outline-none focus:border-[#23c7be] disabled:opacity-50">{modelsLoading && <option value="">{t('Loading models…', 'Loading models…')}</option>}{!modelsLoading && modelOptions.length === 0 && <option value="">{t('No model available', 'No model available')}</option>}{modelOptions.map(m => <option key={m.model_key} value={m.model_key}>{m.name || m.model_key}{m.recommended ? ` — ${t('Recommended', 'Recommended')}` : ''}{m.credits ? ` — ${m.credits} credits` : ''}</option>)}</select></section>
             <section className="rounded-[4px] border border-white/10 bg-[#17191d] p-4"><div className="mb-3 flex items-center justify-between text-xs"><span className="text-white/40">{t('AI cost', 'AI cost')}</span><span className="font-black text-[#8ee9e4]">{text.trim() ? (priceLoading ? t('Calculating…', 'Calculating…') : priceQuote?.credits ? `${priceQuote.credits} ${t('credits', 'credits')}` : t('Unable to calculate', 'Unable to calculate')) : t('Enter text first', 'Enter text first')}</span></div>{!result ? <button onClick={handleGenerate} disabled={isGenerating || !text.trim() || !effectiveModel || !voice} className="flex w-full items-center justify-center gap-2 rounded-[3px] bg-[#23c7be] py-3.5 text-sm font-black text-[#071211] hover:bg-[#35d8cf] disabled:bg-white/[.05] disabled:text-white/30">{isGenerating ? <><Loader2 size={18} className="animate-spin" /> {t('Generating…', 'Generating…')}</> : <><Volume2 size={18} /> {t('Generate Speech', 'Generate Speech')}{text.trim() && !priceLoading && priceQuote?.credits ? ` · ${priceQuote.credits} ${t('credits', 'credits')}` : ''}</>}</button> : <button onClick={handleUseAudio} disabled={isSaving} className="flex w-full items-center justify-center gap-2 rounded-[3px] bg-[#23c7be] py-3.5 text-sm font-black text-[#071211] hover:bg-[#35d8cf] disabled:opacity-50">{isSaving ? <><Loader2 size={18} className="animate-spin" /> {t('Saving…', 'Saving…')}</> : <><CheckCircle2 size={18} /> {t('Use This Audio', 'Use This Audio')}</>}</button>}</section>
           </aside>
         </div>

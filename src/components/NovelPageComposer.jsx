@@ -369,8 +369,8 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
 
   // Audio operations must never serialize an old chapter snapshot or reflow its text.
   const setActiveAudio = (url, targetIndex = activeIndex) => {
-    if (!mountedRef.current || targetIndex !== activeIndexRef.current || !pagesRef.current[targetIndex]) return false;
-    cancelPendingReflow();
+    if (!mountedRef.current || !pagesRef.current[targetIndex]) return false;
+    if (targetIndex === activeIndexRef.current) cancelPendingReflow();
     publishPages(setNovelPageNarration(pagesRef.current, targetIndex, url));
     return true;
   };
@@ -440,9 +440,10 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
   };
 
   const handlePageChange = (index) => {
-    if (narrationOperationRef.current || index < 0 || index >= pagesRef.current.length || index === activeIndex) return;
+    if (index < 0 || index >= pagesRef.current.length || index === activeIndexRef.current) return;
     const nextPages = captureCurrentPage();
     publishPages(nextPages);
+    if (vaultType) closeVault();
     changeActiveIndex(index);
   };
 
@@ -509,15 +510,14 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
       </div>
 
       <div className="sticky top-0 z-20 flex min-h-12 items-center justify-between gap-2 border border-teal-500/30 bg-neutral-950 px-2 py-1.5 shadow-lg">
-        <button type="button" onClick={() => activeIndex > 0 ? handlePageChange(activeIndex - 1) : onNavigateAcrossChapters?.(-1)} disabled={narrationBusy || (activeIndex === 0 && !canNavigatePreviousChapter)} className="flex h-8 shrink-0 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30"><ChevronLeft size={15}/>{t('Previous', { fr: 'Précédente', en: 'Previous' })}</button>
+        <button type="button" onClick={() => activeIndex > 0 ? handlePageChange(activeIndex - 1) : onNavigateAcrossChapters?.(-1)} disabled={activeIndex === 0 && !canNavigatePreviousChapter} className="flex h-8 shrink-0 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30"><ChevronLeft size={15}/>{t('Previous', { fr: 'Précédente', en: 'Previous' })}</button>
         <span className="min-w-0 text-center text-xs font-semibold tabular-nums text-teal-300">{t('Page', { fr: 'Page', en: 'Page' })} {displayedPageNumber} / {displayedBookPageTotal}</span>
-        <button type="button" onClick={() => activeIndex < pages.length - 1 ? handlePageChange(activeIndex + 1) : onNavigateAcrossChapters?.(1)} disabled={narrationBusy || (activeIndex >= pages.length - 1 && !canNavigateNextChapter)} className="flex h-8 shrink-0 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30">{t('Next', { fr: 'Suivante', en: 'Next' })}<ChevronRight size={15}/></button>
+        <button type="button" onClick={() => activeIndex < pages.length - 1 ? handlePageChange(activeIndex + 1) : onNavigateAcrossChapters?.(1)} disabled={activeIndex >= pages.length - 1 && !canNavigateNextChapter} className="flex h-8 shrink-0 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30">{t('Next', { fr: 'Suivante', en: 'Next' })}<ChevronRight size={15}/></button>
         <label className="flex shrink-0 items-center gap-1 text-[10px] text-white/55">
           {t('Go to', { fr: 'Aller à', en: 'Go to' })}
           <select
             aria-label={t('Select a page', { fr: 'Choisir une page', en: 'Select a page' })}
             value={activeIndex}
-            disabled={narrationBusy}
             onChange={event => handlePageChange(Number(event.target.value))}
             className="h-8 max-w-[76px] border border-white/20 bg-neutral-900 px-1 text-xs text-white"
           >
@@ -623,7 +623,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
             initialLanguageCode="fr"
             draftKey={ttsDraftKey}
             user={userEmail ? { email: userEmail } : null}
-            onComplete={(url) => { setActiveAudio(url, activeIndex); closeTts(); }}
+            onComplete={(url) => { setActiveAudio(url, activeIndex); if (activeIndexRef.current === activeIndex) closeTts(); }}
             onClose={closeTts}
           />
         </div>

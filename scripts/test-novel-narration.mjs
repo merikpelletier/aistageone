@@ -34,3 +34,24 @@ test('replacing or removing a narration preserves every other page', () => {
   assert.equal(setNovelPageNarration(pages, 3, 'x'), pages);
   assert.equal(setNovelPageNarration(pages, -1, 'x'), pages);
 });
+
+import { readFileSync } from 'node:fs';
+
+test('page 49 retains its own narration after navigation to page 50', () => {
+  const pages = Array.from({ length: 50 }, (_, index) => ({html:'Page '+(index+1), audioUrl:'audio-'+(index+1)}));
+  const originIndex = 48;
+  const currentIndex = 49;
+  const updated = setNovelPageNarration(pages, originIndex, 'new-49');
+  assert.equal(updated[originIndex].audioUrl, 'new-49');
+  assert.equal(updated[currentIndex], pages[currentIndex]);
+  assert.equal(updated[currentIndex].audioUrl, 'audio-50');
+});
+
+test('editor page navigation is not disabled by narration state', () => {
+  const source = readFileSync(new URL('../src/components/NovelPageComposer.jsx', import.meta.url), 'utf8');
+  const navigation = source.slice(source.indexOf('const handlePageChange ='), source.indexOf('const addPage ='));
+  assert.ok(!navigation.includes('narrationOperationRef.current'));
+  assert.ok(source.includes('disabled={activeIndex === 0 && !canNavigatePreviousChapter}'));
+  assert.ok(source.includes('disabled={activeIndex >= pages.length - 1 && !canNavigateNextChapter}'));
+  assert.ok(!/value=\{activeIndex\}\s+disabled=/.test(source));
+});
