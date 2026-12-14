@@ -20,6 +20,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
   const [showTts, setShowTts] = useState(false);
   const [uploading, setUploading] = useState('');
   const editorRef = useRef(null);
+  const ttsPanelRef = useRef(null);
   const pageFrameRef = useRef(null);
   const pageHeaderRef = useRef(null);
   const savedRangeRef = useRef(null);
@@ -382,6 +383,15 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
     return true;
   };
 
+  const openTts = () => {
+    if (uploading || vaultType) return;
+    // Opening or focusing TTS must not depend on an old operation flag.
+    cancelPendingReflow();
+    narrationOperationRef.current = true;
+    setShowTts(true);
+    requestAnimationFrame(() => ttsPanelRef.current?.scrollIntoView({ block: 'start' }));
+  };
+
   const endNarrationOperation = () => { narrationOperationRef.current = false; };
   const closeTts = () => { endNarrationOperation(); setShowTts(false); };
   const closeVault = () => { if (vaultType === 'audio') endNarrationOperation(); setVaultType(null); };
@@ -599,7 +609,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
                 <input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" className="hidden" disabled={!!uploading || narrationBusy} onChange={event => { const file = event.target.files?.[0]; event.target.value=''; uploadToVault(file,'audio'); }}/>
               </label>
               <button type="button" disabled={narrationBusy || !!uploading} onClick={() => { if (beginNarrationOperation()) setVaultType('audio'); }} className="inline-flex h-9 items-center gap-1.5 border border-white/15 bg-neutral-900 px-2 text-xs hover:border-teal-400/60"><FolderOpen size={14}/>{t('Vault audio',{fr:'Audio de la Voûte',en:'Vault audio'})}</button>
-              <button type="button" onClick={() => { if (beginNarrationOperation()) setShowTts(true); }} disabled={!narrationText || narrationBusy || !!uploading} className="inline-flex h-9 items-center gap-1.5 border border-teal-500/40 bg-teal-500/10 px-2 text-xs text-teal-200 hover:border-teal-300 disabled:opacity-40">{t('Create narration with TTS',{fr:'Créer la narration avec TTS',en:'Create narration with TTS'})}</button>
+              <button type="button" onClick={openTts} disabled={!narrationText || !!uploading || !!vaultType} className="inline-flex h-9 items-center gap-1.5 border border-teal-500/40 bg-teal-500/10 px-2 text-xs text-teal-200 hover:border-teal-300 disabled:opacity-40">{t('Create narration with TTS',{fr:'Créer la narration avec TTS',en:'Create narration with TTS'})}</button>
             </div>
           </div>
 
@@ -610,7 +620,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
       </div>
 
       {showTts && (
-        <div className="mt-3 border border-teal-500/30 bg-neutral-950 p-2">
+        <div ref={ttsPanelRef} className="mt-3 scroll-mt-16 border border-teal-500/30 bg-neutral-950 p-2">
           <div className="mb-2 flex items-center justify-between px-2">
             <p className="text-xs font-semibold text-teal-200">{t('Narration for this page', { fr: 'Narration de cette page', en: 'Narration for this page' })} · {displayedPageNumber}</p>
             <button type="button" onClick={closeTts} className="border border-white/15 px-2 py-1 text-xs text-white/70">{t('Back to chapter', { fr: 'Retour au chapitre', en: 'Back to chapter' })}</button>

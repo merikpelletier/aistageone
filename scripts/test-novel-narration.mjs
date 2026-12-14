@@ -55,3 +55,11 @@ test('editor page navigation is not disabled by narration state', () => {
   assert.ok(source.includes('disabled={activeIndex >= pages.length - 1 && !canNavigateNextChapter}'));
   assert.ok(!/value=\{activeIndex\}\s+disabled=/.test(source));
 });
+
+ test('narration panel can be reopened or focused without an operation lock', () => {
+  const source = readFileSync(new URL('../src/components/NovelPageComposer.jsx', import.meta.url), 'utf8');
+  const open = source.slice(source.indexOf('const openTts ='), source.indexOf('const endNarrationOperation ='));
+  assert.ok(!open.includes('beginNarrationOperation'));
+  assert.ok(open.includes('setShowTts(true)'));
+  assert.ok(source.includes('onClick={openTts} disabled={!narrationText || !!uploading || !!vaultType}'));
+});
