@@ -279,20 +279,48 @@ export default function NovelReaderPage({
           border-radius: 50%;
           color: #8ECBD4;
         }
-        @media (max-width: 640px) {
-          .novel-book-frame { width: auto; height: 100%; max-width: 100%; max-height: 100%; }
-          .novel-reader-page-audio input[type="range"] { width: 54px; }
+        .novel-reader-controls button svg { width: 20px; height: 20px; }
+        @media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+          .dossier-nav.novel-floating-menu { display: none; }
+          .dossier-navigation-panel .novel-close-contents { display: flex; }
+          .novel-reader-stage { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+          .novel-book-frame { width: 100%; aspect-ratio: auto; border: none; }
+          .novel-book-page { overflow-y: auto; overscroll-behavior: contain; }
+          .novel-book-page-header { padding: 20px 5% 0; }
+          .novel-book-page-header-title { font-size: 12px; }
+          .novel-book-page-header h1 { font-size: 24px; }
+          .novel-reader .novel-composer-editable {
+            flex: 0 0 auto;
+            overflow: visible;
+            padding: 14px 5% 20px;
+            font-size: 18px;
+            line-height: 1.5;
+          }
+          .novel-reader-footer { padding-inline: max(6px, env(safe-area-inset-left)) max(6px, env(safe-area-inset-right)); }
+          .novel-reader-controls {
+            display: grid;
+            grid-template-columns: auto 1fr auto 1fr auto;
+            gap: 0;
+            justify-items: center;
+          }
+          .novel-reader-actions { display: contents; }
+          .novel-reader-controls button { min-width: 44px; min-height: 44px; justify-content: center; }
+          .novel-reader-controls button svg { width: 21px; height: 21px; }
+          .novel-reader-footer > div { padding-inline: 0; }
+          .novel-reader-counter { grid-column: 3; grid-row: 1; font-size: 13px; letter-spacing: normal; }
+          .novel-reader-page-audio { grid-row: 2; grid-column: 1 / -1; width: 100%; font-size: 13px; gap: 10px; }
+          .novel-reader-page-audio input[type="range"] { flex: 1; min-width: 0; height: 40px; }
         }
       `}</style>
 
       <div
-        className="min-h-0 flex-1 flex items-center justify-center px-3 py-2"
+        className="novel-reader-stage min-h-0 flex-1 flex items-center justify-center px-3 py-2"
         onTouchStart={event => { event.stopPropagation(); onTouchStart(event); }}
         onTouchMove={event => event.stopPropagation()}
         onTouchEnd={event => { event.stopPropagation(); onTouchEnd(event); }}
       >
         <div className="novel-book-frame">
-          <div className="novel-book-page">
+          <div key={currentPage} className="novel-book-page">
             {currentPage === 0 && !page?.hide_title && (
               <div className="novel-book-page-header">
                 <p className="novel-book-page-header-title">{dossier?.title || ''}</p>
@@ -309,7 +337,6 @@ export default function NovelReaderPage({
             )}
             <div
               className="novel-composer-editable"
-              style={{fontFamily:"Georgia, 'Times New Roman', serif",fontSize:'14px',lineHeight:1.72,overflowWrap:'anywhere'}}
               dangerouslySetInnerHTML={{__html:activePage.html}}
             />
             {currentPage === 0 && images.length > 0 && (
@@ -338,29 +365,29 @@ export default function NovelReaderPage({
           <div className="mb-2 h-[2px] overflow-hidden" style={{background:'color-mix(in srgb, var(--novel-text) 15%, transparent)'}}>
             <div className="h-full" style={{width:`${progress}%`,background:'var(--novel-accent)'}} />
           </div>
-          <div className="flex min-h-9 items-center justify-between gap-2 sm:gap-4">
+          <div className="novel-reader-controls flex min-h-9 items-center justify-between gap-2 sm:gap-4">
             <button type="button" onClick={onOpenContents} className="inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs sm:text-sm" aria-label={t('Ouvrir le sommaire',{fr:'Ouvrir le sommaire',en:'Open contents'})}>
-              <BookOpen size={16}/><span>{t('Sommaire',{fr:'Sommaire',en:'Contents'})}</span>
+              <BookOpen size={16}/>
             </button>
-            <div className="flex min-w-0 items-center justify-center gap-1 sm:gap-2">
+            <div className="novel-reader-actions flex min-w-0 items-center justify-center gap-1 sm:gap-2">
               <button type="button" onClick={goPrevious} title={previousTitle || t('Début',{fr:'Début',en:'Beginning'})} aria-label={t('Page précédente',{fr:'Page précédente',en:'Previous page'})} className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] sm:text-xs">
-                <ChevronLeft size={16}/><span>{t('Précédent',{fr:'Précédent',en:'Previous'})}</span>
+                <ChevronLeft size={16}/>
               </button>
               {activeAudio && (
                 <div className="novel-reader-page-audio">
-                  <button type="button" onClick={toggleAudio} aria-label={audioPlaying ? t('Pause narration', 'Pause narration') : t('Play page narration', 'Play page narration')}>
+                  <button type="button" onClick={toggleAudio} aria-label={audioPlaying ? t('Pause narration', 'Pause narration') : t('Écouter la page', 'Play page narration')}>
                     {audioPlaying ? <Pause size={14}/> : <Play size={14}/>}
                   </button>
                   <span className="tabular-nums">{formatAudioTime(audioTime)}/{formatAudioTime(audioDuration)}</span>
                   <input type="range" min="0" max={audioDuration || 0} step="0.1" value={Math.min(audioTime,audioDuration || 0)} disabled={!audioDuration} aria-label={t('Narration position', 'Narration position')} onChange={event => {const nextTime=Number(event.target.value); if(audioRef.current) audioRef.current.currentTime=nextTime; setAudioTime(nextTime);}} />
                 </div>
               )}
-              {onPlayAll && <button type="button" onClick={continuousAudioPlaying ? onStopAll : onPlayAll} className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] sm:text-xs" aria-label={continuousAudioPlaying ? t('Arrêter la lecture continue',{fr:'Arrêter la lecture continue',en:'Stop continuous playback'}) : t('Écouter tout le livre',{fr:'Écouter tout le livre',en:'Listen to the whole book'})}>{continuousAudioPlaying ? <Square size={13}/> : <Headphones size={14}/>}<span>{continuousAudioPlaying ? t('Arrêter',{fr:'Arrêter',en:'Stop'}) : t('Tout écouter',{fr:'Tout écouter',en:'Listen all'})}</span></button>}
+              {onPlayAll && <button type="button" onClick={continuousAudioPlaying ? onStopAll : onPlayAll} className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] sm:text-xs" aria-label={continuousAudioPlaying ? t('Arrêter la lecture continue',{fr:'Arrêter la lecture continue',en:'Stop continuous playback'}) : t('Écouter tout le livre',{fr:'Écouter tout le livre',en:'Listen to the whole book'})}>{continuousAudioPlaying ? <Square size={13}/> : <Headphones size={14}/>}</button>}
               <button type="button" onClick={goNext} title={nextTitle || t('Fin',{fr:'Fin',en:'End'})} aria-label={t('Page suivante',{fr:'Page suivante',en:'Next page'})} className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] sm:text-xs">
-                <span>{t('Suivant',{fr:'Suivant',en:'Next'})}</span><ChevronRight size={16}/>
+                <ChevronRight size={16}/>
               </button>
             </div>
-            <span className="shrink-0 text-[10px] sm:text-xs tabular-nums tracking-[.12em]" style={{color:'var(--novel-accent)'}}>{String(displayedPageNumber).padStart(2,'0')} / {String(totalPages).padStart(2,'0')}</span>
+            <span className="novel-reader-counter shrink-0 text-[10px] sm:text-xs tabular-nums tracking-[.12em]" style={{color:'var(--novel-accent)'}}>{String(displayedPageNumber).padStart(2,'0')} / {String(totalPages).padStart(2,'0')}</span>
           </div>
         </div>
       </footer>

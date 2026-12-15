@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShoppingCart, Bookmark, Menu, ArrowLeft } from 'lucide-react';
+import { ShoppingCart, Bookmark, Menu, ArrowLeft, X } from 'lucide-react';
 import { useVault } from '@/hooks/useVault';
 import { base44 } from '@/api/base44Client';
 import { useAppContext } from '@/lib/AppContext';
@@ -1005,7 +1005,7 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
         onClick={() => setShowIndex(true)}
         aria-label={t('Ouvrir le sommaire', 'Open contents')}
         title={t('Sommaire', 'Contents')}
-        className="dossier-nav fixed left-5 z-[410] w-12 h-12 flex items-center justify-center transition-colors pointer-events-auto shadow-lg"
+        className={`dossier-nav fixed left-5 z-[410] w-12 h-12 flex items-center justify-center transition-colors pointer-events-auto shadow-lg ${isNovelTextPage ? 'novel-floating-menu' : ''}`}
         style={{ top: 'calc(76px + env(safe-area-inset-top))' }}
       >
         <Menu size={20} />
@@ -1024,6 +1024,13 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
             className="dossier-navigation-panel fixed left-0 bottom-0 z-[400] w-80 max-w-[88vw] flex flex-col pointer-events-auto overflow-y-auto"
             style={{ top: 'calc(132px + env(safe-area-inset-top))' }}
           >
+            {isNovelTextPage && (
+              <button type="button" onClick={() => setShowIndex(false)}
+                className="novel-close-contents hidden self-end shrink-0 w-11 h-11 items-center justify-center text-white"
+                aria-label={t('Fermer le sommaire', 'Close contents')}>
+                <X size={22} />
+              </button>
+            )}
             {!external && (
               <Link
                 to="/Index"
