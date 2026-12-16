@@ -1,3 +1,4 @@
+import { dossiersForLanguage, getPlatformLanguage } from '@/lib/translationDictionary';
 import React, { useState, useRef, useEffect } from 'react';
 import { base44 } from '@/api/base44Client';
 import { useQuery } from '@tanstack/react-query';
@@ -72,6 +73,7 @@ export default function Magazine() {
 
   const { data: dossiers = [], isLoading } = useQuery({
     queryKey: ['dossiers', 'published'],
+    select: rows => dossiersForLanguage(rows, getPlatformLanguage()),
     queryFn: () => base44.entities.Dossier.filter({ status: 'published' }, 'order', 200),
     staleTime: 0,
     refetchOnWindowFocus: true,
@@ -187,6 +189,12 @@ export default function Magazine() {
         <div className="w-8 h-8 border-2 border-white/30 border-t-white rounded-full animate-spin" />
       </div>
     );
+  }
+
+  if (dossierId && !dossiers.some(row => row.id === dossierId)) {
+    return <div className="min-h-screen bg-neutral-900 flex items-center justify-center text-white">
+      {getPlatformLanguage() === 'fr' ? 'Cette publication est indisponible en français.' : 'This publication is unavailable in English.'}
+    </div>;
   }
 
   if (dossiers.length === 0) {

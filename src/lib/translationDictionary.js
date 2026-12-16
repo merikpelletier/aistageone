@@ -7,6 +7,14 @@ export const normalizeLocale = value => {
   return normalized.split('-')[0] || 'en';
 };
 
+// Match the edition, independent of translated descriptions and subtitles.
+export function dossiersForLanguage(rows, language) {
+  return rows.filter(row => {
+    const edition = String(row.default_language || '').trim() || String(row.original_language || '').trim();
+    return edition && normalizeLocale(edition) === language;
+  });
+}
+
 export const getPlatformLanguage = () => {
   if (typeof window === 'undefined') return 'en';
   const param = new URLSearchParams(window.location.search).get('lang');
