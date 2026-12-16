@@ -700,6 +700,7 @@ export function fotoPlayResult(row, args = {}) {
   result.chapters = selected.map(c=>({
     id:c.id, title:c.title, brief:c.brief, source_excerpt:c.source_excerpt, segments:(c.segments||[]).filter(s=>!segment_id || s.id===segment_id).map(s=>({
       id:s.id, title:s.title, summary:s.summary, narration_text:s.narration_text,
+      text_boxes:(s.text_boxes||[]).map(b=>({id:b.id,text:b.text,type:b.type,order:b.order,x:b.x,y:b.y,width:b.width,height:b.height,has_audio:Boolean(b.audio_url),audio_stale:b.audio_stale})),
       has_audio:Boolean(s.narration_url), audio_stale:s.audio_stale
     }))
   }));
@@ -927,13 +928,25 @@ export async function callTool(name,args,ctx){
     case 'create_creative_record':return createRow(db,user,a.type,a.fields);
     case 'update_creative_record': {
       if (a.type==='author_story_project' && Object.hasOwn(a.fields,'chapter_text')) {
-        validate(obj({chapter_text:obj({chapter_id:id,title:str(),brief:str(),source_excerpt:str(60000)},['chapter_id'])},['chapter_text']),a.fields);
+        validate(obj({chapter_text:obj({chapter_id:id,title:str(),brief:str(),source_excerpt:str(60000),segment_texts:arr(obj({segment_id:id,texts:arr(str(),200)},['segment_id','texts']),200)},['chapter_id'])},['chapter_text']),a.fields);
         const {chapter_id,...patch}=a.fields.chapter_text;
         if (!Object.keys(patch).length) bad('Chapter text required');
         return changeFotoPlay(db,user,{project_id:a.id,expected_revision:a.expected_revision},chapters=>{
           const chapter=chapters.find(c=>c.id===chapter_id);
           if (!chapter) bad('FotoPlay chapter not found');
-          Object.assign(chapter,patch);
+          const {segment_texts=[],...header}=patch;
+          for (const {segment_id,texts} of segment_texts) {
+            const segment=chapter.segments.find(s=>s.id===segment_id);
+            if (!segment || !Array.isArray(segment.text_boxes) || segment.text_boxes.length!==texts.length) bad('Page text count changed');
+            segment.text_boxes.forEach((box,i)=>{
+              if (box.text===texts[i]) return;
+              box.text=texts[i];
+              if (box.audio_url) box.audio_stale=true;
+            });
+            segment.status='draft';
+            segment.audio_stale=true;
+          }
+          Object.assign(chapter,header);
         });
       }
       const saved=await updateRow(db,user,a.type,a.id,a.expected_revision,a.fields);
