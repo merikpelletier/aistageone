@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {writerNotes,writerNoteStatuses,hasStructuredWriterNotes,addWriterNote,editWriterNote} from '../../src/lib/writerNotes.js';
 import { newChapter, saveVersion } from '../../src/components/studio/authorStoryModel.js';
 import { audioInput } from '../../supabase/functions/_shared/studioAudioInput.js';
@@ -687,6 +687,29 @@ async function invoke(db,name,body,requestId){
   }
   return data;
 }
+function photoReferences(row,selected) {
+  const images={};
+  const key=value=>{
+    if (typeof value!=='string'||!value) return null;
+    const id=createHash('sha256').update(value).digest('hex').slice(0,24);
+    if (!images[id]) {
+      try {
+        const url=new URL(value);
+        const path=url.pathname;
+        images[id]={host:url.hostname,scheme:url.protocol,query:Boolean(url.search),length:value.length,
+          object:createHash('sha256').update(url.origin+path).digest('hex').slice(0,24),
+          file:/^https?:$/.test(url.protocol)?path.split('/').pop().slice(-90):undefined};
+      } catch { images[id]={invalid:true,length:value.length}; }
+    }
+    return id;
+  };
+  const keys=values=>Array.isArray(values)?values.map(key).filter(Boolean):[];
+  const refs=map=>Object.fromEntries(Object.entries(map||{}).map(([id,values])=>[id,keys(values)]));
+  const items=list=>(Array.isArray(list)?list:[]).map(a=>({id:a.id,name:a.name,active:key(a.active_look_reference_url),image:key(a.image_url),looks:keys(a.look_reference_images),references:keys(a.reference_images)}));
+  return {source:row.production_settings?.translation_source_project_id,characters:items(row.characters),locations:items(row.locations),
+    chapters:selected.map(c=>({id:c.id,segments:(c.segments||[]).map(s=>({id:s.id,image:key(s.image_url),original:key(s.text_overlay_source_url),
+      panels:keys((s.comic_panels||[]).map(p=>p.image_url)),characters:refs(s.character_reference_images),generated:refs(s.character_generated_reference_images),locations:refs(s.location_reference_images)}))})),images};
+}
 export function fotoPlayResult(row, args = {}) {
   const {chapter_id, segment_id} = args;
   if (segment_id && !chapter_id) bad('Specify chapter_id with segment_id');
@@ -704,6 +727,10 @@ export function fotoPlayResult(row, args = {}) {
       has_audio:Boolean(s.narration_url), audio_stale:s.audio_stale
     }))
   }));
+  if (Array.isArray(row.characters) && !segment_id) {
+    const photos=photoReferences(row,selected);
+    if (JSON.stringify(result).length+JSON.stringify(photos).length<99930) result.photo_references=photos;
+  }
   if (JSON.stringify(result).length > 100000 && !segment_id) {
     for (const c of result.chapters) c.segments=c.segments.map(({id})=>({id}));
     result.text_omitted=true;
