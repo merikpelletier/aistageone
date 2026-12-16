@@ -124,7 +124,7 @@ const duplicateForTranslation = (source, language) => {
   const copyItems = (items) => items.map((item) => {
     const id = crypto.randomUUID();
     if (item.id) idMap.set(item.id, id);
-    return { ...item, id };
+    return { ...item, id, translation_source_id: item.id };
   });
   const characters = copyItems(original.characters);
   const locations = copyItems(original.locations);
@@ -153,6 +153,12 @@ const duplicateForTranslation = (source, language) => {
       character_reference_images: remapKeys(segment.character_reference_images),
       character_generated_reference_images: remapKeys(segment.character_generated_reference_images),
       location_reference_images: remapKeys(segment.location_reference_images),
+      location_changes: remapKeys(segment.location_changes),
+      comic_panels: (segment.comic_panels || []).map(panel => ({
+        ...panel,
+        shoulder_character_id: remapId(panel.shoulder_character_id),
+        shot_subject_id: remapId(panel.shot_subject_id),
+      })),
       narrator_language: language,
       audio_stale: Boolean(segment.narration_url),
       status: 'draft',
