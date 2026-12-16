@@ -693,12 +693,12 @@ export function fotoPlayResult(row, args = {}) {
   if (!chapter_id && JSON.stringify(row).length <= 100000) return row;
   const chapters = row.chapters || [];
   const result = {id:row.id, title:row.title, updated_date:row.updated_date, status:row.status,
-    compact:true, chapter_count:chapters.length};
+    compact:true, chapter_count:chapters.length, story_description:row.story_description, genre:row.genre, tone_rules:row.tone_rules, story_rules:row.story_rules};
   const selected = chapter_id ? chapters.filter(c=>c.id===chapter_id) : chapters;
   if (chapter_id && !selected.length) bad('FotoPlay chapter not found');
   if (segment_id) findSegment(chapters,args);
   result.chapters = selected.map(c=>({
-    id:c.id, title:c.title, segments:(c.segments||[]).filter(s=>!segment_id || s.id===segment_id).map(s=>({
+    id:c.id, title:c.title, brief:c.brief, source_excerpt:c.source_excerpt, segments:(c.segments||[]).filter(s=>!segment_id || s.id===segment_id).map(s=>({
       id:s.id, title:s.title, summary:s.summary, narration_text:s.narration_text,
       has_audio:Boolean(s.narration_url), audio_stale:s.audio_stale
     }))
@@ -706,6 +706,10 @@ export function fotoPlayResult(row, args = {}) {
   if (JSON.stringify(result).length > 100000 && !segment_id) {
     for (const c of result.chapters) c.segments=c.segments.map(({id})=>({id}));
     result.text_omitted=true;
+  }
+  if (JSON.stringify(result).length > 100000) {
+    delete result.story_description; delete result.tone_rules; delete result.story_rules;
+    for (const c of result.chapters) delete c.source_excerpt;
   }
   return result;
 }
@@ -921,7 +925,20 @@ export async function callTool(name,args,ctx){
       };
     }
     case 'create_creative_record':return createRow(db,user,a.type,a.fields);
-    case 'update_creative_record':return updateRow(db,user,a.type,a.id,a.expected_revision,a.fields);
+    case 'update_creative_record': {
+      if (a.type==='author_story_project' && Object.hasOwn(a.fields,'chapter_text')) {
+        validate(obj({chapter_text:obj({chapter_id:id,title:str(),brief:str(),source_excerpt:str(60000)},['chapter_id'])},['chapter_text']),a.fields);
+        const {chapter_id,...patch}=a.fields.chapter_text;
+        if (!Object.keys(patch).length) bad('Chapter text required');
+        return changeFotoPlay(db,user,{project_id:a.id,expected_revision:a.expected_revision},chapters=>{
+          const chapter=chapters.find(c=>c.id===chapter_id);
+          if (!chapter) bad('FotoPlay chapter not found');
+          Object.assign(chapter,patch);
+        });
+      }
+      const saved=await updateRow(db,user,a.type,a.id,a.expected_revision,a.fields);
+      return a.type==='author_story_project'?fotoPlayResult(saved):saved;
+    }
     case 'fotoplay_add_chapter':return changeFotoPlay(db,user,a,chapters=>{const c=newChapter(chapters.length,'manual',null);c.title=a.title;c.brief=a.brief||'';chapters.push(c);});
     case 'fotoplay_update_segment':return changeFotoPlay(db,user,a,chapters=>{
       const {segment}=findSegment(chapters,a);
