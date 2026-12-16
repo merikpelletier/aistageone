@@ -369,6 +369,7 @@ export default function AuthorStoryBlocks({ user, onBack, storyPacks = [], packC
   />;
 
   if (view === 'workspace' && project) return <AuthorProductionWorkspace
+    translationSource={projects.find(item => item.id === project.production_settings?.translation_source_project_id)}
     user={user} project={project} setProject={setProject} activeChapterId={activeChapterId} setActiveChapterId={setActiveChapterId}
     saving={saving} onBack={() => { setView('dashboard'); loadProjects(); }} onEditSetup={() => setView('setup')} onSave={(sourceProject, options) => saveProject('workspace', sourceProject || project, options)}
   />;

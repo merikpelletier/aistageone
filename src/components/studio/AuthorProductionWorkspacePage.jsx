@@ -249,6 +249,33 @@ function webtoonBackdropImage(panel) {
   return '';
 }
 
+// The approved classic page can already contain rasterized balloons.
+function singleFrameSource(segment, original) {
+  if (segment.visual_format !== 'single') return '';
+  const panel = segment.comic_panels?.[0];
+  if (panel?.split) return '';
+  if (panel?.image_url && panel.image_url !== segment.image_url) return panel.image_url;
+  const clean = segment.text_overlay_source_url || segment.webtoon?.source_image_url;
+  if (clean && clean !== segment.image_url) return clean;
+  const signature = segment.text_overlay_applied_signature;
+  if (typeof signature === 'string' && signature.startsWith('{')) {
+    try {
+      const source = JSON.parse(signature).source;
+      if (typeof source === 'string' && source.startsWith('https://') && source !== segment.image_url) return source;
+    } catch { /* Some older pages have no recoverable signature. */ }
+  }
+  if (original && segment.image_url && original.image_url === segment.image_url) {
+    return singleFrameSource({ ...original, visual_format: 'single' });
+  }
+  return '';
+}
+
+function keepSingleFrame(values, segment, panels) {
+  if (segment.visual_format !== 'single' || !values.image_url || !values.text_overlay_applied_signature ||
+      panels.length !== 1 || panels[0].split || !panels[0].image_url) return values;
+  return { ...values, text_overlay_source_url: panels[0].image_url };
+}
+
 function WebtoonPageCamera({ panels, ratio, selectedPanel, onSelectPanel, playback, coverUrl }) {
   const viewportRef = useRef(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
@@ -329,7 +356,7 @@ export default function AuthorProductionWorkspacePage(props) {
   return <ComicPageWorkspace {...props} onClassic={() => {}} />;
 }
 
-function ComicPageWorkspace({ user, project, setProject, activeChapterId, setActiveChapterId, saving, onBack, onEditSetup, onSave, onClassic }) {
+function ComicPageWorkspace({ user, project, translationSource, setProject, activeChapterId, setActiveChapterId, saving, onBack, onEditSetup, onSave, onClassic }) {
   const t = useStudioTranslation();
   const [selectedId, setSelectedId] = useState(''); const [tool, setTool] = useState('panel'); const [selectedPanel, setSelectedPanel] = useState(0);
   const [webtoonPlayback, setWebtoonPlayback] = useState({ playing: false, index: 0, step: null, settings: null });
@@ -355,8 +382,11 @@ function ComicPageWorkspace({ user, project, setProject, activeChapterId, setAct
   };
   const withSegment = (values, chapterValues = {}) => ({ ...project, chapters: project.chapters.map((chapter) => chapter.id === activeChapterId ? { ...chapter, ...chapterValues, segments: chapter.segments.map((item, index) => item.id === segment.id ? normalizeSegment({ ...item, ...values }, index) : item) } : chapter) });
   const change = (values) => setProject(withSegment({ ...values, status: values.status || 'draft' }));
-  const persist = async (values, chapterValues = {}) => { const next = withSegment(values, chapterValues); setProject(next); return onSave(next, { silent: true }); };
+  const persist = async (values, chapterValues = {}) => { const next = withSegment(keepSingleFrame(values, segment, panels), chapterValues); setProject(next); return onSave(next, { silent: true }); };
   const panelCount = Number(segment.comic_panel_count || 3); const panels = Array.from({ length: panelCount }, (_, index) => ({ id: `panel-${index + 1}`, beat: '', shot: IMAGE_TYPES[Math.min(index, IMAGE_TYPES.length - 1)], prompt: '', image_url: '', source_prompt: '', ...(segment.comic_panels?.[index] || {}) }));
+  const originalSegment = translationSource?.chapters?.[active.number - 1]?.segments?.[segment.number - 1];
+  const source = singleFrameSource(segment, originalSegment);
+  if (source && panels.length === 1) panels[0] = { ...panels[0], image_url: source };
   const boxes = normalizedTextBoxes(segment.text_boxes); const characters = selectedItems(segment.character_ids, project.characters); const locations = selectedItems(segment.location_ids, project.locations);
   const selectedRefs = (item, field) => { const gallery = assetGallery(item, catalogGalleries); const explicit = Array.isArray(segment[field]?.[item.id]) ? segment[field][item.id].filter((url) => gallery.includes(url)) : []; return explicit.length ? explicit : gallery.slice(0, 1); };
   const rawReferenceEntries = [
