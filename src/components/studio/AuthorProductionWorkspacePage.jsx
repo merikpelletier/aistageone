@@ -249,6 +249,36 @@ function webtoonBackdropImage(panel) {
   return '';
 }
 
+async function singleImageInput(prompt, entries, ratio, t) {
+  const urls = entries.map(entry => String(entry.url || '').trim());
+  const checks = await Promise.all(urls.map(async url => {
+    if (!/^(https?:\/\/|data:image\/)/i.test(url)) return false;
+    const image = new Image();
+    let timer;
+    try {
+      image.src = url;
+      // A slow resource is inconclusive. Leave it to the provider.
+      return await Promise.race([
+        image.decode().then(() => image.naturalWidth > 0 && image.naturalHeight > 0),
+        new Promise(resolve => { timer = setTimeout(() => resolve(true), 10000); }),
+      ]);
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }));
+  const invalid = checks.findIndex(ok => !ok);
+  if (invalid !== -1) {
+    const label = entries[invalid].labels.join(' / ');
+    throw new Error(t('fotoplay.page.unreadable_reference', {
+      fr: 'Référence illisible. Vérifie cette image avant de relancer la génération',
+      en: 'Unreadable reference. Check this image before generating again',
+    }) + ' (' + (invalid + 1) + ') ' + label);
+  }
+  return { prompt, reference_image_urls: urls, aspect_ratio: IMAGE_RATIOS.includes(ratio) ? ratio : '16:9' };
+}
+
 // The approved classic page can already contain rasterized balloons.
 function singleFrameSource(segment, original) {
   if (segment.visual_format !== 'single') return '';
@@ -440,7 +470,33 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
     const storyBeat = panel?.beat || segment.summary || '';
     return `Create one photorealistic live-action cinematic production still. Frame type: ${frameType}.\n${panel?.frame_type === 'establishing' ? 'Build the image around the location, environment and atmosphere. Do not use character identity references and do not introduce identifiable principal cast members unless the story beat explicitly requires them.' : 'Preserve each named character only from that character\'s own identity references. Do not transfer facial features, age, clothing or identity between characters.'}\nUse the supplied reference images according to this exact mapping:\n${manifest || 'No reference images supplied.'}\n${environment}${environment ? '\n' : ''}${characterDirections}${characterDirections ? '\n' : ''}${storyBeat ? `Story beat: ${storyBeat}\n` : ''}FRAME ${index + 1}/${panelCount}. Shot: ${shotInstruction(panel)}. Do not add text, captions, borders, speech bubbles, illustration or graphic-novel styling.`;
   };
-  const generatePanel = async (index) => { const panel = panels[index]; const error = shotError(panel); if (error) return toast.error(error); const prompt = framePrompt(panel, index); const frameRefs = referenceEntriesForPanel(panel).map((item) => item.url); setBusy(`panel-${index}`); try { const response = await base44.integrations.Core.GenerateImage({ prompt, reference_image_urls: frameRefs, aspect_ratio: '1:1' }); if (!response?.file_url) throw new Error('No image returned'); const next = panels.map((item, i) => i === index ? { ...item, image_url: response.file_url, source_prompt: prompt } : item); await persist({ comic_panels: next, comic_page_source: '', status: 'draft' }); setNotice(`Frame ${index + 1} generated.`); } catch (error) { toast.error(error.message || 'Frame generation failed'); } finally { setBusy(''); } };
+  const generatePanel = async (index) => {
+    const panel = panels[index];
+    const error = shotError(panel);
+    if (error) return toast.error(error);
+    const prompt = framePrompt(panel, index);
+    const entries = referenceEntriesForPanel(panel);
+    setBusy(`panel-${index}`);
+    try {
+      const input = panelCount === 1
+        ? await singleImageInput(prompt, entries, active.image_aspect_ratio, t)
+        : { prompt, reference_image_urls: entries.map(item => item.url), aspect_ratio: '1:1' };
+      const response = await base44.integrations.Core.GenerateImage(input);
+      if (!response?.file_url) throw new Error('No image returned');
+      const next = panels.map((item, i) => i === index ? { ...item, image_url: response.file_url, source_prompt: prompt } : item);
+      await persist({ comic_panels: next, comic_page_source: '', status: 'draft' });
+      setNotice(`Frame ${index + 1} generated.`);
+    } catch (error) {
+      if (panelCount === 1 && /\bE006\b/.test(error.message || '')) {
+        const message = t('fotoplay.page.invalid_prediction_input', {
+          fr: 'Replicate a refusé la demande (E006). Vérifie les consignes et les références. Image conservée.',
+          en: 'Replicate rejected the request (E006). Check the prompt and references. Image preserved.',
+        });
+        const trace = error.message.match(/E006\)\s*\(([\w-]+)\)/)?.[1];
+        toast.error(trace ? message + ' (' + trace + ')' : message);
+      } else toast.error(error.message || 'Frame generation failed');
+    } finally { setBusy(''); }
+  };
   const uploadPanel = async (index, file) => { if (!file) return; setBusy(`upload-${index}`); try { const uploaded = await base44.integrations.Core.UploadFile({ file }); const next = panels.map((item, i) => i === index ? { ...item, image_url: uploaded.file_url, source_prompt: item.prompt } : item); await persist({ comic_panels: next, comic_page_source: '', status: 'draft' }); } catch (error) { toast.error(error.message || 'Upload failed'); } finally { setBusy(''); } };
   const planPanels = async () => { if (!segment.image_instruction?.trim()) return toast.error('Build the shared visual direction first'); setBusy('plan'); try { const response = await base44.integrations.Core.InvokeLLM({ prompt: `Plan exactly ${panelCount} distinct cinematic frames for this one segment. Shared direction: ${segment.image_instruction}. Story beat: ${segment.summary}. Narration: ${segment.narration_text}. Return JSON with panels, each containing beat, shot and prompt.`, response_json_schema: { type: 'object', properties: { panels: { type: 'array', minItems: panelCount, maxItems: panelCount, items: { type: 'object', properties: { beat: { type: 'string' }, shot: { type: 'string' }, prompt: { type: 'string' } }, required: ['beat', 'shot', 'prompt'] } } }, required: ['panels'] } }); const value = typeof response === 'string' ? JSON.parse(response) : response; const result = value?.panels ? value : value?.response?.panels ? value.response : value; if (!result?.panels?.length) throw new Error('No frame plan returned'); await persist({ comic_panels: result.panels.map((item, index) => ({ ...panels[index], ...item, image_url: panels[index]?.prompt === item.prompt ? panels[index]?.image_url : '', source_prompt: panels[index]?.prompt === item.prompt ? panels[index]?.source_prompt : '' })), comic_page_source: '', status: 'draft' }); setNotice('Frame plan updated.'); } catch (error) { toast.error(error.message || 'Unable to plan frames'); } finally { setBusy(''); } };
   const buildDirection = async () => { setBusy('direction'); try { const response = await base44.integrations.Core.InvokeLLM({ prompt: `Write one precise English shared visual direction for this FotoPlay segment. Story: ${project.story_description}. Segment: ${segment.summary}. Narration: ${segment.narration_text}. Selected characters: ${characters.map((c) => c.name).join(', ')}. Selected locations: ${locations.map((l) => l.name).join(', ')}. Preserve exact identities and locations.`, response_json_schema: { type: 'object', properties: { final_prompt: { type: 'string' } }, required: ['final_prompt'] } }); const result = typeof response === 'string' ? JSON.parse(response) : response; const finalPrompt = result?.final_prompt || result?.response?.final_prompt; if (!finalPrompt) throw new Error('No direction returned'); await persist({ image_instruction: finalPrompt, status: 'draft' }); } catch (error) { toast.error(error.message || 'Direction failed'); } finally { setBusy(''); } };
