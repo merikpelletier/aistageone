@@ -1,3 +1,4 @@
+import { webtoonVerticalFrame } from '../../lib/webtoonVerticalFraming.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { base44 } from '@/api/base44Client';
@@ -345,7 +346,7 @@ function WebtoonPageCamera({ panels, ratio, selectedPanel, onSelectPanel, playba
       <div data-webtoon-fixed-mask="true" className="relative isolate aspect-video w-full shrink-0 overflow-hidden bg-black shadow-2xl">
         <div className="absolute inset-0 overflow-hidden">
           {cameraOn
-            ? <div className="absolute inset-0 overflow-hidden"><div className="absolute inset-0 transition-transform duration-700 ease-in-out" style={{ transform: `translate(${panX}%, ${panY}%) scale(${scale})`, transformOrigin: 'center center' }}><PanelTreePreview panel={panels[frameIndex]} /></div></div>
+            ? <div className="absolute inset-0 overflow-hidden"><div className="absolute inset-0 transition-transform duration-700 ease-in-out" style={{ transform: `translate(${panX}%, ${panY}%) scale(${scale})`, transformOrigin: 'center center' }}><PanelTreePreview panel={webtoonVerticalFrame(panels[frameIndex], framePosition.y)} /></div></div>
             : <div className="absolute inset-0 grid grid-cols-1 gap-[6px] p-[6px]" style={{ gridTemplateColumns: `repeat(${count},minmax(0,1fr))` }}>
                 {panels.map((panel, index) => <div key={panel.id || index} className="min-h-0 min-w-0 overflow-hidden"><PanelTreePreview panel={panel} /></div>)}
               </div>}

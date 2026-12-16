@@ -1,8 +1,9 @@
+import { webtoonVerticalFrame } from '../../lib/webtoonVerticalFraming.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pause, Play, Maximize2 } from 'lucide-react';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, Number(n) || lo));
-function FrameImage({ panel }) {
+function FrameImage({ panel, camera = false }) {
   if (panel?.split) {
     const vertical = panel.split.direction === 'vertical';
     const percent = clamp(Number(panel.split.ratio || 0.5) * 100, 8, 92);
@@ -12,7 +13,7 @@ function FrameImage({ panel }) {
     </div>;
   }
   return panel?.image_url
-    ? <img src={panel.image_url} alt="" className="h-full w-full object-cover" style={{ objectPosition: (panel.position_x ?? 50) + '% ' + (panel.position_y ?? 50) + '%', transform: 'scale(' + clamp(Number(panel.zoom ?? 100) / 100, 0.5, 2) + ')' }} />
+    ? <img src={panel.image_url} alt="" className="h-full w-full object-cover" style={{ objectPosition: (panel.position_x ?? 50) + '% ' + (panel.position_y ?? 50) + '%', transformOrigin: camera ? '50% ' + (panel.position_y ?? 50) + '%' : undefined, transform: 'scale(' + clamp(Number(panel.zoom ?? 100) / 100, 0.5, 2) + ')' }} />
     : <div className="h-full w-full bg-black/70" />;
 }
 function sequence(block) {
@@ -172,7 +173,7 @@ export default function PublishedWebtoonReader({ blocks = [], coverUrl = '', onC
         <div className="absolute inset-0 overflow-hidden">
           <div className="absolute inset-0 transition-transform duration-700 ease-in-out" style={{ transform }}>
             {step?.supportUrl ? <img src={step.supportUrl} alt="" className="h-full w-full object-contain" />
-              : step ? <div className="absolute inset-0 overflow-hidden"><FrameImage panel={frames[step.frameIndex || 0]} /></div> : <div className="absolute inset-0 grid grid-cols-1 gap-[4px] p-[4px]" style={{ gridTemplateColumns: 'repeat(' + count + ',minmax(0,1fr))' }}>
+              : step ? <div className="absolute inset-0 overflow-hidden"><FrameImage camera panel={webtoonVerticalFrame(frames[step.frameIndex || 0], framePosition.y)} /></div> : <div className="absolute inset-0 grid grid-cols-1 gap-[4px] p-[4px]" style={{ gridTemplateColumns: 'repeat(' + count + ',minmax(0,1fr))' }}>
                 {frames.map((item,i) => <div key={item.id || i} className="min-h-0 min-w-0 overflow-hidden"><FrameImage panel={item}/></div>)}
               </div>}
           </div>
