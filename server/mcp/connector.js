@@ -164,7 +164,7 @@ export const TOOLS = [
   tool('publish_vault_asset_to_shop','Publish an owned eligible Vault asset using the existing seller publication workflow. Supply faithful French and English descriptions, with description matching the original language. Obtain explicit approval of the final listing, sale credit price and rights declaration first. Never retry blindly after uncertain results.',obj({vault_asset_id:id,category_id:id,subcategory_id:id,title:str(200),description:str(),description_fr:str(),description_en:str(),language:en('fr','en'),creator_name:str(200),tags:arr(str(80),30),preview_asset_ids:arr(id,8),expected_credits:num(1,1000000000),rights_confirmed:{type:'boolean',enum:[true]},confirmed:{type:'boolean',enum:[true]}},['vault_asset_id','category_id','title','description','description_fr','description_en','language','creator_name','tags','expected_credits','rights_confirmed','confirmed']),false,true),
   tool('publish_studio_shop_item','Publish an existing studio or platform draft or review listing through the existing administrator publication rules. Requires confirmed rights already recorded, current revision, current sale price and explicit approval. Does not change prices, ownership or licenses.',obj({asset_id:id,expected_revision:str(100),expected_credits:num(1,1000000000),confirmed:{type:'boolean',enum:[true]}},['asset_id','expected_revision','expected_credits','confirmed']),false,true),
   tool('attach_ai_pilot_character_reference','Append an authorized Vault or Assets Shop image to a draft AI Pilot character. Preserve existing references; read the character revision first. No purchase or generation.',obj({character_id:id,source:en('vault','shop'),asset_id:id,image_index:num(0,199),expected_revision:str(100)},['character_id','source','asset_id','expected_revision']),false),
-  tool('get_creative_record','Read one creative record, including its revision timestamp. For large Dossier page content, request bounded content chunks using content_offset and content_length.',obj({type:types,id,content_offset:num(0,100000000),content_length:num(1,8000)},['type','id'])),
+  tool('get_creative_record','Read one creative record, including its revision timestamp. For FotoPlay, use chapter_id and optionally segment_id to read text without media. Large projects return a compact index. For large Dossier page content, request bounded content chunks using content_offset and content_length.',obj({type:types,id,chapter_id:id,segment_id:id,content_offset:num(0,100000000),content_length:num(1,8000)},['type','id'])),
   tool('create_creative_record','Create an aistage one draft or Vault record. Call get_creative_schema first. Never set ownership, publication, payment or access-control fields.',obj({type:types,fields:json},['type','fields']),false),
   tool('update_creative_record','Patch only the specified fields on an existing draft. Read the record first and pass its current revision exactly to avoid overwriting concurrent edits.',obj({type:types,id,expected_revision:str(100),fields:json},['type','id','expected_revision','fields']),false),
   tool('fotoplay_add_chapter','Add a chapter with nine draft segments using the existing FotoPlay model. Does not generate paid media.',obj({project_id:id,expected_revision:str(100),title:str(300),brief:str()},['project_id','expected_revision','title']),false),
@@ -687,13 +687,36 @@ async function invoke(db,name,body,requestId){
   }
   return data;
 }
+export function fotoPlayResult(row, args = {}) {
+  const {chapter_id, segment_id} = args;
+  if (segment_id && !chapter_id) bad('Specify chapter_id with segment_id');
+  if (!chapter_id && JSON.stringify(row).length <= 100000) return row;
+  const chapters = row.chapters || [];
+  const result = {id:row.id, title:row.title, updated_date:row.updated_date, status:row.status,
+    compact:true, chapter_count:chapters.length};
+  const selected = chapter_id ? chapters.filter(c=>c.id===chapter_id) : chapters;
+  if (chapter_id && !selected.length) bad('FotoPlay chapter not found');
+  if (segment_id) findSegment(chapters,args);
+  result.chapters = selected.map(c=>({
+    id:c.id, title:c.title, segments:(c.segments||[]).filter(s=>!segment_id || s.id===segment_id).map(s=>({
+      id:s.id, title:s.title, summary:s.summary, narration_text:s.narration_text,
+      has_audio:Boolean(s.narration_url), audio_stale:s.audio_stale
+    }))
+  }));
+  if (JSON.stringify(result).length > 100000 && !segment_id) {
+    for (const c of result.chapters) c.segments=c.segments.map(({id})=>({id}));
+    result.text_omitted=true;
+  }
+  return result;
+}
 async function changeFotoPlay(db,user,args,change){
   const project=await getRow(db,user,'author_story_project',args.project_id);
   assertDraft(spec('author_story_project'),project);
   if(project.updated_date!==args.expected_revision) bad('Project changed. Read again before editing.');
   const chapters=structuredClone(project.chapters||[]);
   await change(chapters);
-  return updateRow(db,user,'author_story_project',args.project_id,args.expected_revision,{chapters},{internal:true});
+  const saved=await updateRow(db,user,'author_story_project',args.project_id,args.expected_revision,{chapters},{internal:true});
+  return fotoPlayResult(saved);
 }
 function findSegment(chapters,args){
   const chapter=chapters.find(c=>c.id===args.chapter_id);
@@ -875,6 +898,7 @@ export async function callTool(name,args,ctx){
     }
     case 'get_creative_record': {
       const row=await getRow(db,user,a.type,a.id);
+      if(a.type==='author_story_project') return fotoPlayResult(row,a);
       if(a.type!=='dossier_page' || a.content_offset===undefined) return row;
       const source=String(row.content||'');
       const offset=Math.max(0,Math.floor(a.content_offset||0));

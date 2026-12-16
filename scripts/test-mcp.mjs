@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TOOLS, dispatch, patchFields, callTool, validate, validateEditorialSlides } from '../server/mcp/connector.js';
+import { fotoPlayResult, TOOLS, dispatch, patchFields, callTool, validate, validateEditorialSlides } from '../server/mcp/connector.js';
 import { validClaims } from '../api/mcp.js';
 test('tools are explicitly declared and protected',()=>{
   assert.equal(new Set(TOOLS.map(t=>t.name)).size,TOOLS.length);
@@ -349,4 +349,19 @@ test('editorial slide validation preserves captions and rejects unsafe media URL
   assert.deepEqual(validateEditorialSlides([slide]),[slide]);
   assert.throws(()=>validateEditorialSlides([{url:'javascript:alert(1)'}]),/HTTPS/);
   assert.throws(()=>validateEditorialSlides([{url:'https://cdn.example.com/a.jpg',captionFr:4}]),/caption/);
+});
+
+test('large FotoPlay reads and save receipts retain revision and selectable text without media',()=>{
+  const row={id:'p',updated_date:'v',chapters:[{id:'c',segments:[{id:'s',narration_text:'Bonjour',media:'x'.repeat(110000)}]}]};
+  const result=fotoPlayResult(row);
+  assert.equal(result.updated_date,'v');
+  assert.equal(result.chapters[0].segments[0].narration_text,'Bonjour');
+  assert.ok(JSON.stringify(result).length<1000);
+  assert.throws(()=>fotoPlayResult(row,{chapter_id:'c',segment_id:'missing'}));
+  assert.throws(()=>fotoPlayResult(row,{chapter_id:'missing'}));
+  const small={id:'p',chapters:[]};
+  assert.equal(fotoPlayResult(small),small);
+  row.chapters[0].segments.push({id:'other',summary:'x'.repeat(110000)});
+  assert.ok(fotoPlayResult(row).text_omitted);
+  assert.equal(fotoPlayResult(row,{chapter_id:'c',segment_id:'s'}).chapters[0].segments.length,1);
 });
