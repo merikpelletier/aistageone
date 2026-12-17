@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import TextToSpeech from '@/components/studio/TextToSpeech';
-import { Bold, Italic, FolderOpen, Upload, Plus, Trash2, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import { Bold, Italic, Minus, FolderOpen, Upload, Plus, Trash2, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import VaultDrawer from '@/components/VaultDrawer';
 import { toast } from 'sonner';
@@ -24,6 +24,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
   const pageFrameRef = useRef(null);
   const pageHeaderRef = useRef(null);
   const savedRangeRef = useRef(null);
+  const insertingDividerRef = useRef(false);
   const reflowTimerRef = useRef(null);
   const reflowFrameRef = useRef(null);
   const pagesRef = useRef(pages);
@@ -312,6 +313,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
   }, []);
 
   const handleInput = () => {
+    if (insertingDividerRef.current) return;
     const nextPages = captureCurrentPage();
     publishPages(nextPages);
     cancelPendingReflow();
@@ -348,6 +350,48 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
     selection?.removeAllRanges();
     selection?.addRange(fallback);
     return fallback;
+  };
+
+  const insertSectionLine = () => {
+    const editor = editorRef.current;
+    const range = restoreSelection();
+    if (!range) return;
+
+    // Replace a blank line or an old scene marker without deleting selected prose.
+    const node = range.startContainer;
+    const block = (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement)?.closest('p, div');
+    if (block?.parentElement === editor && /^(?:\*{3})?$/.test(block.textContent.trim())
+      && !block.querySelector('img, video, audio, hr')) {
+      range.selectNode(block);
+    } else {
+      range.collapse(true);
+    }
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+
+    // Classes survive the book sanitizer. A single line box keeps the same
+    // height as the paragraph it replaces, including in the mobile reader.
+    const line = '<hr data-novel-divider="true" class="mx-auto w-[30%] h-[1lh] border-0 bg-[linear-gradient(currentColor,currentColor)] bg-center bg-no-repeat bg-[length:100%_1px] opacity-40">';
+    // Native editing keeps undo available. Publish only the validated page.
+    insertingDividerRef.current = true;
+    try {
+      if (!document.execCommand('insertHTML', false, line)) return;
+      if (editor.scrollHeight > editor.clientHeight + 2) {
+        document.execCommand('undo');
+        toast.error(t('Not enough room for a divider', {
+          fr: 'Espace insuffisant. Place le curseur sur une ligne vide pour la remplacer.',
+          en: 'Not enough room. Place the cursor on an empty line to replace it.',
+        }));
+        rememberSelection();
+        return;
+      }
+      cancelPendingReflow();
+    } finally {
+      insertingDividerRef.current = false;
+    }
+    rememberSelection();
+    publishPages(captureCurrentPage());
   };
 
   const insertHtmlAtCursor = (html) => {
@@ -578,6 +622,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
           <div className="flex flex-wrap gap-1.5">
             {toolbarButton(t('Bold', { fr: 'Gras', en: 'Bold' }), <Bold size={14}/>, () => { editorRef.current?.focus(); document.execCommand('bold'); handleInput(); }, narrationBusy)}
             {toolbarButton(t('Italic', { fr: 'Italique', en: 'Italic' }), <Italic size={14}/>, () => { editorRef.current?.focus(); document.execCommand('italic'); handleInput(); }, narrationBusy)}
+            {toolbarButton(t('Insert line', { fr: 'Insérer une ligne', en: 'Insert line' }), <Minus size={14}/>, insertSectionLine, narrationBusy)}
             {toolbarButton(t('New blank page', { fr: 'Nouvelle page vide', en: 'New blank page' }), <Plus size={14}/>, addPage, narrationBusy)}
           </div>
 
