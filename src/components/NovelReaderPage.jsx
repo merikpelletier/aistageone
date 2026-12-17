@@ -291,6 +291,13 @@ export default function NovelReaderPage({
           line-height: 1.72;
           overflow-wrap: anywhere;
         }
+        /* Match the authored sheet after a video cover. Keep legacy books unchanged. */
+        .novel-book-page[data-video-intro] .novel-composer-editable { font-weight: 700; }
+        @media (min-width: 768px) and (not ((pointer: coarse) and (max-height: 500px))) {
+          .novel-book-page[data-video-intro] { border: 1px solid transparent; }
+          .novel-book-page[data-video-intro] .novel-book-page-header-title { line-height: 1.5; }
+          .novel-book-page[data-video-intro] .novel-book-page-header-ornament { line-height: 1rem; }
+        }
         .novel-composer-editable img,
         .novel-composer-editable video {
           max-width: 100%;
@@ -401,7 +408,7 @@ export default function NovelReaderPage({
         <div ref={frameRef} className="novel-book-frame">
           {showingCover ? (
             <div className="flex h-full w-full min-h-0 flex-col items-center bg-black text-white">
-              <h1 className="shrink-0 px-3 py-3 text-center font-serif text-lg">{page?.title}</h1>
+              {!page?.hide_title && <h1 className="shrink-0 px-3 py-3 text-center font-serif text-lg">{page?.title}</h1>}
               {isCloudflareStreamUrl(cover)
                 ? <CloudflareStreamVideo key={cover} src={cover} title={page?.title} className="min-h-0 w-full flex-1" />
                 : <video key={cover} src={cover} controls playsInline preload="metadata" className="min-h-0 w-full flex-1 object-contain" />}
@@ -410,8 +417,9 @@ export default function NovelReaderPage({
               </button>
             </div>
           ) : (
-          <div key={currentPage} className="novel-book-page">
-            {currentPage === 0 && !page?.hide_title && (
+          <div key={currentPage} className="novel-book-page" data-video-intro={cover ? 'true' : undefined}>
+            {/* With a video intro, hide_title controls the overlay, not the printed heading. */}
+            {currentPage === 0 && (cover || !page?.hide_title) && (
               <div className="novel-book-page-header">
                 <p className="novel-book-page-header-title">{dossier?.title || ''}</p>
                 <h1>{page?.title || t('Chapter title', { fr: 'Titre du chapitre', en: 'Chapter title' })}</h1>
