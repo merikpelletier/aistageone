@@ -620,7 +620,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
 
         <div className="min-w-0 space-y-3">
           <div className="flex flex-wrap gap-1.5">
-            {toolbarButton(t('Bold', { fr: 'Gras', en: 'Bold' }), <Bold size={14}/>, () => { editorRef.current?.focus(); document.execCommand('bold'); handleInput(); }, narrationBusy)}
+            {toolbarButton(t('studio.novel.format.bold', { fr: 'Gras', en: 'Bold' }), <Bold size={14}/>, () => { editorRef.current?.focus(); document.execCommand('bold'); handleInput(); }, narrationBusy)}
             {toolbarButton(t('Italic', { fr: 'Italique', en: 'Italic' }), <Italic size={14}/>, () => { editorRef.current?.focus(); document.execCommand('italic'); handleInput(); }, narrationBusy)}
             {toolbarButton(t('Insert line', { fr: 'Insérer une ligne', en: 'Insert line' }), <Minus size={14}/>, insertSectionLine, narrationBusy)}
             {toolbarButton(t('New blank page', { fr: 'Nouvelle page vide', en: 'New blank page' }), <Plus size={14}/>, addPage, narrationBusy)}
