@@ -47,6 +47,62 @@ export default function NovelReaderPage({
   const audioRef = React.useRef(null);
   const touchStart = React.useRef(null);
   const activePage = sourcePages[Math.min(currentPage, sourcePages.length - 1)] || { html: '', audioUrl: '' };
+  const frameRef = useRef(null);
+
+  React.useLayoutEffect(() => {
+    const frame = frameRef.current;
+    const sheet = frame.querySelector('.novel-book-page');
+    const body = sheet.querySelector('.novel-composer-editable');
+    const desktop = window.matchMedia('(min-width: 768px) and (not ((pointer: coarse) and (max-height: 500px)))');
+    const shell = frame.closest('.novel-reader-shell');
+    const nav = shell && document.querySelector('nav.bottom-nav-safe');
+
+    // Keep page boundaries and narration indices exactly as authored.
+    const breaks = Array.from(body.querySelectorAll('p')).filter(p =>
+      p.textContent.trim() === '***' && !p.querySelector('img, video, audio')
+    );
+    const fit = () => {
+      breaks.forEach(p => p.classList.toggle('novel-scene-break', desktop.matches));
+      if (!desktop.matches) {
+        shell?.style.removeProperty('--reader-nav-height');
+        sheet.style.removeProperty('width');
+        sheet.style.removeProperty('height');
+        sheet.style.removeProperty('transform');
+        return;
+      }
+      shell?.style.setProperty('--reader-nav-height', (nav?.offsetHeight || 0) + 'px');
+      if (!frame.clientWidth || !frame.clientHeight) return;
+      // Start at the editor's 390 x 585 paper size. Allow extra room for
+      // legacy pages with different fonts or media, without repaginating.
+      let width = 390;
+      for (let attempt = 0; attempt < 8; attempt++) {
+        sheet.style.width = width + 'px';
+        sheet.style.height = width * 1.5 + 'px';
+        if (body.scrollHeight <= body.clientHeight && body.scrollWidth <= body.clientWidth) break;
+        if (attempt < 7) width = Math.ceil(width * 1.08);
+      }
+      const scale = Math.min(frame.clientWidth / width, frame.clientHeight / (width * 1.5));
+      sheet.style.transform = 'scale(' + scale + ')';
+    };
+
+    const observer = new ResizeObserver(fit);
+    observer.observe(frame);
+    if (nav) observer.observe(nav);
+    desktop.addEventListener('change', fit);
+    sheet.addEventListener('load', fit, true);
+    sheet.addEventListener('loadedmetadata', fit, true);
+    document.fonts.addEventListener('loadingdone', fit);
+    fit();
+    return () => {
+      observer.disconnect();
+      desktop.removeEventListener('change', fit);
+      sheet.removeEventListener('load', fit, true);
+      sheet.removeEventListener('loadedmetadata', fit, true);
+      document.fonts.removeEventListener('loadingdone', fit);
+      shell?.style.removeProperty('--reader-nav-height');
+    };
+  }, [currentPage, activePage.html, page?.id, mediaUrl]);
+
   const activeAudio = activePage.audioUrl || '';
   const activeAudioKey = `${page?.id || ''}:${currentPage}:${activeAudio}`;
   const fontFamilies = {
@@ -280,6 +336,20 @@ export default function NovelReaderPage({
           color: #8ECBD4;
         }
         .novel-reader-controls button svg { width: 20px; height: 20px; }
+        @media (min-width: 768px) and (not ((pointer: coarse) and (max-height: 500px))) {
+          .novel-reader-shell:has(.novel-reader) {
+            bottom: var(--reader-nav-height, 0px) !important;
+          }
+          .novel-book-frame { display: grid; place-items: center; }
+          .novel-book-page { position: absolute; transform-origin: center; }
+          .novel-book-page .novel-composer-editable { overflow: auto; scrollbar-width: thin; }
+          .novel-scene-break { position: relative; visibility: hidden; }
+          .novel-scene-break::after {
+            content: ''; position: absolute; visibility: visible;
+            top: 50%; left: 35%; width: 30%;
+            border-top: 1px solid currentColor; opacity: .4;
+          }
+        }
         @media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
           .dossier-nav.novel-floating-menu { display: none; }
           .dossier-navigation-panel .novel-close-contents { display: flex; }
@@ -319,7 +389,7 @@ export default function NovelReaderPage({
         onTouchMove={event => event.stopPropagation()}
         onTouchEnd={event => { event.stopPropagation(); onTouchEnd(event); }}
       >
-        <div className="novel-book-frame">
+        <div ref={frameRef} className="novel-book-frame">
           <div key={currentPage} className="novel-book-page">
             {currentPage === 0 && !page?.hide_title && (
               <div className="novel-book-page-header">
