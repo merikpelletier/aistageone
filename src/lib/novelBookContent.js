@@ -161,14 +161,23 @@ export function parseNovelBookContent(content = '') {
   return htmlPages.map(html => ({ html: sanitizeNovelHtml(html), audioUrl: '' }));
 }
 
-export function serializeNovelBookContent(pages = []) {
-  return (pages.length ? pages : [{ html: '<p><br /></p>', audioUrl: '' }]).map(page => {
+// The cover belongs to the chapter, outside its numbered pages and narration queue.
+export function readNovelCover(content = '') {
+  if (!content?.includes('data-novel-cover') || typeof DOMParser === 'undefined') return '';
+  const doc = new DOMParser().parseFromString(content, 'text/html');
+  return safeMediaUrl(doc.body.firstElementChild?.getAttribute('data-novel-cover'));
+}
+
+export function serializeNovelBookContent(pages = [], cover = '') {
+  const url = safeMediaUrl(cover);
+  return (pages.length ? pages : [{ html: '<p><br /></p>', audioUrl: '' }]).map((page, index) => {
+    const coverAttribute = index === 0 && url ? ` data-novel-cover="${escapeNovelHtml(url)}"` : '';
     const audioUrl = safeMediaUrl(page?.audioUrl || '');
     const audioAttribute = audioUrl ? ` ${AUDIO_ATTRIBUTE}="${escapeNovelHtml(audioUrl)}"` : '';
     const manualBreakAttribute = page?.manualBreakBefore ? ` ${MANUAL_BREAK_ATTRIBUTE}="true"` : '';
     const audioMarker = audioUrl ? `<audio ${AUDIO_MARKER_ATTRIBUTE}="true" class="novel-page-audio-marker" src="${escapeNovelHtml(audioUrl)}"></audio>` : '';
     const html = sanitizeNovelHtml(page?.html || '<p><br /></p>');
-    return `<section ${PAGE_ATTRIBUTE}="true"${audioAttribute}${manualBreakAttribute}>${audioMarker}${html}</section>`;
+    return `<section ${PAGE_ATTRIBUTE}="true"${audioAttribute}${manualBreakAttribute}${coverAttribute}>${audioMarker}${html}</section>`;
   }).join('');
 }
 

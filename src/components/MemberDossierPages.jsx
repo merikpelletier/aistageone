@@ -326,6 +326,7 @@ export default function MemberDossierPages({ dossier, onClose, userEmail }) {
                     dossierId={dossier.id}
                     chapterId={editingPage.id || `new-${editingPage.order || 0}`}
                     userEmail={userEmail}
+                    dossierVideos={sorted.filter(item => item.page_type === 'video' || isVideoMedia(item.media_url) || isVideoMedia(item.media_url_landscape))}
                     pageOffset={novelPageOffset}
                     totalBookPages={novelBookPageTotal}
                     initialPageIndex={editingNovelPageIndex}

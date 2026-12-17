@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronLeft, ChevronRight, Pause, Play, AudioLines, Headphones, Square } from 'lucide-react';
 import CloudflareStreamVideo, { isCloudflareStreamUrl } from '@/components/CloudflareStreamVideo';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
-import { parseNovelBookContent } from '@/lib/novelBookContent';
+import { parseNovelBookContent, readNovelCover } from '@/lib/novelBookContent';
 
 function getNovelHeading(title = '') {
   const value = String(title).trim();
@@ -39,6 +39,9 @@ export default function NovelReaderPage({
   const design = appearanceValue || {};
   const heading = getNovelHeading(page?.title || '');
   const sourcePages = useMemo(() => parseNovelBookContent(page?.content || ''), [page?.content]);
+  const cover = useMemo(() => readNovelCover(page?.content), [page?.content]);
+  const [coverDismissed, setCoverDismissed] = useState(false);
+  const showingCover = !!cover && !coverDismissed && !continuousAudioPlaying;
   const [currentPage, setCurrentPage] = useState(0);
   const [audioPlaying, setAudioPlaying] = useState(false);
 
@@ -51,6 +54,7 @@ export default function NovelReaderPage({
 
   React.useLayoutEffect(() => {
     const frame = frameRef.current;
+    if (showingCover) return;
     const sheet = frame.querySelector('.novel-book-page');
     const body = sheet.querySelector('.novel-composer-editable');
     const desktop = window.matchMedia('(min-width: 768px) and (not ((pointer: coarse) and (max-height: 500px)))');
@@ -101,9 +105,9 @@ export default function NovelReaderPage({
       document.fonts.removeEventListener('loadingdone', fit);
       shell?.style.removeProperty('--reader-nav-height');
     };
-  }, [currentPage, activePage.html, page?.id, mediaUrl]);
+  }, [currentPage, activePage.html, page?.id, mediaUrl, showingCover]);
 
-  const activeAudio = activePage.audioUrl || '';
+  const activeAudio = showingCover ? '' : activePage.audioUrl || '';
   const activeAudioKey = `${page?.id || ''}:${currentPage}:${activeAudio}`;
   const fontFamilies = {
     serif: "Georgia, 'Times New Roman', serif",
@@ -128,6 +132,7 @@ export default function NovelReaderPage({
   };
 
   useEffect(() => {
+    setCoverDismissed(false);
     setCurrentPage(0);
     setAudioPlaying(false);
     setAudioTime(0);
@@ -160,6 +165,7 @@ export default function NovelReaderPage({
       Math.max(0, Number(audioFollowTarget.pageIndex) || 0),
       Math.max(0, sourcePages.length - 1)
     );
+    setCoverDismissed(true);
     setCurrentPage(targetPageIndex);
   }, [
     audioFollowTarget?.token,
@@ -171,11 +177,13 @@ export default function NovelReaderPage({
   ]);
 
   const goNext = () => {
+    if (showingCover) { setCoverDismissed(true); return; }
     if (currentPage < sourcePages.length - 1) setCurrentPage(value => value + 1);
     else onNext?.();
   };
   const goPrevious = () => {
     if (currentPage > 0) setCurrentPage(value => value - 1);
+    else if (cover && !showingCover && !continuousAudioPlaying) setCoverDismissed(false);
     else onPrevious?.();
   };
   const toggleAudio = async () => {
@@ -199,6 +207,7 @@ export default function NovelReaderPage({
     touchStart.current = null;
   };
   const onReaderKeyDown = event => {
+    if (showingCover && event.target.closest('video')) { event.stopPropagation(); return; }
     if (event.key === 'ArrowRight') {
       event.preventDefault();
       event.stopPropagation();
@@ -390,6 +399,17 @@ export default function NovelReaderPage({
         onTouchEnd={event => { event.stopPropagation(); onTouchEnd(event); }}
       >
         <div ref={frameRef} className="novel-book-frame">
+          {showingCover ? (
+            <div className="flex h-full w-full min-h-0 flex-col items-center bg-black text-white">
+              <h1 className="shrink-0 px-3 py-3 text-center font-serif text-lg">{page?.title}</h1>
+              {isCloudflareStreamUrl(cover)
+                ? <CloudflareStreamVideo key={cover} src={cover} title={page?.title} className="min-h-0 w-full flex-1" />
+                : <video key={cover} src={cover} controls playsInline preload="metadata" className="min-h-0 w-full flex-1 object-contain" />}
+              <button type="button" onClick={goNext} className="my-3 inline-flex shrink-0 items-center gap-2 border border-white/40 px-5 py-2 text-sm">
+                {t('Start reading',{fr:'Commencer la lecture',en:'Start reading'})}<ChevronRight size={16}/>
+              </button>
+            </div>
+          ) : (
           <div key={currentPage} className="novel-book-page">
             {currentPage === 0 && !page?.hide_title && (
               <div className="novel-book-page-header">
@@ -415,6 +435,7 @@ export default function NovelReaderPage({
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
 
@@ -433,7 +454,7 @@ export default function NovelReaderPage({
         />
         <div className="mx-auto max-w-[900px] px-2 sm:px-5">
           <div className="mb-2 h-[2px] overflow-hidden" style={{background:'color-mix(in srgb, var(--novel-text) 15%, transparent)'}}>
-            <div className="h-full" style={{width:`${progress}%`,background:'var(--novel-accent)'}} />
+            <div className="h-full" style={{width:`${showingCover ? 0 : progress}%`,background:'var(--novel-accent)'}} />
           </div>
           <div className="novel-reader-controls flex min-h-9 items-center justify-between gap-2 sm:gap-4">
             <button type="button" onClick={onOpenContents} className="inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs sm:text-sm" aria-label={t('Ouvrir le sommaire',{fr:'Ouvrir le sommaire',en:'Open contents'})}>
@@ -457,7 +478,7 @@ export default function NovelReaderPage({
                 <ChevronRight size={16}/>
               </button>
             </div>
-            <span className="novel-reader-counter shrink-0 text-[10px] sm:text-xs tabular-nums tracking-[.12em]" style={{color:'var(--novel-accent)'}}>{String(displayedPageNumber).padStart(2,'0')} / {String(totalPages).padStart(2,'0')}</span>
+            <span className="novel-reader-counter shrink-0 text-[10px] sm:text-xs tabular-nums tracking-[.12em]" style={{color:'var(--novel-accent)'}}>{showingCover ? t('Cover',{fr:'Couverture',en:'Cover'}) : <>{String(displayedPageNumber).padStart(2,'0')} / {String(totalPages).padStart(2,'0')}</>}</span>
           </div>
         </div>
       </footer>

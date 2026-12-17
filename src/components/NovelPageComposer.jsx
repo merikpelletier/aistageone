@@ -2,20 +2,24 @@ import React, { useEffect, useRef, useState } from 'react';
 import TextToSpeech from '@/components/studio/TextToSpeech';
 import { Bold, Italic, Minus, FolderOpen, Upload, Plus, Trash2, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
+import CloudflareStreamVideo, { isCloudflareStreamUrl } from '@/components/CloudflareStreamVideo';
 import VaultDrawer from '@/components/VaultDrawer';
 import { toast } from 'sonner';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
-import { escapeNovelHtml, parseNovelBookContent, serializeNovelBookContent, setNovelPageNarration } from '@/lib/novelBookContent';
+import { escapeNovelHtml, readNovelCover, parseNovelBookContent, serializeNovelBookContent, setNovelPageNarration } from '@/lib/novelBookContent';
 
 const EMPTY_PAGE = { html: '<p><br /></p>', audioUrl: '' };
 
-export default function NovelPageComposer({ value = '', title = '', dossierTitle = '', dossierId = '', chapterId = '', userEmail = '', pageOffset = 0, totalBookPages = 0, initialPageIndex = 0, canNavigatePreviousChapter = false, canNavigateNextChapter = false, onNavigateAcrossChapters, onChange }) {
+export default function NovelPageComposer({ value = '', title = '', dossierTitle = '', dossierId = '', chapterId = '', userEmail = '', dossierVideos = [], pageOffset = 0, totalBookPages = 0, initialPageIndex = 0, canNavigatePreviousChapter = false, canNavigateNextChapter = false, onNavigateAcrossChapters, onChange }) {
   const t = useStudioTranslation();
   const [pages, setPages] = useState(() => {
     const initial = parseNovelBookContent(value);
     return initial.length ? initial : [{ ...EMPTY_PAGE }];
   });
   const [activeIndex, setActiveIndex] = useState(() => Math.min(Math.max(0, Number(initialPageIndex) || 0), Math.max(0, parseNovelBookContent(value).length - 1)));
+  const [cover, setCover] = useState(() => readNovelCover(value));
+  const coverRef = useRef(cover);
+  const [showCover, setShowCover] = useState(false);
   const [vaultType, setVaultType] = useState(null);
   const [showTts, setShowTts] = useState(false);
   const [uploading, setUploading] = useState('');
@@ -56,7 +60,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
     return parsed.body.textContent?.replace(/\\s+/g, ' ').trim() || '';
   })();
   const ttsDraftKey = `studio-tts-draft:${dossierId || 'novel'}:${chapterId || 'chapter'}:${activeIndex}`;
-  const serializedLength = serializeNovelBookContent(pages).length;
+  const serializedLength = serializeNovelBookContent(pages, cover).length;
   const displayedPageNumber = Math.max(0, Number(pageOffset) || 0) + activeIndex + 1;
   const displayedBookPageTotal = Math.max(displayedPageNumber, Number(totalBookPages) || 0, pages.length);
 
@@ -64,7 +68,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
     if (!mountedRef.current) return;
     pagesRef.current = nextPages;
     setPages(nextPages);
-    onChange?.(serializeNovelBookContent(nextPages));
+    onChange?.(serializeNovelBookContent(nextPages, coverRef.current));
   };
 
   const captureCurrentPage = (sourcePages = pagesRef.current) => {
@@ -72,6 +76,17 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
     const html = editorRef.current?.innerHTML;
     if (editorIndexRef.current !== index || typeof html !== 'string') return sourcePages;
     return sourcePages.map((item, itemIndex) => itemIndex === index ? { ...item, html: html || '<p><br /></p>' } : item);
+  };
+
+  const changeCover = (url) => {
+    if (!mountedRef.current) return;
+    if (url && !/^https?:\/\//i.test(url)) {
+      toast.error(t('Invalid video URL', { fr: 'Adresse vidéo invalide', en: 'Invalid video URL' }));
+      return;
+    }
+    coverRef.current = url;
+    setCover(url);
+    publishPages(captureCurrentPage());
   };
 
   const getCaretTextOffset = (editor) => {
@@ -442,7 +457,9 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
 
   const selectVaultAsset = (url, asset) => {
     if (!url || !vaultType) return;
-    if (vaultType === 'audio') {
+    if (vaultType === 'cover') {
+      changeCover(url);
+    } else if (vaultType === 'audio') {
       if (setActiveAudio(url, activeIndex)) toast.success(t('Narration added to this page', { fr: 'Narration ajoutée à cette page', en: 'Narration added to this page' }));
     } else {
       const mediaType = vaultType;
@@ -469,12 +486,14 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
         user_email: user.email,
         url: file_url,
         name: file.name.replace(/\\.[^.]+$/, ''),
-        media_type: mediaType,
+        media_type: mediaType === 'cover' ? 'video' : mediaType,
         asset_category: 'reference',
         source_dossier_id: dossierId || '',
       });
 
-      if (mediaType === 'audio') {
+      if (mediaType === 'cover') {
+        changeCover(file_url);
+      } else if (mediaType === 'audio') {
         setActiveAudio(file_url, targetIndex);
         toast.success(t('Audio uploaded and saved to Vault', { fr: 'Audio téléversé et enregistré dans la Voûte', en: 'Audio uploaded and saved to Vault' }));
       } else {
@@ -561,7 +580,32 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
           <p className="text-sm font-medium text-white">{t('Book page editor', { fr: 'Éditeur des pages du livre', en: 'Book page editor' })}</p>
           <p className="text-[11px] text-white/45">{t('Fixed 6 × 9 inch page · 2:3 proportions', { fr: 'Page fixe 6 × 9 pouces · proportions 2:3', en: 'Fixed 6 × 9 inch page · 2:3 proportions' })}</p>
         </div>
+        <button type="button" aria-expanded={showCover} onClick={() => setShowCover(open => !open)}
+          className="inline-flex items-center gap-2 border border-teal-500/40 px-3 py-2 text-xs text-teal-200">
+          {cover ? <FolderOpen size={15}/> : <Plus size={15}/>}
+          {t('Video cover', {fr:'Couverture vidéo',en:'Video cover'})}
+        </button>
       </div>
+      {showCover && (
+        <fieldset disabled={!!uploading || narrationBusy} className="flex flex-wrap items-center gap-3 border border-white/15 bg-black/40 p-3 text-xs">
+          <p className="w-full text-white/75">{t('Before the first page', {fr:'Avant la première page de ce texte, sans numéro. Enregistre la page pour conserver tes modifications.',en:'Before the first page of this text, unnumbered. Save the page to keep your changes.'})}</p>
+          {cover && <div className="w-full">
+            <CloudflareStreamVideo key={cover} src={cover} title={title} className="mx-auto h-60 w-full max-w-md bg-black object-contain" />
+          </div>}
+          {dossierVideos.length > 0 && <select value="" aria-label={t('Dossier videos',{fr:'Vidéos du dossier',en:'Dossier videos'})}
+            className="max-w-full border border-white/20 bg-neutral-900 p-2" onChange={e => e.target.value && changeCover(e.target.value)}>
+            <option value="">{t('Choose a dossier video',{fr:'Choisir une vidéo du dossier',en:'Choose a dossier video'})}</option>
+            {dossierVideos.flatMap(item => [...new Set([item.media_url, item.media_url_landscape])].filter(url => url && (item.page_type === 'video' || isCloudflareStreamUrl(url) || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url))).map(url =>
+              <option key={item.id + url} value={url}>{item.title || item.episode_title || url.split('/').pop()}{url === item.media_url_landscape && url !== item.media_url ? ' · '+t('Landscape',{fr:'Paysage',en:'Landscape'}) : ''}</option>))}
+          </select>}
+          <button type="button" onClick={() => setVaultType('cover')} className="border border-white/20 p-2">{t('Vault videos',{fr:'Vidéos de la Voûte',en:'Vault videos'})}</button>
+          <label className="cursor-pointer border border-white/20 p-2">
+            {uploading === 'cover' ? t('Uploading…',{fr:'Téléversement…',en:'Uploading…'}) : t('Upload video',{fr:'Téléverser une vidéo',en:'Upload video'})}
+            <input type="file" accept="video/*" className="hidden" onChange={event => { const file = event.target.files?.[0]; event.target.value=''; uploadToVault(file,'cover'); }} />
+          </label>
+          {cover && <button type="button" onClick={() => changeCover('')} className="p-2 text-red-300">{t('Remove cover',{fr:'Retirer la couverture',en:'Remove cover'})}</button>}
+        </fieldset>
+      )}
 
       <div className="sticky top-0 z-20 flex min-h-12 items-center justify-between gap-2 border border-teal-500/30 bg-neutral-950 px-2 py-1.5 shadow-lg">
         <button type="button" onClick={() => activeIndex > 0 ? handlePageChange(activeIndex - 1) : onNavigateAcrossChapters?.(-1)} disabled={activeIndex === 0 && !canNavigatePreviousChapter} className="flex h-8 shrink-0 items-center gap-1 border border-white/20 px-2 text-xs text-white disabled:opacity-30"><ChevronLeft size={15}/>{t('Previous', { fr: 'Précédente', en: 'Previous' })}</button>
@@ -689,7 +733,7 @@ export default function NovelPageComposer({ value = '', title = '', dossierTitle
           open={!!vaultType}
           onClose={closeVault}
           onSelect={selectVaultAsset}
-          mediaType={vaultType}
+          mediaType={vaultType === 'cover' ? 'video' : vaultType}
           title={t('Choose from Vault', { fr: 'Choisir dans la Voûte', en: 'Choose from Vault' })}
           selectLabel={t('Insert', { fr: 'Insérer', en: 'Insert' })}
         />
