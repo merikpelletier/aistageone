@@ -6,18 +6,20 @@ import { authorAction } from '../server/mimAuthor.js';
 const profile={display_name:'Plume',user_email:'private@example.invalid',avatar_url:'https://example.invalid/photo',
   bio:'Français',profile_translations:{source:'fr',en:{bio:'English'}},links:[{url:'https://example.invalid/site'}]};
 const user={id:'reader',email:'reader@example.invalid'};
-function fixture(options,allowed=true) {
+function fixture(options,allowed=true,catalogue=[]) {
   const dossier={id:'book',created_by_id:'owner',appearance:withAuthor(null,options)};
   const writes=[];
   const db={
     rpc:()=>({data:allowed}),
     from(table) {
       const row=table==='dossier'?dossier:table==='member_profile'?profile:null;
+      let rows=table==='dossier'?catalogue:[];
       const q={select:()=>q,eq:(key,v)=>{
+        rows=rows.filter(record=>record[key]===v);
         if(key==='auth_user_id')assert.ok(['owner','reader'].includes(v));
         return q;
-      },neq:()=>q,or:()=>q,order:()=>q,limit:()=>q,maybeSingle:()=>({data:row}),single:()=>({data:{id:'record'}}),
-      upsert:value=>{writes.push(value);return {data:null};},insert:value=>{writes.push(value);return q;},then:resolve=>resolve({data:[]})};
+      },neq:(k,v)=>{rows=rows.filter(record=>record[k]!==v);return q;},or:()=>q,order:()=>q,limit:()=>q,maybeSingle:()=>({data:row}),single:()=>({data:{id:'record'}}),
+      upsert:value=>{writes.push(value);return {data:null};},insert:value=>{writes.push(value);return q;},then:resolve=>resolve({data:rows})};
       return q;
     }
   };
@@ -114,4 +116,21 @@ test('personal links accept domain names with or without a protocol, rejecting u
   assert.deepEqual(publicLinks([{label:'Site',url:'example.org/work'},'www.example.org','javascript:alert(1)','//bad.invalid','bad.example@other.invalid']),[
     {label:'Site',url:'https://example.org/work'},{label:'www.example.org',url:'https://www.example.org/'}
   ]);
+});
+
+test('other works include older public editions without MIM and omit private or unrelated records',async()=>{
+  const row={created_by_id:'owner',access_level:'public',status:'published',mobile_public_id:'MOB-123',title:'Book'};
+  const rows=[{...row,id:'book'}, {...row,id:'old',mobile_enabled:false,original_language:'fr'},
+    {...row,id:'new',mobile_enabled:true}, {...row,id:'hidden',access_level:'private'},
+    {...row,id:'draft',status:'draft'}, {...row,id:'other',created_by_id:'other'}];
+  const a=fixture({enabled:true,works:true},true,rows);
+  for(const viewer of [user,{id:'owner',email:profile.user_email},null]){
+    const {works}=await a.run({},viewer);
+    assert.deepEqual(works.map(w=>w.id),['old','new']);
+    assert.equal(works[0].mobile_public_id,null);
+    assert.equal(works[0].language,'fr');
+    assert.equal(works[1].mobile_public_id,'MOB-123');
+    assert.equal(works[1].created_by_id,undefined);
+  }
+  assert.equal((await fixture({enabled:true,works:false},true,rows).run()).works,undefined);
 });

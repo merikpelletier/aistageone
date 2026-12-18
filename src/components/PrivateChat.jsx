@@ -1,3 +1,4 @@
+import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { base44 } from '@/api/base44Client';
@@ -6,14 +7,15 @@ import { Input } from "@/components/ui/input";
 import { Send, X, Image as ImageIcon } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
-export default function PrivateChat({ isOpen, onClose, otherUser, currentUser }) {
+export default function PrivateChat({ isOpen, onClose, otherUser, currentUser, embedded = false }) {
+  const t = useStudioTranslation();
   const [message, setMessage] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const messagesEndRef = useRef(null);
   const fileInputRef = useRef(null);
   const queryClient = useQueryClient();
 
-  const { data: messages = [] } = useQuery({
+  const { data: messages = [], isError } = useQuery({
     queryKey: ['privateMessages', currentUser.session_id, otherUser.session_id],
     queryFn: async () => {
       const sent = await base44.entities.PrivateMessage.filter({
@@ -91,12 +93,12 @@ export default function PrivateChat({ isOpen, onClose, otherUser, currentUser })
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black z-50 flex flex-col pb-16"
+      className={embedded ? 'absolute inset-0 z-50 flex flex-col bg-black' : 'fixed inset-0 bg-black z-50 flex flex-col pb-16'}
     >
       {/* Header */}
       <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between flex-shrink-0">
         <h2 className="text-white font-light tracking-wide">{otherUser.identifier}</h2>
-        <button onClick={onClose} className="text-white hover:text-white">
+        <button aria-label={t('social.private.close',{fr:'Fermer la conversation',en:'Close conversation'})} onClick={onClose} className="text-white hover:text-white">
           <X size={20} />
         </button>
       </div>
@@ -133,6 +135,7 @@ export default function PrivateChat({ isOpen, onClose, otherUser, currentUser })
         <div ref={messagesEndRef} />
       </div>
 
+      {(isError || sendMessageMutation.isError) && <p role="alert" className="px-4 text-sm">{t('mim.author.error',{fr:'Action indisponible. Réessayez plus tard.',en:'Unavailable. Please try again later.'})}</p>}
       {/* Input */}
       <div className="p-4 border-t border-white/10 flex-shrink-0 bg-black">
         <div className="flex gap-2">
@@ -161,10 +164,11 @@ export default function PrivateChat({ isOpen, onClose, otherUser, currentUser })
                 handleSend();
               }
             }}
-            placeholder="Private message..."
+            placeholder={t('mim.author.message',{fr:'Message privé',en:'Private message'})+'…'}
             className="flex-1 bg-neutral-900 border-white/10 text-white placeholder:text-white"
           />
           <Button
+            aria-label={t('mim.author.send',{fr:'Envoyer',en:'Send'})}
             onClick={handleSend}
             disabled={!message.trim() || sendMessageMutation.isPending}
             className="bg-white text-black hover:bg-white/90 px-4"

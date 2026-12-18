@@ -2,7 +2,7 @@ import { checked } from './mim.js';
 import { authorOptions, publicLinks, webUrl } from '../src/lib/mimAuthor.js';
 import { publicProfile } from '../src/lib/memberProfileTranslations.js';
 
-const published = query => query.eq('mobile_enabled',true).eq('status','published')
+const published = query => query.eq('status','published')
   .or('publish_until.is.null,publish_until.gt.' + new Date().toISOString());
 
 export function readerProfile(row, options, language) {
@@ -38,7 +38,7 @@ export async function authorAction(db,user,{id,operation='read',language,content
   }
   if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) return null;
   const dossier = await checked(published(db.from('dossier').select('id,created_by_id,appearance'))
-    .eq('id',id).maybeSingle());
+    .eq('mobile_enabled',true).eq('id',id).maybeSingle());
   const options = authorOptions(dossier?.appearance?.mimAuthor);
   if (!options.enabled || !dossier?.created_by_id ||
       !await checked(db.rpc('can_access_dossier',{target_dossier_id:id}))) return null;
@@ -57,10 +57,17 @@ export async function authorAction(db,user,{id,operation='read',language,content
   if (operation === 'read') {
     const result = readerProfile(profile,options,language);
     if (options.works) {
-      const rows = await checked(published(db.from('dossier').select('title,mobile_public_id')
-        .eq('created_by_id',dossier.created_by_id).neq('id',id).eq('access_level','public')
-        .eq('appearance->mimAuthor->>enabled','true')).order('created_date',{ascending:false}));
-      result.works = rows.filter(row => /^MOB-[A-F0-9]+$/.test(row.mobile_public_id));
+      // An author's public catalogue predates MIM. Keep access checks on
+      // the destination, and never expose disabled mobile identifiers.
+      const rows = await checked(published(db.from('dossier')
+        .select('id,title,cover_image,mobile_enabled,mobile_public_id,default_language,original_language')
+        .eq('created_by_id',dossier.created_by_id).neq('id',id).eq('access_level','public'))
+        .order('created_date',{ascending:false}));
+      result.works = rows.map(row=>({
+        id:row.id, title:row.title, cover:webUrl(row.cover_image),
+        language:row.default_language || row.original_language || '',
+        mobile_public_id:row.mobile_enabled && /^MOB-[A-F0-9]+$/.test(row.mobile_public_id) ? row.mobile_public_id : null,
+      }));
     }
     // Readers and the owner see the same enabled actions. The owner may
     // preview them, but the write and thread checks below remain in force.

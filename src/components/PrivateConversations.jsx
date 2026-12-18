@@ -1,3 +1,4 @@
+import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import React, { useState } from 'react';
 import { base44 } from '@/api/base44Client';
 import { useQuery } from '@tanstack/react-query';
@@ -5,10 +6,11 @@ import { motion } from 'framer-motion';
 import { MessageCircle, User } from 'lucide-react';
 import PrivateChat from '@/components/PrivateChat';
 
-export default function PrivateConversations({ currentUser }) {
+export default function PrivateConversations({ currentUser, embedded = false }) {
+  const t = useStudioTranslation();
   const [selectedConversation, setSelectedConversation] = useState(null);
 
-  const { data: messages = [], isLoading } = useQuery({
+  const { data: messages = [], isLoading, isError } = useQuery({
     queryKey: ['privateConversations', currentUser.session_id],
     queryFn: async () => {
       const sent = await base44.entities.PrivateMessage.filter({
@@ -83,13 +85,15 @@ export default function PrivateConversations({ currentUser }) {
     );
   }
 
+  if (isError) return <p role="alert" className="p-4 text-sm">{t('mim.author.error',{fr:'Action indisponible. Réessayez plus tard.',en:'Unavailable. Please try again later.'})}</p>;
+
   if (conversationList.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-full text-center p-8">
         <MessageCircle className="w-12 h-12 text-white mb-4" />
-        <p className="text-white text-sm">No conversations</p>
+        <p className="text-white text-sm">{t('social.private.none',{fr:'Aucune conversation',en:'No conversations'})}</p>
         <p className="text-white text-xs mt-2">
-          Click on a profile to start a conversation
+          {embedded ? t('mim.author.inboxEmpty',{fr:'Les messages privés de vos lecteurs apparaîtront ici.',en:'Private messages from readers will appear here.'}) : t('social.private.start',{fr:'Sélectionnez un profil pour démarrer une conversation.',en:'Click on a profile to start a conversation'})}
         </p>
       </div>
     );
@@ -131,6 +135,7 @@ export default function PrivateConversations({ currentUser }) {
 
       {selectedConversation && (
         <PrivateChat
+          embedded={embedded}
           isOpen={!!selectedConversation}
           onClose={() => setSelectedConversation(null)}
           otherUser={selectedConversation}
