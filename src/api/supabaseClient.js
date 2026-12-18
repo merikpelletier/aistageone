@@ -1,3 +1,4 @@
+import {registryFetch} from '@/lib/mimEvents';
 import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -13,6 +14,7 @@ export const supabase = createClient(
   supabaseUrl || 'https://invalid.supabase.local',
   supabasePublishableKey || 'missing-publishable-key',
   {
+    global:{fetch:registryFetch(supabaseUrl)},
     auth: {
       persistSession: true,
       autoRefreshToken: true,

@@ -1,3 +1,4 @@
+import {VaultMim} from '@/components/MimActions';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { base44 } from '@/api/base44Client';
@@ -130,6 +131,7 @@ export default function AssetInspector({ asset, userEmail, folders = [], onClose
 
         {/* Scrollable body */}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 space-y-5 pb-8">
+          <VaultMim asset={asset}/>
           <div>
             <input
               value={form.name}

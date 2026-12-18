@@ -1050,6 +1050,32 @@ export async function dispatch(message,{authenticate,challenge}){
   if(!ctx)return rpcResult(requestId,{isError:true,content:[{type:'text',text:'Connect your aistage one account to continue.'}],_meta:{'mcp/www_authenticate':[challenge]}});
   try{
     const data=await callTool(message.params?.name,message.params?.arguments||{},ctx);
+    // Record successful mutations only. Never retry a generation or a transaction.
+    if(process.env.MIM_REGISTRY_KEY && data && !Array.isArray(data) && typeof data==='object'){
+      const tool=message.params.name,args=message.params.arguments||{};
+      let event;
+      if(['generate_image','generate_speech','generate_video','get_audio_job'].includes(tool)){
+        const url=data.file_url||data.job?.file_url;
+        if(url)event={kind:'media',id:tool,url,model:args.model_key||data.model_key,
+          sources:(args.reference_shop_assets||[]).map(r=>r.asset_id)};
+      }else if(tool==='publish_vault_asset_to_shop'&&data.asset_id)event={kind:'listing',id:data.asset_id};
+      else if(['create_writer_record','update_writer_record'].includes(tool)&&data.id)
+        event={kind:'revision',table:writerSpecs[args.type].table,id:data.id};
+      else if(['create_creative_record','update_creative_record'].includes(tool)&&
+        ['vault_asset','author_story_project','story_set','story_character','dossier_page','character_sheet'].includes(args.type))
+        event={kind:'revision',table:args.type,id:data.id||args.id};
+      else if(tool.startsWith('fotoplay_')&&args.project_id)
+        event={kind:'revision',table:'author_story_project',id:args.project_id};
+      if(event)try{
+        const {register}=await import('../mediaRegistry.js');
+        const {registryKeys}=await import('../mim.js');
+        const entry=await register(ctx.db,ctx.user.id,event,registryKeys(process.env.MIM_REGISTRY_KEY));
+        if(event.kind==='media'){
+          data.mim_certificate=entry.certificate;
+          if(entry.signedUrl)data.mim_signed_url=entry.signedUrl;
+        }
+      }catch{data.mim_warning='MIM receipt unavailable. Do not repeat the original operation.';}
+    }
     const serialized=JSON.stringify(data??null);
     if(serialized.length>100000)bad('Result too large; request a narrower record');
     return rpcResult(requestId,{content:[{type:'text',text:serialized}]});

@@ -76,8 +76,8 @@ export default async function handler(req,res) {
     return res.end(`<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MIM · AISTAGE.ONE</title>
       <style>body{margin:10vh auto;padding:1rem;max-width:42rem;font:18px/1.6 system-ui;color:white;background:#111517}h1{color:#8aeddf}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
       <h1>MIM · AISTAGE.ONE</h1>
-      <label>Vérifier les métadonnées Actor / Verify Actor metadata<br><input id="image" type="file" accept="image/jpeg,image/png,image/webp"></label>
-      <p>L’image reste sur votre appareil. Seule la signature est envoyée. / Only the signed proof is sent.</p><pre id="mark" aria-live="polite"></pre>
+      <label>Vérifier un média MIM / Verify MIM media<br><input id="image" type="file" accept="image/jpeg,image/png,image/webp,audio/mpeg,audio/wav,video/mp4"></label>
+      <p>Le fichier reste sur votre appareil. Seule la signature est envoyée. / Only the signed proof is sent.</p><pre id="mark" aria-live="polite"></pre>
       <label>Vérifier un certificat public / Verify a public certificate<br><input type="file" accept=".json"></label>
       <pre aria-live="polite"></pre><script>
       const out=document.querySelector('pre:last-of-type');
@@ -88,7 +88,10 @@ export default async function handler(req,res) {
         try {
           if(!file||file.size>52428800)throw Error();
           const {readXmp}=await import('/mim-xmp.js');
-          const xmp=readXmp(new Uint8Array(await file.arrayBuffer()));
+          const {mediaInfo}=await import('/mim-media.js');
+          const bytes=new Uint8Array(await file.arrayBuffer());
+          const media=mediaInfo(bytes);
+          const xmp=media?(media.proof?media:null):readXmp(bytes);
           if(!xmp){mark.textContent='Aucune métadonnée MIM / No MIM metadata';return}
           const digest=await crypto.subtle.digest('SHA-256',xmp.normalized);
           const sha=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
@@ -97,15 +100,20 @@ export default async function handler(req,res) {
           const data=await res.json();
           if(file!==e.target.files[0])return;
           if(!data.valid||data.record.sha256!==sha)throw Error();
-          mark.textContent='Signature valide · Image intacte / Valid signature · Intact image — MIM Actor '+data.record.id+' · '+data.record.recordedAt;
-        }catch{mark.textContent='Image non vérifiée / Unverified image'}
+          mark.textContent='Signature valide · Média intact / Valid signature · Intact media — MIM '+(data.record.tool||'Actor')+' · '+data.record.id+' · '+data.record.recordedAt;
+        }catch{mark.textContent='Média non vérifié / Unverified media'}
       };
       document.querySelector('input[accept=".json"]').onchange=async e=>{
         out.textContent='…';
         try {
           const file=e.target.files[0];
           if(file.size>100000)throw Error();
-          const {record,proof}=JSON.parse(await file.text());
+          const {record,proof,details}=JSON.parse(await file.text());
+          if(details!==undefined){
+            const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(details)));
+            const sha=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+            if(sha!==record.sha256)throw Error();
+          }
           const res=await fetch('/api/mim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'verify',record,proof})});
           if(res.status===503){out.textContent='Service indisponible / Unavailable';return}
           const data=await res.json();
@@ -120,7 +128,7 @@ export default async function handler(req,res) {
     if(req.body?.action==='verifyActor') {
       try {
         const record=keys.check(req.body.proof);
-        if(record.schema!=='MIM/Actor/1'||keys.issue(record)!==req.body.proof)throw Error();
+        if(!['MIM/Actor/1','MIM/Media/1'].includes(record.schema)||keys.issue(record)!==req.body.proof)throw Error();
         return res.json({valid:true,record});
       } catch {return res.status(400).json({valid:false});}
     }
@@ -130,12 +138,23 @@ export default async function handler(req,res) {
         return res.json({valid:hash(record)===hash(req.body.record),record,publicKey:keys.publicKey});
       } catch { return res.status(400).json({valid:false}); }
     }
+    if(req.body?.action==='catalog') {
+      const {listing}=await import('../server/mediaRegistry.js');
+      const db=createClient(process.env.VITE_SUPABASE_URL,process.env.VITE_SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:false}});
+      const details=await listing(db,req.body.id);
+      const record={issuer:'AISTAGE.ONE',schema:'MIM/Listing/1',...details,checkedAt:new Date().toISOString(),scope:'Catalog metadata only'};
+      return res.json({record,proof:keys.issue(record),algorithm:'Ed25519',publicKey:keys.publicKey});
+    }
     const auth=req.headers.authorization||'';
     if(!auth.startsWith('Bearer ')) return res.status(401).end();
     const db=createClient(process.env.VITE_SUPABASE_URL,process.env.VITE_SUPABASE_PUBLISHABLE_KEY,
       {global:{headers:{Authorization:auth}},auth:{persistSession:false,autoRefreshToken:false}});
     const {data:{user}}=await db.auth.getUser(auth.slice(7));
     if(!user) return res.status(401).end();
+    if(req.body?.action==='register') {
+      const {register}=await import('../server/mediaRegistry.js');
+      return res.json(await register(db,user.id,req.body.event,keys));
+    }
     if(req.body?.action==='markActor'||req.body?.action==='actorReceipt') {
       const {markActor,actorReceipt}=await import('../server/actorMark.js');
       if(req.body.action==='markActor') return res.json(await markActor(db,user.id,req.body,keys));

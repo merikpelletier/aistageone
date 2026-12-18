@@ -96,6 +96,9 @@ export async function inspect(db,user,dossier,holder,keys) {
   for(let start=0;start<eligible.length;) {
     let end=start+1;
     while(end<eligible.length && end-start<30 && encodeURIComponent(eligible.slice(start,end+1).join(',')).length<4500) end++;
+    const listings=await checked(db.from('catalog_asset').select('id').eq('status','published')
+      .in('featured_image',eligible.slice(start,end)));
+    for(const item of listings)refs.ids.add(item.id);
     const rows=await checked(db.from('vault_asset').select('id,url,source_asset_id')
       .eq('created_by_id',user).in('url',eligible.slice(start,end)).order('id'));
     for(const {url,id,source_asset_id} of rows) {
@@ -125,6 +128,26 @@ export async function inspect(db,user,dossier,holder,keys) {
       } catch {actorRecords.push({id,missing:true});}
     }
   }
+  const mediaRecords=[];
+  if(keys&&urls.length&&db.storage) {
+    const {mediaEntry}=await import('./mediaRegistry.js');
+    const bucket=db.storage.from('media');
+    const stored=new Set();
+    for(let offset=0;;offset+=500){
+      const files=await checked(bucket.list(user+'/mim-media',{limit:500,offset,sortBy:{column:'name',order:'asc'}}));
+      for(const file of files)stored.add(file.name);
+      if(files.length<500)break;
+    }
+    const known=urls.filter(url=>stored.has(hash(url)+'.bin'));
+    for(let i=0;i<known.length;i+=8) {
+      const batch=await Promise.all(known.slice(i,i+8).map(url=>mediaEntry(db,user,url,keys)));
+      for(const item of batch){
+        if(!item)continue;
+        for(const source of item.details.sources||[])refs.ids.add(source);
+        mediaRecords.push({certificate:item.certificate,details:item.details});
+      }
+    }
+  }
   const sheets=await matches(db,'character_sheet','id,character_photos','id',refs.ids,'created_by_id',user);
   const characters=sheets.map(sheet=>{
     const sources=[...references(sheet.character_photos).ids];
@@ -143,5 +166,5 @@ export async function inspect(db,user,dossier,holder,keys) {
     'mobile_app_name','mobile_icon_192','mobile_icon_512','hide_text_on_cover'].map(key=>[key,dossier[key]]));
   return {holder,owner:user,dossierId:dossier.id,firstPublication:dossier.first_publication_date,
     externalReference:dossier.official_registration_reference,metadataHash:hash(metadata),
-    pages,media,characters,licenses,checks,review,...(actorRecords.length?{actorRecords}:{})};
+    pages,media,characters,licenses,checks,review,...(mediaRecords.length?{mediaRecords}:{}),...(actorRecords.length?{actorRecords}:{})};
 }

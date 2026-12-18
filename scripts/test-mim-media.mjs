@@ -1,0 +1,70 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash,randomBytes} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {mediaInfo} from '../public/mim-media.js';
+import {readXmp} from '../public/mim-xmp.js';
+import {registryKeys} from '../server/mim.js';
+import {baseline,register,signedCopy} from '../server/mediaRegistry.js';
+import {eventsFor,registryFetch} from '../src/lib/mimEvents.js';
+
+const keys=registryKeys(randomBytes(32).toString('base64'));
+const digest=buf=>createHash('sha256').update(buf).digest('hex');
+const image=await readFile(new URL('../public/actor-guides/portrait.webp',import.meta.url));
+for(const [format,input] of [
+  ['mp3',Buffer.from('fffb90000000000000000000','hex')],
+  ['mp3',Buffer.from('49443303000000000000fffb900000','hex')],
+  ['mp4',Buffer.from('000000106674797069736f6d00000000','hex')],
+  ['wav',Buffer.from('524946460c000000574156456461746100000000','hex')],
+  ['webp',image]
+])test('signed '+format+' metadata round trip '+input.length,()=>{
+  const original=Buffer.from(input);
+  const {bytes,certificate}=signedCopy(input,keys,'Studio','digest');
+  assert.deepEqual(input,original);
+  assert.equal(certificate.record.format,format);
+  const output=mediaInfo(bytes)||readXmp(bytes);
+  assert.equal(keys.check(output.proof).sha256,digest(output.normalized));
+  if(format!=='webp')assert.deepEqual(Buffer.from(output.normalized),input);
+  assert.throws(()=>signedCopy(bytes,keys,'Studio','digest'));
+});
+test('published register signature and unknown listing',()=>{
+  assert(baseline('1e1a4831-425e-4c5a-bf72-5bd09293af63')?.createdAt);
+  assert.equal(baseline('unknown'),null);
+});
+test('billing result preserved, identifier recorded only on completed purchase',()=>{
+  assert.deepEqual(eventsFor('/rest/v1/rpc/purchase_standard_asset',{}, {ok:true,already_owned:true}),[]);
+  assert.deepEqual(eventsFor('/rest/v1/rpc/purchase_standard_asset',{}, {ok:true,license_id:'l'}),[{kind:'acquisition',id:'l'}]);
+  assert.deepEqual(eventsFor('/functions/v1/generateMusic',{},{job:{status:'processing'}}),[]);
+  const [event]=eventsFor('/functions/v1/generateVideo',{prompt:'private text',reference_image_urls:['https://source']},{file_url:'https://output'});
+  assert.deepEqual(event.refs,['https://source']);assert(!JSON.stringify(event).includes('private text'));
+});
+test('register a file once, retain source, no external downloads',async()=>{
+  const files=new Map([['person/source.webp',image]]);
+  let uploaded=0;
+  const bucket={
+    getPublicUrl:p=>({data:{publicUrl:'https://unit.test/'+p}}),
+    download:async p=>files.has(p)?{data:new Blob([files.get(p)])}:{error:'missing'},
+    upload:async(p,b)=>{uploaded++;assert(!files.has(p));files.set(p,b);return {data:{}}}
+  };
+  const db={storage:{from:()=>bucket}};
+  const body={kind:'media',id:'Studio',url:'https://unit.test/person/source.webp'};
+  const first=await register(db,'person',body,keys);
+  assert(first.signedUrl);
+  const again=await register(db,'person',body,keys);
+  assert.equal(first.signedUrl,again.signedUrl);
+  assert.equal(uploaded,2);
+  const other=await register(db,'other',body,keys);
+  assert(!other.signedUrl);
+  assert.equal(other.certificate.record.schema,'MIM/Event/1');
+});
+test('a registry error never replays a paid operation',async()=>{
+  const old=globalThis.fetch;
+  try{
+    const calls=[];
+    globalThis.fetch=async url=>{calls.push(String(url));return calls.length===1?Response.json({ok:true,license_id:'lic'}):new Response('',{status:500});};
+    const url='https://example.org/rest/v1/rpc/purchase_standard_asset';
+    const response=await registryFetch('https://example.org')(url,{method:'POST',body:'{}',headers:{authorization:'Bearer test'}});
+    assert.equal((await response.json()).license_id,'lic');
+    assert.deepEqual(calls,[url,'/api/mim']);
+  }finally{globalThis.fetch=old;}
+});

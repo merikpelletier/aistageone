@@ -1,3 +1,4 @@
+import {MimWarnings} from '@/components/MimActions';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Toaster } from "@/components/ui/toaster"
@@ -218,6 +219,7 @@ function App() {
         <QueryClientProvider client={queryClientInstance}>
           <Router>
             <NavigationTracker />
+            <MimWarnings />
             <PlatformUtilities />
             <AuthenticatedApp />
           </Router>

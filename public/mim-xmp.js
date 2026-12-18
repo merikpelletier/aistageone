@@ -98,14 +98,14 @@ function container(bytes) {
   throw Error('Unsupported image container');
 }
 
-export function prepareXmp(bytes,id,date) {
+export function prepareXmp(bytes,id,date,tool='Actor') {
   const file=container(bytes);
-  if(!/^[a-f0-9]{24}$/.test(id)||!/^[-0-9TZ:.]+$/.test(date)||file.xml.includes(tag))throw Error('Invalid or existing MIM metadata');
+  if(!/^[a-zA-Z0-9_-]{1,48}$/.test(tool)||!/^[a-f0-9]{24}$/.test(id)||!/^[-0-9TZ:.]+$/.test(date)||file.xml.includes(tag))throw Error('Invalid or existing MIM metadata');
   const end=file.xml.lastIndexOf('</rdf:RDF>');
   if(end<0)throw Error('Unsupported XMP');
   const description='<rdf:Description rdf:about="" xmlns:mim="https://aistage.one/ns/mim/1.0/">'+
     '<mim:Identifier>'+id+'</mim:Identifier><mim:Issuer>AISTAGE.ONE</mim:Issuer>'+
-    '<mim:Tool>Actor</mim:Tool><mim:RegisteredAt>'+date+'</mim:RegisteredAt>'+tag+close+'</rdf:Description>';
+    '<mim:Tool>'+tool+'</mim:Tool><mim:RegisteredAt>'+date+'</mim:RegisteredAt>'+tag+close+'</rdf:Description>';
   const xml=file.xml.slice(0,end)+description+file.xml.slice(end);
   return {format:file.format,write:proof=>file.write(xml.replace(tag+close,tag+proof+close))};
 }

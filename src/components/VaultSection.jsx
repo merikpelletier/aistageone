@@ -1,3 +1,4 @@
+import {vaultEntry} from '@/components/MimActions';
 import React, { useState } from 'react';
 import { base44 } from '@/api/base44Client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -160,13 +161,21 @@ export default function VaultSection({ userEmail, onUsePrompt }) {
 
   const downloadAsset = async (asset) => {
     try {
-      const response = await fetch(asset.url);
+      let downloadUrl=asset.url;
+      if(asset.url?.startsWith('https://')&&!asset.url.includes('/mim-actor/')){
+        try{
+          const entry=await vaultEntry(asset);
+          if(entry.signedUrl)downloadUrl=entry.signedUrl;
+          else toast.info(t('mim.original',{fr:'Original téléchargé. Le reçu séparé est dans la fiche de la Voûte.',en:'Original download. Find the separate receipt in the Vault details.'}));
+        }catch{window.dispatchEvent(new Event('mim-registration-error'));}
+      }
+      const response = await fetch(downloadUrl);
       if (!response.ok) throw new Error('Download failed');
       const blob = await response.blob();
       const objectUrl = URL.createObjectURL(blob);
       const urlExtension = (() => {
         try {
-          const pathname = new URL(asset.url).pathname;
+          const pathname = new URL(downloadUrl).pathname;
           const match = pathname.match(/(\.[a-z0-9]{2,5})$/i);
           return match?.[1] || '';
         } catch {
