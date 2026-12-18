@@ -9,6 +9,7 @@ const fields = [
   ['bio', 'Afficher ma biographie', 'Show my biography'],
   ['works', 'Afficher mes autres publications', 'Show my other publications'],
   ['message', 'Permettre de m’écrire', 'Allow private messages'],
+  ['group', 'Activer le chat de groupe de cette publication', 'Enable group chat for this publication'],
   ['salon', 'Donner accès à mon salon privé', 'Allow access to my private chat'],
   ['follow', 'Permettre de me suivre', 'Allow readers to follow me'],
   ['links', 'Afficher mes liens personnels', 'Show my personal links'],

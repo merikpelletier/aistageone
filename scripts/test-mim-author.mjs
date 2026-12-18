@@ -134,3 +134,41 @@ test('other works include older public editions without MIM and omit private or 
   }
   assert.equal((await fixture({enabled:true,works:false},true,rows).run()).works,undefined);
 });
+
+test('each MIM has a separate group, with private replies scoped to a participant in that publication',async()=>{
+  const owner={id:'owner',email:profile.user_email};
+  const settings={enabled:true,group:true,salon:true,works:false,follow:false};
+  const dbRows={
+    dossier:['one','two'].map(id=>({id,mobile_enabled:true,status:'published',created_by_id:owner.id,appearance:{mimAuthor:settings}})),
+    member_profile:[{...profile,auth_user_id:'owner'},{auth_user_id:user.id,user_email:user.email,display_name:'Fan'}],
+    temporary_user:[],private_message:[],chat_message:[],salon_status:[],
+  };
+  const db={rpc:()=>({data:true}),from(table){
+    let rows=[...dbRows[table]];
+    const q={select:()=>q,eq:(key,v)=>{rows=rows.filter(r=>r[key]===v);return q;},or:()=>q,
+      order:()=>q,limit:()=>q,maybeSingle:()=>({data:rows[0]}),single:()=>({data:rows[0]}),
+      insert:item=>{const record={...item,id:'post'+dbRows[table].length};dbRows[table].push(record);rows=[record];return q;},
+      upsert:item=>{dbRows[table].push(item);return {data:null};},then:resolve=>resolve({data:rows})};
+    return q;
+  }};
+  const run=(caller,operation,extra={})=>authorAction(db,caller,{id:'one',operation,...extra});
+  assert.equal(await run(null,'group'),null);
+  assert.deepEqual(await run(user,'groupPost',{content:'Hello',salon:'two'}),{sent:true});
+  const feed=await run(owner,'group');
+  assert.equal(feed.messages[0].name,'Fan');
+  assert.doesNotMatch(JSON.stringify(feed),/@|session_id|created_by_id/);
+  assert.deepEqual(await run(owner,'group',{id:'two'}),{messages:[]});
+  const reply={postId:feed.messages[0].id,content:'Private'};
+  assert.equal(await run(owner,'chat',{...reply,id:'two'}),null);
+  assert.deepEqual(await run(owner,'chat',reply),{sent:true});
+  assert.equal((await run(user,'thread')).messages[0].content,'Private');
+  assert.equal((await run(owner,'thread',reply)).messages[0].mine,true);
+  assert.deepEqual(await run(owner,'group'),feed);
+  assert.equal(dbRows.private_message[0].to_session_id,'member_'+user.email);
+  dbRows.salon_status.push({id:'closed',salon:'mim_one',is_open:false});
+  assert.equal(await run(user,'groupPost',{content:'closed'}),null);
+  settings.group=false;
+  assert.equal((await run(user,'read')).group,false);
+  assert.equal(await run(user,'group',{id:'two'}),null);
+  assert.equal((await run(user,'thread')).messages.length,1);
+});

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { UserRound, ExternalLink, X, ArrowLeft, Mail, MessageCircle, UserPlus, UserCheck, Send, Link2, Eye, CheckCircle2 } from 'lucide-react';
+import { Users, UserRound, ExternalLink, X, ArrowLeft, Mail, MessageCircle, UserPlus, UserCheck, Send, Link2, Eye, CheckCircle2 } from 'lucide-react';
 import { Content as DialogContent } from '@radix-ui/react-dialog';
 import { Dialog, DialogPortal, DialogOverlay, DialogTitle } from '@/components/ui/dialog';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
@@ -33,10 +33,12 @@ export default function MimAuthorPanel({id,user,onClose}) {
   const language = useProfileLanguage(getPlatformLanguage);
   const [mode,setMode] = useState('');
   const [drafts,setDrafts] = useState({message:'',chat:''});
-  const draft = drafts[mode] || '';
+  const [peer,setPeer] = useState(null);
+  const draftKey = peer && mode==='chat' ? 'peer:'+peer.id : mode;
+  const draft = drafts[draftKey] || '';
   const changeDraft = event => {
     const value = event.target.value;
-    setDrafts(current=>({...current,[mode]:value}));
+    setDrafts(current=>({...current,[draftKey]:value}));
     setSent(false);
   };
   const log = useRef(null);
@@ -60,22 +62,26 @@ export default function MimAuthorPanel({id,user,onClose}) {
   const inbox = managing && mode==='inbox' && !!user?.email && (data.message || data.salon);
   const mailbox = useQuery({queryKey:['mimMailbox',user?.id],queryFn:()=>request('prepare'),
     enabled:!!inbox,retry:false,staleTime:Infinity,gcTime:0});
-  const thread = useQuery({queryKey:[...key,'chat'],queryFn:()=>request('thread'),
-    enabled:!owner && !!user && !!data?.salon && mode==='chat',refetchInterval:5000,retry:false,gcTime:0});
+  const group = mode==='group' && !!data?.group && !!user;
+  const reply = managing && mode==='chat' && data.group && peer;
+  const thread = useQuery({queryKey:[...key,group?'group':'chat',reply?.id],
+    queryFn:()=>group ? request('group') : request('thread',{postId:reply?.id}),
+    enabled:group || (!!user && !!data?.salon && mode==='chat' && (!owner || !!reply)),refetchInterval:3000,retry:false,gcTime:0});
   useEffect(()=>{
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   },[thread.data,mode]);
   const action = useMutation({
-    mutationFn:op=>request(op,op==='follow'?{active:!data.following}:{content:draft}),
+    mutationFn:op=>request(op==='group'?'groupPost':op,op==='follow'?{active:!data.following}:{content:draft,postId:reply?.id}),
     retry:false,
     onSuccess:(_,op)=>{
       if (op==='follow') return profile.refetch();
-      setDrafts(current=>({...current,[op]:''}));
-      if (op==='chat') return thread.refetch();
+      setDrafts(current=>({...current,[draftKey]:''}));
+      if (op==='chat' || op==='group') return thread.refetch();
       setSent(true);
     },
   });
-  const toggle = next => {
+  const toggle = (next,participant=null) => {
+    setPeer(participant);
     setMode(current=>current===next?'':next);
     setSent(false);
     action.reset();
@@ -89,10 +95,12 @@ export default function MimAuthorPanel({id,user,onClose}) {
       </div>
     </CollapsibleSection>
   ) : null;
-  const chat = mode==='chat' && data?.salon;
+  const chat = mode==='chat' && data?.salon && (!managing || reply);
   const writing = mode==='message' && data?.message;
-  const contact = !!user && (chat || writing);
-  const disabled = owner || action.isPending;
+  const contact = !!user && (chat || writing || group);
+  const disabled = preview || (owner && !reply && !group) || action.isPending;
+  const groupTitle = t('mim.author.group',{fr:'Chat de groupe',en:'Group chat'});
+  const groupHint = t('mim.author.groupHint',{fr:'Visible par les participants de cette publication',en:'Visible to participants in this publication'});
   const submit = event => {
     event.preventDefault();
     if (contact && !disabled && draft.trim()) action.mutate(mode);
@@ -103,7 +111,7 @@ export default function MimAuthorPanel({id,user,onClose}) {
   const salon = t('mim.author.salon',{fr:'Salon privé',en:'Private chat'});
   const send = t('mim.author.send',{fr:'Envoyer',en:'Send'});
   const back = t('mim.author.back',{fr:'Retour au profil',en:'Back to profile'});
-  const placeholder = t('mim.author.message',{fr:'Message privé',en:'Private message'});
+  const placeholder = group ? t('mim.author.groupInput',{fr:'Message au groupe',en:'Message to group'}) : t('mim.author.message',{fr:'Message privé',en:'Private message'});
   const unavailable = t('mim.author.error',{fr:'Action indisponible. Réessayez plus tard.',en:'Unavailable. Please try again later.'});
   return <Dialog open onOpenChange={open=>{if(!open)onClose();}}>
     <DialogPortal>
@@ -118,8 +126,8 @@ export default function MimAuthorPanel({id,user,onClose}) {
         }}
         onKeyDown={e=>e.stopPropagation()}>
         <div className="flex shrink-0 items-center gap-2 border-b border-white/10 px-3 py-2">
-          {(contact || inbox) && <button type="button" aria-label={back} className={iconButton} onClick={()=>toggle('')} disabled={action.isPending}><ArrowLeft size={20}/></button>}
-          <DialogTitle className="flex-1 pl-1 text-sm font-semibold tracking-wide">{inbox ? conversations : contact ? (chat ? salon : write) : about}</DialogTitle>
+          {(contact || inbox) && <button type="button" aria-label={reply ? groupTitle : back} className={iconButton} onClick={()=>toggle(reply?'group':'')} disabled={action.isPending}><ArrowLeft size={20}/></button>}
+          <DialogTitle className="flex-1 pl-1 text-sm font-semibold tracking-wide">{inbox ? conversations : group ? groupTitle : contact ? (chat ? salon : write) : about}</DialogTitle>
           {preview && <span className="flex items-center gap-1 rounded-full bg-teal-400/10 px-2 py-1 text-xs text-teal-300">
             <Eye size={14}/>{t('mim.author.previewBadge',{fr:'Aperçu',en:'Preview'})}
           </span>}
@@ -131,7 +139,7 @@ export default function MimAuthorPanel({id,user,onClose}) {
         {profile.isError ? <p className="p-5" role="alert">{unavailable}</p> : !data ? <p className="p-5">…</p> : inbox ? (
           <div key="inbox" className="relative isolate h-[min(65dvh,32rem)] min-h-0 overflow-hidden">
             {mailbox.isError ? <p role="alert" className="p-4">{unavailable}</p> : !mailbox.data ? <p className="p-4">…</p> :
-              <PrivateConversations key={user.id} embedded currentUser={{session_id:'member_'+user.email,identifier:data.name || 'MIM'}}/>}
+              <PrivateConversations key={user.id} embedded onOpenGroup={data.group && data.salon ? ()=>toggle('group') : undefined} currentUser={{session_id:'member_'+user.email,identifier:data.name || 'MIM'}}/>}
           </div>
         ) : !contact ? (
           <div key="profile" className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-4 pt-2 [scrollbar-width:thin] [color-scheme:dark] sm:px-6">
@@ -139,6 +147,9 @@ export default function MimAuthorPanel({id,user,onClose}) {
               <ProfilePresentation profile={{display_name:data.name,avatar_url:data.avatar,bio:data.bio}}/>
             </div>
             <div className="flex flex-wrap items-center gap-2 py-3">
+              {data.group && <button className={pill} disabled={action.isPending} onClick={()=>toggle('group')}>
+                <Users size={17} className="text-teal-300"/>{groupTitle}
+              </button>}
               {managing && (data.message || data.salon) && <button className={pill} onClick={()=>toggle('inbox')}>
                 <MessageCircle size={17} className="text-teal-300"/>{conversations}
               </button>}
@@ -175,20 +186,26 @@ export default function MimAuthorPanel({id,user,onClose}) {
               </div>
             </CollapsibleSection>}
           </div>
-        ) : chat ? (
-          <div key="chat" className="flex h-[min(62dvh,30rem)] min-h-0 flex-col">
+        ) : chat || group ? (
+          <div key={group?"group":"chat"} className="flex h-[min(62dvh,30rem)] min-h-0 flex-col">
             <div className="flex shrink-0 items-center gap-3 border-b border-white/10 px-4 py-3">
-              {data.avatar ? <img src={data.avatar} alt="" className="h-10 w-10 rounded-full object-cover"/> : <UserRound size={24}/>}
-              <span className="truncate font-light tracking-wide">{data.name}</span>
+              {group ? <Users size={24}/> : !reply && data.avatar ? <img src={data.avatar} alt="" className="h-10 w-10 rounded-full object-cover"/> : <UserRound size={24}/>}
+              <span className="text-sm font-light tracking-wide">{group ? groupHint : reply ? reply.name : data.name}</span>
             </div>
             <div ref={log} role="log" className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 [color-scheme:dark]">
               {thread.isError ? <p role="alert">{unavailable}</p> : thread.isLoading ? '…' : thread.data?.messages?.length ?
                 thread.data.messages.map((item,i)=><div key={i} className={'flex '+(item.mine?'justify-end':'justify-start')}>
-                  <p className={'max-w-[80%] whitespace-pre-wrap rounded-sm px-4 py-2 text-sm [overflow-wrap:anywhere] '+(item.mine?'bg-white/10 text-white':'bg-neutral-900 text-white/90')}>{item.content}</p>
+                  <div className={'max-w-[80%] rounded-lg px-4 py-2 text-sm [overflow-wrap:anywhere] '+(item.mine?'bg-teal-950 text-white':'bg-neutral-900 text-white/90')}>
+                    {group && <strong className="block text-xs text-teal-300">{item.name}{item.author && (language==='fr'?' · Auteur':' · Author')}</strong>}
+                    <p className="whitespace-pre-wrap">{item.content}</p>
+                    {group && managing && data.salon && !item.mine && <button type="button" disabled={action.isPending} className="flex min-h-10 items-center gap-2 text-xs text-teal-300" onClick={()=>toggle('chat',item)}>
+                      <Mail size={14}/>{t('mim.author.replyPrivate',{fr:'Répondre en privé',en:'Reply privately'})}
+                    </button>}
+                  </div>
                 </div>) :
                 <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-sm text-white/70">
                   <MessageCircle size={36} strokeWidth={1.4}/>
-                  {preview ? t('mim.author.chatPreview',{fr:'Aperçu du salon privé. Envoi désactivé.',en:'Private chat preview. Sending is disabled.'}) : t('mim.author.startChat',{fr:'Commencez la conversation',en:'Start the conversation'})}
+                  {group ? groupTitle : preview ? t('mim.author.chatPreview',{fr:'Aperçu du salon privé. Envoi désactivé.',en:'Private chat preview. Sending is disabled.'}) : t('mim.author.startChat',{fr:'Commencez la conversation',en:'Start the conversation'})}
                 </div>}
             </div>
             <form className="flex shrink-0 gap-2 border-t border-white/10 p-3" onSubmit={submit}>

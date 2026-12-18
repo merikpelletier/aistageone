@@ -1,6 +1,6 @@
 // Only display preferences live in the dossier. Identity comes from its owner.
 export const authorDefaults = {
-  enabled: false, bio: true, works: true, message: false, salon: false,
+  enabled: false, bio: true, works: true, message: false, salon: false, group: false,
   follow: true, links: true, publicationLinks: [],
 };
 
@@ -9,6 +9,7 @@ export function authorOptions(raw) {
   for (const key of Object.keys(options)) {
     if (typeof options[key] === 'boolean' && typeof raw?.[key] === 'boolean') options[key] = raw[key];
   }
+  if (raw?.group === undefined && raw?.salon === true) options.group = true;
   options.publicationLinks = Array.isArray(raw?.publicationLinks)
     ? raw.publicationLinks.map(item => ({ label: String(item?.label || ''), url: String(item?.url || '') })) : [];
   return options;

@@ -6,7 +6,7 @@ import { motion } from 'framer-motion';
 import { MessageCircle, User } from 'lucide-react';
 import PrivateChat from '@/components/PrivateChat';
 
-export default function PrivateConversations({ currentUser, embedded = false }) {
+export default function PrivateConversations({ currentUser, embedded = false, onOpenGroup }) {
   const t = useStudioTranslation();
   const [selectedConversation, setSelectedConversation] = useState(null);
 
@@ -95,6 +95,9 @@ export default function PrivateConversations({ currentUser, embedded = false }) 
         <p className="text-white text-xs mt-2">
           {embedded ? t('mim.author.inboxEmpty',{fr:'Les messages privés de vos lecteurs apparaîtront ici.',en:'Private messages from readers will appear here.'}) : t('social.private.start',{fr:'Sélectionnez un profil pour démarrer une conversation.',en:'Click on a profile to start a conversation'})}
         </p>
+        {onOpenGroup && <button className="mt-4 rounded-full border border-teal-300/40 px-4 py-3 text-sm text-teal-300" onClick={onOpenGroup}>
+          {t('mim.author.findParticipant',{fr:'Choisir un participant dans le groupe',en:'Choose a group participant'})}
+        </button>}
       </div>
     );
   }

@@ -31,7 +31,7 @@ async function ensureMailbox(db,user) {
 
 // Use the caller's existing permissions. Never accept an author ID, recipient or
 // profile fields from the reader, and never return a member session or email.
-export async function authorAction(db,user,{id,operation='read',language,content,active}) {
+export async function authorAction(db,user,{id,operation='read',language,content,active,postId}) {
   if (operation === 'prepare' && user?.email) {
     await ensureMailbox(db,user);
     return {ready:true};
@@ -48,7 +48,7 @@ export async function authorAction(db,user,{id,operation='read',language,content
     .eq('auth_user_id',dossier.created_by_id).maybeSingle());
   if (!profile) return null;
   const self = user?.id === dossier.created_by_id;
-  const target = profile.user_email;
+  let target = profile.user_email;
   const interactive = !self && !!target;
   const subscription = () => checked(db.from('profile_fan_subscription').select('id,status')
     .eq('created_by_id',user.id).eq('target_profile_id',target).eq('email',user.email)
@@ -71,6 +71,7 @@ export async function authorAction(db,user,{id,operation='read',language,content
     }
     // Readers and the owner see the same enabled actions. The owner may
     // preview them, but the write and thread checks below remain in force.
+    result.group = options.group;
     result.ownerPreview = self;
     result.showProfileLinks = options.links;
     result.message = !!target && options.message;
@@ -80,7 +81,45 @@ export async function authorAction(db,user,{id,operation='read',language,content
     return result;
   }
 
-  if (!interactive || !user?.email) return null;
+  if (!user?.email) return null;
+  const room = 'mim_'+dossier.id;
+  if (operation === 'group' || operation === 'groupPost') {
+    if (!options.group) return null;
+    const closed = await checked(db.from('salon_status').select('id')
+      .eq('salon',room).eq('is_open',false).limit(1).maybeSingle());
+    if (closed) return null;
+    if (operation === 'group') {
+      const rows = await checked(db.from('chat_message')
+        .select('id,created_by_id,sender_identifier,content,created_date')
+        .eq('salon',room).order('created_date',{ascending:false}).limit(50));
+      return {messages:rows.reverse().map(row=>({
+        id:row.id, name:row.sender_identifier, content:row.content,
+        mine:row.created_by_id===user.id, author:row.created_by_id===dossier.created_by_id,
+      }))};
+    }
+    if (typeof content!=='string' || !content.trim() || content.length>4000) return null;
+    const sender = await checked(db.from('member_profile').select('display_name')
+      .eq('auth_user_id',user.id).maybeSingle());
+    if (options.salon) await ensureMailbox(db,user);
+    await checked(db.from('chat_message').insert({salon:room,created_by_id:user.id,
+      sender_identifier:sender?.display_name || 'MIM',content:content.trim()}).select('id').single());
+    return {sent:true};
+  }
+
+  // A private reply starts from a verified post in this room. Never use a
+  // recipient, session or email supplied by the browser.
+  let recipientName = profile.display_name;
+  if (self && options.group && options.salon && ['thread','chat'].includes(operation)
+      && typeof postId==='string' && /^[a-zA-Z0-9_-]{1,128}$/.test(postId)) {
+    const post = await checked(db.from('chat_message').select('created_by_id')
+      .eq('salon',room).eq('id',postId).maybeSingle());
+    if (!post?.created_by_id || post.created_by_id===user.id) return null;
+    const recipient = await checked(db.from('member_profile').select('display_name,user_email')
+      .eq('auth_user_id',post.created_by_id).maybeSingle());
+    if (!recipient?.user_email || recipient.user_email===user.email) return null;
+    target = recipient.user_email;
+    recipientName = recipient.display_name;
+  } else if (!interactive) return null;
   if (operation === 'follow' && options.follow && typeof active === 'boolean') {
     const saved = await subscription();
     const table = db.from('profile_fan_subscription');
@@ -108,7 +147,7 @@ export async function authorAction(db,user,{id,operation='read',language,content
     await ensureMailbox(db,user);
     const sender = await checked(db.from('member_profile').select('display_name').eq('auth_user_id',user.id).maybeSingle());
     await checked(db.from('private_message').insert({created_by_id:user.id,from_session_id:from,to_session_id:to,
-      from_identifier:sender?.display_name || 'MIM',to_identifier:profile.display_name || 'MIM',
+      from_identifier:sender?.display_name || 'MIM',to_identifier:recipientName || 'MIM',
       content:content.trim(),read:false}).select('id').single());
     return {sent:true};
   }
