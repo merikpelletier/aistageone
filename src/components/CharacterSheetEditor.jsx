@@ -14,6 +14,7 @@ import { useAssistantTool } from '@/lib/AppContext';
 import CostumeWorkspace from '@/components/CostumeWorkspace';
 import AccessoryWorkspace from '@/components/AccessoryWorkspace';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
+import {mim} from '@/components/MimRegistry';
 import SaveToVaultModal from '@/components/studio/SaveToVaultModal';
 import { useAiPriceQuote } from '@/hooks/useAiPriceQuote';
 import { useAiModelOptions } from '@/hooks/useAiModelOptions';
@@ -352,6 +353,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
     title: initial.design.source_sheet_title || 'Reference sheet',
     source: initial.design.source_sheet_source || 'vault',
     sourceAssetId: initial.design.source_sheet_asset_id || null,
+    mimSources: initial.design.mim_sources || [],
   } : !sheet ? {
     url: typeof window !== 'undefined' ? new URL(DEFAULT_ACTOR_SHEET_PATH, window.location.origin).href : DEFAULT_ACTOR_SHEET_PATH,
     title: 'Neutral mannequin reference',
@@ -561,6 +563,32 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
   const photoCount = PHOTO_SLOTS.filter(({ key }) => photos[key]).length;
   const hasCharacterSource = sourceMode === 'sheet' ? Boolean(sourceSheet?.url) : sourceMode === 'description' ? Boolean(characterDescription.trim()) : photoCount > 0;
   const preview = generatedSheet || sourceSheet?.url || photos.front || photos.portrait || Object.values(photos)[0] || null;
+  const markId=url=>url?.match(/\/mim-actor\/([a-f0-9]{24})\.(?:png|jpeg|webp)$/)?.[1];
+  const previewMark=markId(preview);
+  async function registerImage(url,inputs) {
+    const sources=inputs.flatMap(input=>[input?.sourceAssetId,input?.source_asset_id,
+      ...(input?.mimSources||[]).map(item=>item.source_asset_id)]).filter(Boolean);
+    try {
+      const marked=await mim('markActor',undefined,{url,sources,model:effectiveModel,
+        parents:inputs.map(input=>markId(input?.url)).filter(Boolean)});
+      return {url:marked.file_url,mimSources:marked.sources.map(source_asset_id=>({source_asset_id}))};
+    } catch {
+      toast.warning(t('actor.markFailure',{fr:'Image créée sans métadonnées MIM vérifiées. L’original reste disponible.',en:'Image created without verified MIM metadata. The original remains available.'}),{duration:12000});
+      return {url,mimSources:sources.map(source_asset_id=>({source_asset_id}))};
+    }
+  }
+  async function downloadReceipt() {
+    try {
+      const certificate=await mim('actorReceipt',previewMark);
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([JSON.stringify(certificate,null,2)],{type:'application/json'}));
+      link.download='MIM-Actor-'+previewMark+'.json';
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    } catch {
+      toast.error(t('actor.receiptUnavailable',{fr:'Reçu indisponible pour ce compte.',en:'Receipt unavailable for this account.'}));
+    }
+  }
   const completion = [Boolean(name.trim()), hasCharacterSource, Boolean(Object.values(facialReferences).some((asset) => asset?.url) || lookReferences.length || accessories.trim() || transformationPrompt.trim()), Boolean(generatedSheet)].filter(Boolean).length;
 
   const addLookReference = (asset) => {
@@ -687,7 +715,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
         model_key: effectiveModel || undefined,
       });
       if (!response.data?.file_url) throw new Error(response.data?.error || 'Generation failed');
-      setSourceSheet({ url: response.data.file_url, title: 'Generated from description', source: 'generated', sourceAssetId: null });
+      setSourceSheet({ ...await registerImage(response.data.file_url,[]), title: 'Generated from description', source: 'generated', sourceAssetId: null });
       setSourceMode('sheet');
       setGeneratedSheet(null);
       toast.success('Character source generated. Now create the reference sheet below.');
@@ -727,8 +755,11 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
         sourceMode,
         transformationPrompt,
       }]);
-      setGeneratedSheet(response.data.file_url);
-      setSourceSheet({ url: response.data.file_url, title: 'Generated result', source: 'generated', sourceAssetId: null });
+      const inputs=sourceMode==='sheet'?[sourceSheet]:PHOTO_SLOTS.filter(({key})=>photos[key])
+        .map(({key})=>({...photoSources[key],url:photos[key]}));
+      const marked=await registerImage(response.data.file_url,[...inputs,...lookReferences]);
+      setGeneratedSheet(marked.url);
+      setSourceSheet({ ...marked, title: 'Generated result', source: 'generated', sourceAssetId: null });
       setSourceMode('sheet');
       setTransformationPrompt('');
       setPromptHistory([]);
@@ -753,6 +784,8 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
         source_sheet_title: sourceSheet?.title || null,
         source_sheet_source: sourceSheet?.source || null,
         source_sheet_asset_id: sourceSheet?.sourceAssetId || null,
+        mim_sources: sourceSheet?.mimSources || [],
+        mim_actor_id: previewMark || null,
         facial_references: facialReferences,
         look_references: lookReferences,
         costume_url: firstLookReference?.url || null,
@@ -852,6 +885,10 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
                 {generatedSheet && <div className="absolute left-4 top-4 flex items-center gap-2 rounded-full bg-emerald-400 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-black"><BadgeCheck size={14} />Generated</div>}
               </div>
               <div className="p-5">
+                {previewMark && <div className="mb-3 flex flex-wrap items-center gap-3 text-xs text-teal-200">
+                  <button type="button" className="underline" onClick={downloadReceipt}>{t('actor.receipt',{fr:'Télécharger le reçu MIM',en:'Download MIM receipt'})}</button>
+                  <a href="/api/mim" target="_blank" rel="noreferrer" className="underline">{t('actor.verify',{fr:'Vérifier les métadonnées',en:'Verify metadata'})}</a>
+                </div>}
                 <div className="flex items-end justify-between">
                   <div><p className="text-xs font-black uppercase tracking-[0.2em] text-white/35">Character</p><p className="mt-1 truncate text-2xl font-black">{name || 'Untitled'}</p></div>
                   <span className="text-sm font-black text-amber-300">{completion}/4</span>

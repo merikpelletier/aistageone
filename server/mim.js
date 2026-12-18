@@ -74,7 +74,7 @@ async function matches(db,table,fields,column,items,ownerField,user) {
   return rows;
 }
 
-export async function inspect(db,user,dossier,holder) {
+export async function inspect(db,user,dossier,holder,keys) {
   const refs=references(dossier);
   const pages=[];
   if(dossier.id) {
@@ -109,6 +109,22 @@ export async function inspect(db,user,dossier,holder) {
     for(const row of rows) if(row.source_asset_id) refs.ids.add(row.source_asset_id);
     media.push({urlHash:hash(url),vault:rows});
   }
+  // Resolve signed Actor receipts even when a sheet is used directly from a URL.
+  const actorRecords=[];
+  if(keys && urls.some(url=>url.includes('/mim-actor/'))) {
+    const root=db.storage.from('media').getPublicUrl(user+'/mim-actor/').data.publicUrl;
+    const {actorReceipt}=await import('./actorMark.js');
+    for(const url of urls) {
+      if(!url.startsWith(root)) continue;
+      const id=url.slice(root.length).match(/^([a-f0-9]{24})\.(?:jpeg|png|webp)$/)?.[1];
+      if(!id) continue;
+      try {
+        const entry=await actorReceipt(db,user,id,keys);
+        for(const asset of entry.provenance.declaredSources) refs.ids.add(asset);
+        actorRecords.push(entry);
+      } catch {actorRecords.push({id,missing:true});}
+    }
+  }
   const sheets=await matches(db,'character_sheet','id,character_photos','id',refs.ids,'created_by_id',user);
   const characters=sheets.map(sheet=>{
     const sources=[...references(sheet.character_photos).ids];
@@ -119,7 +135,7 @@ export async function inspect(db,user,dossier,holder) {
   const assets=await matches(db,'catalog_asset','id,owner_id','id',refs.ids);
   const licenses=await matches(db,'asset_license','id,asset_id,buyer_id,license_type,status,purchase_date,expiration_date','asset_id',refs.ids,'buyer_id',user);
   const checks=[...refs.ids].map(id=>({id,state:licenseState(id,user,assets,licenses)}));
-  const review=media.filter(m=>!m.vault.some(v=>v.source_asset_id)).length +
+  const review=actorRecords.filter(entry=>entry.missing).length + media.filter(m=>!m.vault.some(v=>v.source_asset_id)).length +
     characters.filter(c=>!c.sources.length).length + checks.filter(c=>c.state==='unknown').length;
   const metadata=Object.fromEntries(['id','title','subtitle','author_name','description','category','class',
     'access_level','access_model','original_language','audio_languages','subtitle_languages','content_rating',
@@ -127,5 +143,5 @@ export async function inspect(db,user,dossier,holder) {
     'mobile_app_name','mobile_icon_192','mobile_icon_512','hide_text_on_cover'].map(key=>[key,dossier[key]]));
   return {holder,owner:user,dossierId:dossier.id,firstPublication:dossier.first_publication_date,
     externalReference:dossier.official_registration_reference,metadataHash:hash(metadata),
-    pages,media,characters,licenses,checks,review};
+    pages,media,characters,licenses,checks,review,...(actorRecords.length?{actorRecords}:{})};
 }

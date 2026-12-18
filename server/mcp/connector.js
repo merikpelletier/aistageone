@@ -999,7 +999,19 @@ export async function callTool(name,args,ctx){
     case 'generate_character_sheet':{
       const urls=await referenceUrls(db,user,a.reference_asset_ids,projectUrl,a.reference_shop_assets);
       if(!urls.length)bad('At least one authorized reference image is required');
-      return invoke(db,'generateCharacterSheet',{source_mode:a.source_mode,reference_sheet_url:urls[0],angle_urls:urls,image_urls:urls,aspect_ratio:a.aspect_ratio||'3:4',prompt_override:a.prompt_override||'',model_key:a.model_key},a.request_id);
+      const result=await invoke(db,'generateCharacterSheet',{source_mode:a.source_mode,reference_sheet_url:urls[0],angle_urls:urls,image_urls:urls,aspect_ratio:a.aspect_ratio||'3:4',prompt_override:a.prompt_override||'',model_key:a.model_key},a.request_id);
+      if(!result?.file_url) return result;
+      try {
+        const {markActor}=await import('../actorMark.js');
+        const {registryKeys}=await import('../mim.js');
+        const marked=await markActor(db,user.id,{url:result.file_url,model:a.model_key,
+          sources:(a.reference_shop_assets||[]).map(r=>r.asset_id),
+          parents:urls.map(url=>url.match(/\/mim-actor\/([a-f0-9]{24})\.(?:png|jpeg|webp)$/)?.[1]).filter(Boolean)
+        },registryKeys(process.env.MIM_REGISTRY_KEY));
+        return {...result,file_url:marked.file_url,mim_certificate:marked.certificate};
+      } catch {
+        return {...result,mim_warning:'Original available without verified MIM metadata. Do not retry generation.'};
+      }
     }
     case 'generate_speech':{
       if(a.character_id)await getRow(db,user,'ai_pilot_characters',a.character_id);

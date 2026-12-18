@@ -11,7 +11,7 @@ export async function registry(db,user,body,keys) {
   if(action==='check') {
     const fields=['cover_image','cover_image_landscape','cover_video','cover_video_landscape','description'];
     for(const field of fields) if(typeof body.form?.[field]==='string') dossier[field]=body.form[field];
-    const {checks,review}=await inspect(db,user,dossier,holder);
+    const {checks,review}=await inspect(db,user,dossier,holder,keys);
     return {checks,review};
   }
   if(!dossier.id || dossier.created_by_id!==user) throw Error('Not owner');
@@ -54,7 +54,7 @@ export async function registry(db,user,body,keys) {
   }
   if(action!=='issue'||dossier.status!=='published'||!dossier.mobile_enabled||!dossier.mobile_public_id||
     (dossier.publish_until && Date.parse(dossier.publish_until)<=Date.now())) throw Error('Not published');
-  const provenance=await inspect(db,user,dossier,holder);
+  const provenance=await inspect(db,user,dossier,holder,keys);
   if(provenance.checks.some(row=>row.state==='inactive')) throw Error('Inactive license');
   const digest=hash(provenance);
   if(previous?.certificate.record.sha256===digest) return previous.certificate;
@@ -72,13 +72,35 @@ export default async function handler(req,res) {
   res.setHeader('Cache-Control','private, no-store');
   if(req.method==='GET') {
     res.setHeader('Content-Type','text/html; charset=utf-8');
-    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
     return res.end(`<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MIM · AISTAGE.ONE</title>
       <style>body{margin:10vh auto;padding:1rem;max-width:42rem;font:18px/1.6 system-ui;color:white;background:#111517}h1{color:#8aeddf}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
-      <h1>MIM · AISTAGE.ONE</h1><label>Vérifier un certificat public / Verify a public certificate<br><input type="file" accept=".json"></label>
+      <h1>MIM · AISTAGE.ONE</h1>
+      <label>Vérifier les métadonnées Actor / Verify Actor metadata<br><input id="image" type="file" accept="image/jpeg,image/png,image/webp"></label>
+      <p>L’image reste sur votre appareil. Seule la signature est envoyée. / Only the signed proof is sent.</p><pre id="mark" aria-live="polite"></pre>
+      <label>Vérifier un certificat public / Verify a public certificate<br><input type="file" accept=".json"></label>
       <pre aria-live="polite"></pre><script>
-      const out=document.querySelector('pre');
-      document.querySelector('input').onchange=async e=>{
+      const out=document.querySelector('pre:last-of-type');
+      const mark=document.getElementById('mark');
+      document.getElementById('image').onchange=async e=>{
+        const file=e.target.files[0];
+        mark.textContent='…';
+        try {
+          if(!file||file.size>52428800)throw Error();
+          const {readXmp}=await import('/mim-xmp.js');
+          const xmp=readXmp(new Uint8Array(await file.arrayBuffer()));
+          if(!xmp){mark.textContent='Aucune métadonnée MIM / No MIM metadata';return}
+          const digest=await crypto.subtle.digest('SHA-256',xmp.normalized);
+          const sha=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+          const res=await fetch('/api/mim',{method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({action:'verifyActor',proof:xmp.proof})});
+          const data=await res.json();
+          if(file!==e.target.files[0])return;
+          if(!data.valid||data.record.sha256!==sha)throw Error();
+          mark.textContent='Signature valide · Image intacte / Valid signature · Intact image — MIM Actor '+data.record.id+' · '+data.record.recordedAt;
+        }catch{mark.textContent='Image non vérifiée / Unverified image'}
+      };
+      document.querySelector('input[accept=".json"]').onchange=async e=>{
         out.textContent='…';
         try {
           const file=e.target.files[0];
@@ -95,6 +117,13 @@ export default async function handler(req,res) {
   if(req.method!=='POST') return res.status(405).end();
   try {
     const keys=registryKeys(process.env.MIM_REGISTRY_KEY);
+    if(req.body?.action==='verifyActor') {
+      try {
+        const record=keys.check(req.body.proof);
+        if(record.schema!=='MIM/Actor/1'||keys.issue(record)!==req.body.proof)throw Error();
+        return res.json({valid:true,record});
+      } catch {return res.status(400).json({valid:false});}
+    }
     if(req.body?.action==='verify') {
       try {
         const record=keys.check(req.body.proof);
@@ -107,6 +136,11 @@ export default async function handler(req,res) {
       {global:{headers:{Authorization:auth}},auth:{persistSession:false,autoRefreshToken:false}});
     const {data:{user}}=await db.auth.getUser(auth.slice(7));
     if(!user) return res.status(401).end();
+    if(req.body?.action==='markActor'||req.body?.action==='actorReceipt') {
+      const {markActor,actorReceipt}=await import('../server/actorMark.js');
+      if(req.body.action==='markActor') return res.json(await markActor(db,user.id,req.body,keys));
+      return res.json((await actorReceipt(db,user.id,req.body.id,keys)).certificate);
+    }
     return res.json(await registry(db,user.id,req.body,keys));
   } catch {return res.status(503).json({error:'MIM_REGISTRY_UNAVAILABLE'});}
 }
