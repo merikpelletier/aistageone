@@ -51,7 +51,7 @@ export default function ProfileLinksSection({ profile, isOwnProfile, userEmail }
           <div className="w-10 h-10 bg-blue-400/20 rounded-xl flex items-center justify-center lg:w-[8%] lg:aspect-square lg:h-auto lg:rounded-[20%]">
             <Link2 className="text-blue-400 w-1/2 h-1/2" />
           </div>
-          <p className="text-white text-xl font-bold uppercase tracking-wider lg:text-[1.15vw]">{t("Links", "Links")}</p>
+          <p className="text-white text-xl font-bold uppercase tracking-wider lg:text-[1.15vw]">{t("Links", { fr: "Liens", en: "Links" })}</p>
         </div>
         {isOwnProfile && (
           <button
@@ -102,7 +102,7 @@ export default function ProfileLinksSection({ profile, isOwnProfile, userEmail }
 
       {links.length === 0 && !editing && (
         <p className="text-white/40 text-sm py-2 lg:text-[0.72vw] lg:py-[0.5%]">
-          {isOwnProfile ? t('No links yet — click "Manage" to add your links.','No links yet — click "Manage" to add your links.') : t('No links yet.','No links yet.')}
+          {isOwnProfile ? t('No links yet — click "Manage" to add your links.','No links yet — click "Manage" to add your links.') : t("No links yet.", { fr: "Aucun lien pour le moment.", en: "No links yet." })}
         </p>
       )}
     </div>

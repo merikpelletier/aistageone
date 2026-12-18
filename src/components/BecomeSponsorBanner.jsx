@@ -1,9 +1,11 @@
+import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { Image, MessageSquare, User } from 'lucide-react';
 
 export default function BecomeSponsorBanner({ memberEmail }) {
+  const t = useStudioTranslation();
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -12,10 +14,10 @@ export default function BecomeSponsorBanner({ memberEmail }) {
     >
       <div className="max-w-5xl mx-auto">
         <h2 className="text-black font-extrabold text-2xl uppercase tracking-wide mb-1">
-          Become a Sponsor
+          {t("profile.public.BecomeASponsor", { fr: "Devenir commanditaire", en: "Become a Sponsor" })}
         </h2>
         <p className="text-black text-sm font-medium mb-6">
-          Choose how you'd like to reach our community.
+          {t("profile.public.ChooseHowYouDLikeToReachOurCommunity", { fr: "Choisissez comment rejoindre notre communauté.", en: "Choose how you'd like to reach our community." })}
         </p>
 
         <div className="flex flex-col gap-4">
@@ -29,8 +31,8 @@ export default function BecomeSponsorBanner({ memberEmail }) {
                 <Image size={24} className="text-white" strokeWidth={2} />
               </div>
               <div>
-                <h3 className="text-black font-bold text-base">Profile Banner</h3>
-                <p className="text-black/70 text-sm">Place your banner image on a member's profile page for a chosen duration.</p>
+                <h3 className="text-black font-bold text-base">{t("profile.public.ProfileBanner", { fr: "Bannière de profil", en: "Profile Banner" })}</h3>
+                <p className="text-black/70 text-sm">{t("profile.public.PlaceYourBannerImageOnAMemberSProfilePageForAChosenDuration", { fr: "Affichez votre bannière sur le profil d’un membre pendant la durée de votre choix.", en: "Place your banner image on a member's profile page for a chosen duration." })}</p>
               </div>
             </div>
 
@@ -38,7 +40,7 @@ export default function BecomeSponsorBanner({ memberEmail }) {
             <div className="rounded-xl overflow-hidden border border-black/10 bg-neutral-50">
               {/* Banner zone */}
               <div className="h-20 bg-gradient-to-r from-neutral-300 to-neutral-200 flex items-center justify-center relative">
-                <span className="text-neutral-500 text-xs font-bold uppercase tracking-widest">Your Banner Here</span>
+                <span className="text-neutral-500 text-xs font-bold uppercase tracking-widest">{t("profile.public.YourBannerHere", { fr: "Votre bannière ici", en: "Your Banner Here" })}</span>
               </div>
               {/* Profile row */}
               <div className="flex items-center gap-3 p-3 bg-white">
@@ -63,8 +65,8 @@ export default function BecomeSponsorBanner({ memberEmail }) {
                 <MessageSquare size={24} className="text-white" strokeWidth={2} />
               </div>
               <div>
-                <h3 className="text-black font-bold text-base">Promo Message</h3>
-                <p className="text-black/70 text-sm">Send a scheduled promotional message directly in one of our chat rooms.</p>
+                <h3 className="text-black font-bold text-base">{t("profile.public.PromoMessage", { fr: "Message promotionnel", en: "Promo Message" })}</h3>
+                <p className="text-black/70 text-sm">{t("profile.public.SendAScheduledPromotionalMessageDirectlyInOneOfOurChatRooms", { fr: "Planifiez la diffusion d’un message promotionnel dans un de nos salons de discussion.", en: "Send a scheduled promotional message directly in one of our chat rooms." })}</p>
               </div>
             </div>
 

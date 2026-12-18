@@ -1,3 +1,4 @@
+import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import React, { useState } from 'react';
 import { base44 } from '@/api/base44Client';
 import { useQuery } from '@tanstack/react-query';
@@ -25,11 +26,11 @@ import MerchantProfileSection from '@/components/MerchantProfileSection';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
 
-export default function MemberDashboard() {
+export default function MemberDashboard({ previewAsGuest, onTogglePreview }) {
+  const t = useStudioTranslation();
   const { user, isLoadingAuth } = useAuth();
   const [searchParams] = useSearchParams();
   const [showProfileEditor, setShowProfileEditor] = useState(false);
-  const [previewAsGuest, setPreviewAsGuest] = useState(false);
 
   const memberEmail = searchParams.get('email');
   const aiMemberId = searchParams.get('aiMemberId');
@@ -139,8 +140,8 @@ export default function MemberDashboard() {
     return (
       <div className="min-h-screen bg-black flex items-center justify-center px-6">
         <div className="text-center">
-          <h1 className="text-white text-2xl font-light">Profile not found</h1>
-          <p className="text-white/50 text-sm mt-2">This member profile is unavailable.</p>
+          <h1 className="text-white text-2xl font-light">{t("profile.public.ProfileNotFound", { fr: "Profil introuvable", en: "Profile not found" })}</h1>
+          <p className="text-white/50 text-sm mt-2">{t("profile.public.ThisMemberProfileIsUnavailable", { fr: "Ce profil est indisponible.", en: "This member profile is unavailable." })}</p>
         </div>
       </div>
     );
@@ -155,12 +156,12 @@ export default function MemberDashboard() {
   const bannerLink = profile?.custom_banner_link || null;
   const bannerInner = bannerUrl ? (
     <div className="relative h-[180px] sm:h-[220px] lg:h-[220px] overflow-hidden border border-white/10 bg-neutral-950">
-      <img src={bannerUrl} alt={`${profile?.display_name || 'Member'} banner`} className="absolute inset-0 h-full w-full object-cover" />
+      <img src={bannerUrl} alt={t("profile.public.MemberBanner", { fr: "Bannière du membre", en: "Member banner" })} className="absolute inset-0 h-full w-full object-cover" />
       <div className="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-transparent" />
       <div className="absolute inset-x-0 bottom-0 flex items-end gap-4 p-5 sm:p-6 lg:p-5">
         <div className="h-16 w-16 sm:h-20 sm:w-20 lg:h-20 lg:w-20 flex-shrink-0 overflow-hidden border border-white/30 bg-black">
           {profile?.avatar_url ? (
-            <img src={profile.avatar_url} alt={profile?.display_name || 'Member'} className="h-full w-full object-cover" />
+            <img src={profile.avatar_url} alt={profile?.display_name || t("profile.public.Member", { fr: "Membre", en: "Member" })} className="h-full w-full object-cover" />
           ) : (
             <div className="h-full w-full flex items-center justify-center text-2xl text-white/50">{(profile?.display_name || '?').charAt(0)}</div>
           )}
@@ -169,8 +170,8 @@ export default function MemberDashboard() {
           <h1 className="text-2xl sm:text-3xl lg:text-3xl font-light text-white drop-shadow-lg">{profile?.display_name}</h1>
           {profile?.title && <p className="mt-1 text-[10px] sm:text-xs lg:text-xs font-semibold uppercase tracking-[0.14em] text-white/75">{profile.title}</p>}
           <div className="mt-2 flex items-center gap-2">
-            {isMerchant && <span className="inline-block border border-white/40 bg-black/50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white">MERCHANT</span>}
-            {isAIProfile && <span className="inline-block border border-teal-300/60 bg-black/50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-teal-200">AI</span>}
+            {isMerchant && <span className="inline-block border border-white/40 bg-black/50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white">{t("profile.public.Merchant", { fr: "MARCHAND", en: "MERCHANT" })}</span>}
+            {isAIProfile && <span className="inline-block border border-teal-300/60 bg-black/50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-teal-200">{t("profile.public.Ai", { fr: "IA", en: "AI" })}</span>}
           </div>
         </div>
       </div>
@@ -188,14 +189,14 @@ export default function MemberDashboard() {
             onClick={() => base44.auth.logout('/')}
             className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.08em]"
           >
-            <LogOut size={11} /> Log out
+            <LogOut size={11} /> {t("profile.logout", { fr: "Déconnexion", en: "Log out" })}
           </button>
           <button
             type="button"
-            onClick={() => setPreviewAsGuest(v => !v)}
+            onClick={onTogglePreview}
             className="text-xs font-extrabold uppercase tracking-[0.14em]"
           >
-            {previewAsGuest ? 'Exit Stage' : 'Your Stage'}
+            {previewAsGuest ? t("profile.exitStage", { fr: "Retour à mon compte", en: "Exit Stage" }) : t("profile.stage", { fr: "Voir mon profil public", en: "Your Stage" })}
           </button>
         </div>
       )}
@@ -224,23 +225,23 @@ export default function MemberDashboard() {
         {!effectiveIsOwnProfile && viewingEmail && (
           <>
             <div className="px-4 pt-4 lg:mx-auto lg:max-w-[1500px] lg:px-6 lg:pt-5">
-              <CollapsibleSection label="Published Work" accent="work" defaultOpen>
+              <CollapsibleSection label={t("profile.public.PublishedWork", { fr: "Publications", en: "Published Work" })} accent="work" defaultOpen>
                 {!dossiersLoading && dossiers.length > 0 ? (
                   <DossierGallery dossiers={dossiers} ratingsMap={ratingsMap} commentsMap={commentsMap} campaignsMap={campaignsMap} />
                 ) : (
-                  <p className="text-white/40 text-sm py-4">No published work yet.</p>
+                  <p className="text-white/40 text-sm py-4">{t("profile.public.NoPublishedWorkYet", { fr: "Aucune publication pour le moment.", en: "No published work yet." })}</p>
                 )}
               </CollapsibleSection>
             </div>
 
             <div className="px-4 pt-2 columns-1 sm:columns-2 lg:mx-auto lg:max-w-[1500px] lg:columns-3 gap-4 lg:px-6 lg:gap-4">
-              <CollapsibleSection label="Presentation" accent="presentation" defaultOpen><ProfilePresentation profile={profile} user={presentationUser} /></CollapsibleSection>
-              {profile?.images && profile.images.length > 0 && <CollapsibleSection label="Gallery" accent="gallery" defaultOpen><ProfileGallery profile={profile} /></CollapsibleSection>}
-              <CollapsibleSection label="Fans & Sponsors" accent="fans" defaultOpen><ProfileFansSponsors profile={profile} user={presentationUser} /></CollapsibleSection>
-              <CollapsibleSection label="Become a Sponsor" accent="sponsor" defaultOpen><BecomeSponsorBanner memberEmail={viewingEmail} /></CollapsibleSection>
-              <CollapsibleSection label="Contact" accent="contact" defaultOpen><MemberContactForm memberEmail={viewingEmail} memberName={profile?.display_name} aiMemberId={isAIProfile ? aiMemberId : null} /></CollapsibleSection>
-              <CollapsibleSection label="Links" accent="links" defaultOpen><ProfileLinksSection profile={profile} isOwnProfile={effectiveIsOwnProfile} userEmail={viewingEmail} /></CollapsibleSection>
-              <CollapsibleSection label="Series" accent="series"><MemberSeriesParticipation userEmail={viewingEmail} /></CollapsibleSection>
+              <CollapsibleSection label={t("profile.public.Presentation", { fr: "Présentation", en: "Presentation" })} accent="presentation" defaultOpen><ProfilePresentation profile={profile} user={presentationUser} /></CollapsibleSection>
+              {profile?.images && profile.images.length > 0 && <CollapsibleSection label={t("profile.public.Gallery", { fr: "Galerie", en: "Gallery" })} accent="gallery" defaultOpen><ProfileGallery profile={profile} /></CollapsibleSection>}
+              <CollapsibleSection label={t("profile.public.FansSponsors", { fr: "Admirateurs et commanditaires", en: "Fans & Sponsors" })} accent="fans" defaultOpen><ProfileFansSponsors profile={profile} user={presentationUser} /></CollapsibleSection>
+              <CollapsibleSection label={t("profile.public.BecomeASponsor", { fr: "Devenir commanditaire", en: "Become a Sponsor" })} accent="sponsor" defaultOpen><BecomeSponsorBanner memberEmail={viewingEmail} /></CollapsibleSection>
+              <CollapsibleSection label={t("profile.public.Contact", { fr: "Contact", en: "Contact" })} accent="contact" defaultOpen><MemberContactForm memberEmail={viewingEmail} memberName={profile?.display_name} aiMemberId={isAIProfile ? aiMemberId : null} /></CollapsibleSection>
+              <CollapsibleSection label={t("profile.public.Links", { fr: "Liens", en: "Links" })} accent="links" defaultOpen><ProfileLinksSection profile={profile} isOwnProfile={effectiveIsOwnProfile} userEmail={viewingEmail} /></CollapsibleSection>
+              <CollapsibleSection label={t("profile.public.Series", { fr: "Séries", en: "Series" })} accent="series"><MemberSeriesParticipation userEmail={viewingEmail} /></CollapsibleSection>
             </div>
           </>
         )}

@@ -1,7 +1,9 @@
+import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import React from 'react';
 import { User } from 'lucide-react';
 
 export default function ProfilePresentation({ profile, user }) {
+  const t = useStudioTranslation();
   const displayName = profile?.display_name || user?.full_name || '?';
 
   return (
@@ -17,7 +19,7 @@ export default function ProfilePresentation({ profile, user }) {
         <h2 className="text-white text-3xl font-light tracking-tight">{displayName}</h2>
         {profile?.is_ai_generated && (
           <span className="border border-teal-400/50 text-teal-300 text-[10px] font-semibold uppercase tracking-[0.12em] px-2 py-1">
-            AI GENERATED
+            {t("profile.public.AiGenerated", { fr: "GÉNÉRÉ PAR IA", en: "AI GENERATED" })}
           </span>
         )}
       </div>

@@ -1,3 +1,4 @@
+import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
@@ -5,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/api/base44Client';
 
 export default function MerchantProfileSection({ profileKey }) {
+  const t = useStudioTranslation();
   const { data: promotions = [], isLoading } = useQuery({
     queryKey: ['merchant-promotions', profileKey],
     enabled: !!profileKey,
@@ -47,11 +49,11 @@ export default function MerchantProfileSection({ profileKey }) {
         id: promotion.id,
         kind: 'giftshop',
         image: product.image_url,
-        eyebrow: product.product_type || product.category || 'Gift Shop',
+        eyebrow: product.product_type || product.category || t("profile.public.GiftShop", { fr: "Boutique de cadeaux", en: "Gift Shop" }),
         title: product.name,
         description: product.description,
         price: product.price,
-        button: promotion.button_label || 'View Product',
+        button: promotion.button_label || t("profile.public.ViewProduct", { fr: "Voir le produit", en: "View Product" }),
         href: `/ProductDetail?id=${encodeURIComponent(product.id)}`,
         external: false,
       };
@@ -65,7 +67,7 @@ export default function MerchantProfileSection({ profileKey }) {
       title: promotion.title,
       description: promotion.description,
       price: null,
-      button: promotion.button_label || 'View',
+      button: promotion.button_label || t("profile.public.View", { fr: "Voir", en: "View" }),
       href: promotion.destination_url,
       external: promotion.open_in_new_tab !== false,
     };
@@ -77,8 +79,8 @@ export default function MerchantProfileSection({ profileKey }) {
     <section className="px-4 pt-5 pb-2">
       <div className="flex items-end justify-between gap-4 mb-3">
         <div>
-          <p className="text-white/40 text-[10px] uppercase tracking-[0.22em]">Merchant</p>
-          <h2 className="text-white text-lg font-semibold tracking-tight">Shop & Promotions</h2>
+          <p className="text-white/40 text-[10px] uppercase tracking-[0.22em]">{t("profile.public.Merchant", { fr: "Marchand", en: "Merchant" })}</p>
+          <h2 className="text-white text-lg font-semibold tracking-tight">{t("profile.public.ShopPromotions", { fr: "Boutique et promotions", en: "Shop & Promotions" })}</h2>
         </div>
       </div>
 

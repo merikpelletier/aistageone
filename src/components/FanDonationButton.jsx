@@ -1,9 +1,11 @@
+import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import React, { useEffect, useState } from 'react';
 import { base44 } from '@/api/base44Client';
 import { HeartHandshake, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function FanDonationButton({ creatorEmail }) {
+  const t = useStudioTranslation();
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState('10');
   const [settings, setSettings] = useState(null);
@@ -22,7 +24,7 @@ export default function FanDonationButton({ creatorEmail }) {
     if (params.get('donation') !== 'success' || !sessionId) return;
     base44.functions.invoke('fan-donations', { action: 'verify-session', session_id: sessionId })
       .then((res) => {
-        if (res.data?.paid) toast.success('Thank you. Your donation was received.');
+        if (res.data?.paid) toast.success(t("profile.public.ThankYouYourDonationWasReceived", { fr: "Merci ! Votre don a été reçu.", en: "Thank you. Your donation was received." }));
       })
       .catch(() => {});
   }, []);
@@ -30,7 +32,7 @@ export default function FanDonationButton({ creatorEmail }) {
   const donate = async () => {
     const value = Number(amount);
     if (!Number.isFinite(value) || value <= 0) {
-      toast.error('Enter a valid donation amount.');
+      toast.error(t("profile.public.EnterAValidDonationAmount", { fr: "Saisissez un montant valide.", en: "Enter a valid donation amount." }));
       return;
     }
     setBusy(true);
@@ -41,9 +43,9 @@ export default function FanDonationButton({ creatorEmail }) {
         amount_cents: Math.round(value * 100),
       });
       if (res.data?.url) window.location.assign(res.data.url);
-      else toast.error(res.data?.error || 'Unable to start donation.');
+      else toast.error(res.data?.error || t("profile.public.UnableToStartDonation", { fr: "Impossible de lancer le don.", en: "Unable to start donation." }));
     } catch (error) {
-      toast.error(error.message || 'Unable to start donation.');
+      toast.error(error.message || t("profile.public.UnableToStartDonation", { fr: "Impossible de lancer le don.", en: "Unable to start donation." }));
     } finally {
       setBusy(false);
     }
@@ -59,7 +61,7 @@ export default function FanDonationButton({ creatorEmail }) {
         className="flex items-center gap-2 px-3 py-1.5 bg-white/10 border border-white/30 text-white text-xs font-medium rounded-lg hover:bg-white/20 transition-colors"
       >
         <HeartHandshake size={13} />
-        Donate
+        {t("profile.public.Donate", { fr: "Faire un don", en: "Donate" })}
       </button>
     );
   }
@@ -71,8 +73,8 @@ export default function FanDonationButton({ creatorEmail }) {
     <div className="w-full max-w-sm border border-white/15 bg-neutral-950 p-4 text-white">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold">Support this creator</p>
-          <p className="mt-1 text-xs text-white/45">One-time donation · CAD</p>
+          <p className="text-sm font-semibold">{t("profile.public.SupportThisCreator", { fr: "Soutenir ce créateur", en: "Support this creator" })}</p>
+          <p className="mt-1 text-xs text-white/45">{t("profile.public.OneTimeDonationCad", { fr: "Don ponctuel · CAD", en: "One-time donation · CAD" })}</p>
         </div>
         <button type="button" onClick={() => setOpen(false)} className="text-white/50 hover:text-white">
           <X size={16} />
@@ -93,7 +95,7 @@ export default function FanDonationButton({ creatorEmail }) {
       </div>
 
       <label className="mt-3 block text-xs text-white/60">
-        Amount
+        {t("profile.public.Amount", { fr: "Montant", en: "Amount" })}
         <div className="mt-1 flex items-center border border-white/15 bg-black">
           <span className="px-3 text-white/45">$</span>
           <input
@@ -116,7 +118,7 @@ export default function FanDonationButton({ creatorEmail }) {
         className="mt-3 flex w-full items-center justify-center gap-2 bg-white px-4 py-2.5 text-sm font-semibold text-black disabled:opacity-50"
       >
         {busy ? <Loader2 size={15} className="animate-spin" /> : <HeartHandshake size={15} />}
-        {busy ? 'Opening checkout…' : 'Donate securely'}
+        {busy ? t("profile.public.OpeningCheckout", { fr: "Ouverture du paiement…", en: "Opening checkout…" }) : t("profile.public.DonateSecurely", { fr: "Faire un don sécurisé", en: "Donate securely" })}
       </button>
     </div>
   );

@@ -1,3 +1,4 @@
+import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import React, { useState, useEffect } from 'react';
 import { base44 } from '@/api/base44Client';
 import { Heart } from 'lucide-react';
@@ -5,6 +6,7 @@ import { Heart } from 'lucide-react';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function FanSubscribeButton({ memberEmail }) {
+  const t = useStudioTranslation();
   const [fanCount, setFanCount] = useState(0);
   const [myRecord, setMyRecord] = useState(null);
   const [showForm, setShowForm] = useState(false);
@@ -30,8 +32,8 @@ export default function FanSubscribeButton({ memberEmail }) {
 
   const handleSubscribe = async () => {
     setError('');
-    if (!email.trim()) { setError('Please enter your email address.'); return; }
-    if (!EMAIL_RE.test(email.trim())) { setError('Invalid email address.'); return; }
+    if (!email.trim()) { setError(t("profile.public.PleaseEnterYourEmailAddress", { fr: "Veuillez saisir votre adresse courriel.", en: "Please enter your email address." })); return; }
+    if (!EMAIL_RE.test(email.trim())) { setError(t("profile.public.InvalidEmailAddress", { fr: "Adresse courriel invalide.", en: "Invalid email address." })); return; }
 
     setLoading(true);
     try {
@@ -88,7 +90,7 @@ export default function FanSubscribeButton({ memberEmail }) {
       <button
         onClick={handleUnsubscribe}
         disabled={loading}
-        title="Unsubscribe"
+        title={t("profile.public.Unsubscribe", { fr: "Se désabonner", en: "Unsubscribe" })}
         className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600 text-white text-xs font-medium rounded-lg hover:bg-red-700 disabled:opacity-50 transition-colors"
       >
         <Heart size={13} fill="white" />
@@ -106,7 +108,7 @@ export default function FanSubscribeButton({ memberEmail }) {
             value={email}
             onChange={e => { setEmail(e.target.value); setError(''); }}
             onKeyDown={e => e.key === 'Enter' && handleSubscribe()}
-            placeholder="your@email.com"
+            placeholder={t("profile.public.YourEmailCom", { fr: "votre@courriel.ca", en: "your@email.com" })}
             className="text-xs border border-black/30 rounded-lg px-2.5 py-1.5 outline-none focus:border-red-500 w-44"
             autoFocus
           />

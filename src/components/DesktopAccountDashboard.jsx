@@ -31,7 +31,7 @@ export default function DesktopAccountDashboard({
   return (
     <div className="min-h-screen w-full bg-black pb-10 text-white">
       <div className="flex h-7 w-full items-center justify-end bg-yellow-400 px-7">
-        <button onClick={onPreview} className="text-[15px] font-black uppercase leading-none tracking-[0.18em] text-black">{t("profile.stage", "Your Stage")}</button>
+        <button onClick={onPreview} className="text-[15px] font-black uppercase leading-none tracking-[0.18em] text-black">{t("profile.stage", { fr: "Voir mon profil public", en: "Your Stage" })}</button>
       </div>
 
       <main className="mx-auto w-full max-w-[1840px] px-6 py-5 xl:px-8">

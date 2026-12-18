@@ -1,9 +1,11 @@
+import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Edit3 } from 'lucide-react';
 import CampaignBanner from '@/components/CampaignBanner';
 
 function DossierCard({ dossier, ratingsMap, commentsMap, campaignsMap, ownerMode = false }) {
+  const t = useStudioTranslation();
   const campaign = campaignsMap?.[dossier.id];
 
   return (
@@ -23,7 +25,7 @@ function DossierCard({ dossier, ratingsMap, commentsMap, campaignsMap, ownerMode
             {dossier.category && <p className="mt-1 text-[10px] uppercase tracking-[0.12em] text-white/55 line-clamp-1 lg:text-[0.52vw] lg:mt-[1%]">{dossier.category}</p>}
             <div className="mt-2 flex gap-3 text-[10px] text-white/60 lg:mt-[2%] lg:gap-[5%] lg:text-[0.52vw]">
               {ratingsMap[dossier.id]?.count > 0 && <span>★ {ratingsMap[dossier.id].avg.toFixed(1)}</span>}
-              {commentsMap[dossier.id] > 0 && <span>Comments {commentsMap[dossier.id]}</span>}
+              {commentsMap[dossier.id] > 0 && <span>{t("profile.public.Comments", { fr: "Commentaires", en: "Comments" })} {commentsMap[dossier.id]}</span>}
             </div>
           </div>
         </div>
@@ -35,7 +37,7 @@ function DossierCard({ dossier, ratingsMap, commentsMap, campaignsMap, ownerMode
           className="absolute right-2 top-2 z-20 flex items-center gap-1.5 border border-white/25 bg-black/85 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-white hover:border-white/60"
           onClick={(e) => e.stopPropagation()}
         >
-          <Edit3 size={11} /> Edit
+          <Edit3 size={11} /> {t("profile.public.Edit", { fr: "Modifier", en: "Edit" })}
         </Link>
       )}
     </div>

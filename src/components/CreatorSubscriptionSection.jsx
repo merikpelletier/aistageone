@@ -151,13 +151,13 @@ export default function CreatorSubscriptionSection({ creatorEmail, isOwnProfile 
             <LockKeyhole size={19} className="text-red-500" />
           </div>
           <div className="flex-1">
-            <p className="text-white text-lg font-semibold">{t("Annual subscription", "Annual subscription")}</p>
-            <p className="text-white/55 text-sm mt-1">{t("Access this creator's subscriber-only publications for one year.", "Access this creator's subscriber-only publications for one year.")}</p>
-            {formattedPrice && <p className="text-white text-2xl font-light mt-3">{formattedPrice}<span className="text-white/45 text-sm">{t(" / year", " / year")}</span></p>}
+            <p className="text-white text-lg font-semibold">{t("Annual subscription", { fr: "Abonnement annuel", en: "Annual subscription" })}</p>
+            <p className="text-white/55 text-sm mt-1">{t("Access this creator's subscriber-only publications for one year.", { fr: "Accédez pendant un an aux publications réservées aux abonnés de ce créateur.", en: "Access this creator's subscriber-only publications for one year." })}</p>
+            {formattedPrice && <p className="text-white text-2xl font-light mt-3">{formattedPrice}<span className="text-white/45 text-sm">{t(" / year", { fr: " / an", en: " / year" })}</span></p>}
           </div>
         </div>
         <button onClick={subscribe} disabled={busy || activeSubscription} className="mt-4 w-full py-3 bg-white text-black font-semibold disabled:opacity-60">
-          {busy ? t('Opening…','Opening…') : activeSubscription ? t('Subscribed','Subscribed') : t('Subscribe for one year','Subscribe for one year')}
+          {busy ? t("Opening…", { fr: "Ouverture…", en: "Opening…" }) : activeSubscription ? t("Subscribed", { fr: "Abonnement actif", en: "Subscribed" }) : t("Subscribe for one year", { fr: "S’abonner pour un an", en: "Subscribe for one year" })}
         </button>
       </div>
     );

@@ -28,6 +28,10 @@ export default function MemberDashboardResponsive() {
   const isAIProfile = !!aiMemberId;
   const viewingEmail = isAIProfile ? `ai-member:${aiMemberId}` : (memberEmail || user?.email);
   const isOwnProfile = !isAIProfile && (!memberEmail || memberEmail === user?.email);
+  useEffect(() => {
+    setPreviewAsGuest(false);
+  }, [viewingEmail]);
+
   const useNewDesktop = isDesktop && isOwnProfile && !previewAsGuest;
 
   const { data: profile, isLoading: profileLoading } = useQuery({
@@ -97,7 +101,7 @@ export default function MemberDashboardResponsive() {
   if (!isDesktop || !isOwnProfile || previewAsGuest) {
     return (
       <>
-        <LegacyMemberDashboard />
+        <LegacyMemberDashboard previewAsGuest={previewAsGuest} onTogglePreview={() => setPreviewAsGuest(value => !value)} />
       </>
     );
   }
@@ -116,7 +120,7 @@ export default function MemberDashboardResponsive() {
   }
 
   if (!profile) {
-    return <LegacyMemberDashboard />;
+    return <LegacyMemberDashboard previewAsGuest={previewAsGuest} onTogglePreview={() => setPreviewAsGuest(value => !value)} />;
   }
 
   return (

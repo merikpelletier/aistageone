@@ -1,3 +1,4 @@
+import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import React, { useState } from 'react';
 import { base44 } from '@/api/base44Client';
 import { useMutation } from '@tanstack/react-query';
@@ -5,6 +6,7 @@ import { Send } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 export default function MemberContactForm({ memberEmail, memberName, aiMemberId = null }) {
+  const t = useStudioTranslation();
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -60,19 +62,19 @@ export default function MemberContactForm({ memberEmail, memberName, aiMemberId 
       animate={{ opacity: 1, y: 0 }}
       className="bg-white border-2 border-black rounded-lg p-6"
     >
-      <h3 className="text-black text-2xl font-semibold mb-1">Get in Touch</h3>
-      <p className="text-black text-sm mb-6">Send a message to {memberName}</p>
+      <h3 className="text-black text-2xl font-semibold mb-1">{t("profile.public.GetInTouch", { fr: "Prendre contact", en: "Get in Touch" })}</h3>
+      <p className="text-black text-sm mb-6">{t("profile.public.SendAMessageTo", { fr: "Envoyer un message à", en: "Send a message to" })} {memberName}</p>
 
       {submitted ? (
         <div className="bg-green-100 border border-green-600 text-green-800 p-4 rounded text-center">
-          ✓ Message sent successfully!
+          {t("profile.public.MessageSentSuccessfully", { fr: "✓ Message envoyé !", en: "✓ Message sent successfully!" })}
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <input
               type="text"
-              placeholder="Your Name"
+              placeholder={t("profile.public.YourName", { fr: "Votre nom", en: "Your Name" })}
               value={formData.name}
               onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
               className="col-span-1 bg-yellow-50 border-2 border-black/20 rounded p-3 text-black placeholder:text-black focus:outline-none focus:border-black"
@@ -80,7 +82,7 @@ export default function MemberContactForm({ memberEmail, memberName, aiMemberId 
             />
             <input
               type="email"
-              placeholder="Your Email"
+              placeholder={t("profile.public.YourEmail", { fr: "Votre courriel", en: "Your Email" })}
               value={formData.email}
               onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
               className="col-span-1 bg-yellow-50 border-2 border-black/20 rounded p-3 text-black placeholder:text-black focus:outline-none focus:border-black"
@@ -90,7 +92,7 @@ export default function MemberContactForm({ memberEmail, memberName, aiMemberId 
 
           <input
             type="text"
-            placeholder="Subject"
+            placeholder={t("profile.public.Subject", { fr: "Objet", en: "Subject" })}
             value={formData.subject}
             onChange={(e) => setFormData(prev => ({ ...prev, subject: e.target.value }))}
             className="w-full bg-yellow-50 border-2 border-black/20 rounded p-3 text-black placeholder:text-black focus:outline-none focus:border-black"
@@ -98,7 +100,7 @@ export default function MemberContactForm({ memberEmail, memberName, aiMemberId 
           />
 
           <textarea
-            placeholder="Your message..."
+            placeholder={t("profile.public.YourMessage", { fr: "Votre message…", en: "Your message..." })}
             value={formData.message}
             onChange={(e) => setFormData(prev => ({ ...prev, message: e.target.value }))}
             rows={5}
@@ -108,7 +110,7 @@ export default function MemberContactForm({ memberEmail, memberName, aiMemberId 
 
           {sendMutation.isError && (
             <p className="text-red-700 text-sm">
-              {sendMutation.error?.message || 'Message could not be sent.'}
+              {sendMutation.error?.message || t("profile.public.MessageCouldNotBeSent", { fr: "Impossible d’envoyer le message.", en: "Message could not be sent." })}
             </p>
           )}
 
@@ -118,7 +120,7 @@ export default function MemberContactForm({ memberEmail, memberName, aiMemberId 
             className="w-full bg-red-600 hover:bg-red-700 text-white font-semibold py-3 rounded flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
           >
             <Send size={18} />
-            {sendMutation.isPending ? 'Sending...' : 'Send Message'}
+            {sendMutation.isPending ? t("profile.public.Sending", { fr: "Envoi en cours…", en: "Sending..." }) : t("profile.public.SendMessage", { fr: "Envoyer le message", en: "Send Message" })}
           </button>
         </form>
       )}

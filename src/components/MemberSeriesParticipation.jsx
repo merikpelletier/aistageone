@@ -1,3 +1,4 @@
+import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
@@ -10,16 +11,9 @@ const STATUS_CONFIG = {
   approved: { label: 'Approved', icon: CheckCircle2, color: 'text-green-400 bg-green-400/10 border-green-400/30' },
 };
 
-const METHOD_LABELS = {
-  likeness_reference: 'Likeness Ref',
-  likeness_performance: 'Likeness Perf',
-  reference_performance: 'Ref Performance',
-  body_and_voice: 'Body & Voice',
-  faceswitch: 'Face Switch',
-  voice_only: 'Voice Only',
-};
 
 export default function MemberSeriesParticipation({ userEmail }) {
+  const t = useStudioTranslation();
   const { data: timelines = [], isLoading } = useQuery({
     queryKey: ['userTimelines', userEmail],
     queryFn: () => base44.entities.UserTimeline.filter({ user_email: userEmail }),
@@ -59,6 +53,14 @@ export default function MemberSeriesParticipation({ userEmail }) {
 
   if (isLoading) return null;
   if (timelines.length === 0) return null;
+  const METHOD_LABELS = {
+    likeness_reference: t("profile.public.LikenessRef", { fr: "Référence visuelle", en: "Likeness Ref" }),
+    likeness_performance: t("profile.public.LikenessPerf", { fr: "Interprétation à partir de l’apparence", en: "Likeness Perf" }),
+    reference_performance: t("profile.public.RefPerformance", { fr: "Interprétation de référence", en: "Ref Performance" }),
+    body_and_voice: t("profile.public.BodyVoice", { fr: "Corps et voix", en: "Body & Voice" }),
+    faceswitch: t("profile.public.FaceSwitch", { fr: "Remplacement du visage", en: "Face Switch" }),
+    voice_only: t("profile.public.VoiceOnly", { fr: "Voix seulement", en: "Voice Only" }),
+  };
 
   return (
     <div className="space-y-4 lg:space-y-[2%]">
@@ -67,8 +69,8 @@ export default function MemberSeriesParticipation({ userEmail }) {
           <Film className="text-purple-400 w-1/2 h-1/2" />
         </div>
         <div>
-          <p className="text-white text-xl font-bold uppercase tracking-wider lg:text-[1.15vw]">Series Participation</p>
-          <p className="text-white/50 text-xs lg:text-[0.68vw]">{timelines.length} episode{timelines.length > 1 ? 's' : ''}</p>
+          <p className="text-white text-xl font-bold uppercase tracking-wider lg:text-[1.15vw]">{t("profile.public.SeriesParticipation", { fr: "Participation à des séries", en: "Series Participation" })}</p>
+          <p className="text-white/50 text-xs lg:text-[0.68vw]">{timelines.length} {timelines.length > 1 ? t("profile.public.Episodes", { fr: "épisodes", en: "episodes" }) : t("profile.public.episodeCount", { fr: "épisode", en: "episode" })}</p>
         </div>
       </div>
 
@@ -110,7 +112,7 @@ export default function MemberSeriesParticipation({ userEmail }) {
                 <div className="flex items-start justify-between gap-3 lg:gap-[2%]">
                   <div className="flex-1 min-w-0 lg:flex lg:items-center lg:gap-[2%]">
                     <p className="text-white text-base font-bold truncate lg:text-[0.8vw]">
-                      {episodePage?.episode_title || episodePage?.title || 'Episode'}
+                      {episodePage?.episode_title || episodePage?.title || t("profile.public.Episode", { fr: "Épisode", en: "Episode" })}
                     </p>
                     {timeline.selected_method && (
                       <span className="inline-block mt-1.5 text-xs px-2.5 py-1 rounded-full bg-purple-400/15 text-purple-300 font-semibold border border-purple-400/20 lg:mt-0 lg:text-[0.62vw] lg:px-[1.5%] lg:py-[0.45%]">
@@ -126,14 +128,14 @@ export default function MemberSeriesParticipation({ userEmail }) {
                 {hasCharacter && !timeline.character_photo_url && (
                   <div className="flex items-center gap-2 text-white/60 text-xs lg:gap-[1%] lg:text-[0.62vw]">
                     <User className="w-[1.2%] h-auto" />
-                    <span>Character selected</span>
+                    <span>{t("profile.public.CharacterSelected", { fr: "Personnage sélectionné", en: "Character selected" })}</span>
                   </div>
                 )}
 
                 {totalBlocks > 0 && (
                   <div className="space-y-1.5 lg:space-y-[0.5%]">
                     <div className="flex items-center justify-between">
-                      <span className="text-white/50 text-xs lg:text-[0.6vw]">Scene Progress</span>
+                      <span className="text-white/50 text-xs lg:text-[0.6vw]">{t("profile.public.SceneProgress", { fr: "Progression de la scène", en: "Scene Progress" })}</span>
                       <span className="text-white text-xs font-mono font-bold lg:text-[0.6vw]">{uploadedBlocks}/{totalBlocks}</span>
                     </div>
                     <div className="h-1.5 bg-white/10 rounded-full overflow-hidden lg:h-[0.22vw]">
