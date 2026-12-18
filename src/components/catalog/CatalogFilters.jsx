@@ -47,7 +47,6 @@ export default function CatalogFilters({ filters, onChange, categories, subcateg
             <SelectItem value="random">{t("catalog.random", "Random selection")}</SelectItem>
             <SelectItem value="newest">{t("catalog.newest", "Newest")}</SelectItem>
             <SelectItem value="oldest">{t("catalog.oldest", "Oldest")}</SelectItem>
-            <SelectItem value="popular">{t("catalog.popular", "Most downloaded")}</SelectItem>
             <SelectItem value="price_asc">{t("catalog.priceAsc", "Credits: low to high")}</SelectItem>
             <SelectItem value="price_desc">{t("catalog.priceDesc", "Credits: high to low")}</SelectItem>
             <SelectItem value="title">{t("catalog.nameAZ", "Name A–Z")}</SelectItem>

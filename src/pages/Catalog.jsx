@@ -113,7 +113,6 @@ export default function Catalog({ embedded = false, onOpenAsset = null }) {
     if (filters.sort === 'price_asc') result.sort((a, b) => (a.credit_cost || 0) - (b.credit_cost || 0));
     if (filters.sort === 'price_desc') result.sort((a, b) => (b.credit_cost || 0) - (a.credit_cost || 0));
     if (filters.sort === 'title') result.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
-    if (filters.sort === 'popular') result.sort((a, b) => (b.download_count || 0) - (a.download_count || 0));
     return result;
   }, [assets, filters, randomSeed]);
 

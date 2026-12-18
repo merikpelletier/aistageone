@@ -2,7 +2,7 @@ import {ShopMim} from '@/components/MimActions';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Box, BookmarkPlus, Check, ChevronLeft, ChevronRight, Download, Music2, Play, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, Box, BookmarkPlus, Check, ChevronLeft, ChevronRight, Music2, Play, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { supabase } from '@/api/supabaseClient';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/AuthContext';
@@ -402,7 +402,7 @@ export default function AssetDetail({ assetId: assetIdProp = null, embedded = fa
 
               <div className="mt-7 space-y-3 border-y border-white/10 py-5">
                 <div className="flex items-center gap-3"><ShieldCheck className="text-cyan-400" size={20} /><span className="text-sm text-zinc-300">{t("catalog.detail.rights", "Rights verified before delivery")}</span></div>
-                {aiPilot ? <div className="flex items-center gap-3"><Sparkles className="text-cyan-400" size={20} /><span className="text-sm text-zinc-300">{t("catalog.detail.connects", "Connects to compatible AISTAGE.ONE Studio tools")}</span></div> : !asset.is_product_placement ? <div className="flex items-center gap-3"><Download className="text-cyan-400" size={20} /><span className="text-sm text-zinc-300">{t("catalog.detail.secure", "Secure temporary download after purchase")}</span></div> : null}
+                {aiPilot ? <div className="flex items-center gap-3"><Sparkles className="text-cyan-400" size={20} /><span className="text-sm text-zinc-300">{t("catalog.detail.connects", "Connects to compatible AISTAGE.ONE Studio tools")}</span></div> : null}
               </div>
 
               {aiPilot ? (
