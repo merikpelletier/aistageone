@@ -22,7 +22,7 @@ import '@/styles/dossier-appearance.css';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import DossierIndexPage from '@/components/DossierIndexPage';
 import NovelReaderPage from '@/components/NovelReaderPage';
-import { parseNovelBookContent } from '@/lib/novelBookContent';
+import { parseNovelBookContent, usesNovelReader } from '@/lib/novelBookContent';
 import DossierContestPage from '@/components/DossierContestPage';
 import DossierCreditsPage from '@/components/DossierCreditsPage';
 import DossierQuizPage from '@/components/DossierQuizPage';
@@ -170,7 +170,7 @@ export default function DossierViewer({ pages, onClose, onAuthor, dossier, exter
   }, []);
   const activeFormat = isLandscape ? 'landscape' : 'portrait';
   const filteredPages = (pages || []).filter(p => !p.is_hidden_from_public);
-  const isNovelDossier = [dossier?.category, dossier?.class].some(value => /^(novels?|nouvelles?)$/i.test(String(value || '').trim()));
+  const isNovelDossier = usesNovelReader(dossier);
   const novelPages = isNovelDossier ? filteredPages.filter(p => p.page_type === 'text') : [];
   const novelAppearance = isNovelDossier
     ? (resolveAppearance(dossier?.appearance) || resolveAppearance({ preset: 'novel_midnight' }))

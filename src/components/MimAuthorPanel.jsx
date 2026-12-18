@@ -39,8 +39,9 @@ export default function MimAuthorPanel({id,user,onClose}) {
   const profile = useQuery({queryKey:key,queryFn:()=>request('read'),retry:false,
     refetchOnMount:'always',refetchOnWindowFocus:'always',gcTime:0,refetchInterval:30000});
   const data = profile.data;
+  const preview = data?.ownerPreview === true;
   const thread = useQuery({queryKey:[...key,'chat'],queryFn:()=>request('thread'),
-    enabled:!!user && !!data?.salon && mode==='chat',refetchInterval:5000,retry:false,gcTime:0});
+    enabled:!preview && !!user && !!data?.salon && mode==='chat',refetchInterval:5000,retry:false,gcTime:0});
   useEffect(()=>{
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   },[thread.data,mode]);
@@ -93,30 +94,44 @@ export default function MimAuthorPanel({id,user,onClose}) {
               <h2 className="break-words text-xl font-semibold">{data.name}</h2>
             </div>
             {data.bio && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{data.bio}</p>}
+            {preview && <p className="border-t border-white/10 pt-3 text-sm text-teal-200">
+              {t('mim.author.preview',{fr:'Aperçu lecteur · Vous pouvez essayer les boutons sans envoyer de message ni vous abonner.',en:'Reader preview · Try the controls without sending a message or following yourself.'})}
+            </p>}
             {(data.message || data.salon || data.follow) && <>
               <div className="flex flex-wrap gap-2">
                 {data.message && <button type="button" className={button} disabled={action.isPending} onClick={()=>toggle('message')}>{t('mim.author.write',{fr:'Écrire à l’auteur',en:'Message the author'})}</button>}
                 {data.salon && <button type="button" className={button} disabled={action.isPending} onClick={()=>toggle('chat')}>{t('mim.author.salon',{fr:'Salon privé',en:'Private chat'})}</button>}
-                {data.follow && <button type="button" className={button} disabled={action.isPending} onClick={()=>user?action.mutate('follow'):toggle('follow')}>
+                {data.follow && <button type="button" className={button} disabled={action.isPending} onClick={()=>user && !preview?action.mutate('follow'):toggle('follow')}>
                   {data.following?t('mim.author.unfollow',{fr:'Ne plus suivre',en:'Unfollow'}):t('mim.author.follow',{fr:'Suivre l’auteur',en:'Follow the author'})}
                 </button>}
               </div>
+              {mode && preview && <p role="status" className="text-sm text-white/80">
+                {mode==='follow' ? t('mim.author.previewFollow',{fr:'Un lecteur connecté peut suivre votre profil ici.',en:'Signed-in readers can follow your profile here.'})
+                  : mode==='chat' ? t('mim.author.previewChat',{fr:'Le lecteur retrouve ici sa conversation privée avec vous.',en:'Readers see their private conversation with you here.'})
+                  : t('mim.author.previewWrite',{fr:'Le lecteur peut vous écrire ici en privé.',en:'Readers can send you a private message here.'})}
+              </p>}
               {mode && !user && <a className="text-teal-300 underline" target="_blank" rel="noopener noreferrer" href={'/Login?returnTo='+encodeURIComponent(location.pathname+location.search)}>{t('mim.author.login',{fr:'Se connecter pour continuer',en:'Sign in to continue'})}</a>}
-              {user && mode==='chat' && data.salon && (thread.isError ? <p role="alert">{unavailable}</p> :
+              {!preview && user && mode==='chat' && data.salon && (thread.isError ? <p role="alert">{unavailable}</p> :
                 <div className="max-h-48 space-y-2 overflow-auto" ref={log} role="log">
                   {thread.data?.messages.map((item,i)=><p key={i} className={'whitespace-pre-wrap break-words p-2 text-sm '+(item.mine?'ml-6 bg-teal-900':'mr-6 bg-white/10')}>{item.content}</p>)}
                 </div>)}
               {user && ((mode==='message' && data.message) || (mode==='chat' && data.salon)) &&
-                <form className="grid gap-2" onSubmit={e=>{e.preventDefault();if(draft.trim()&&!action.isPending)action.mutate(mode);}}>
-                  <textarea disabled={action.isPending} className="min-h-24 w-full border border-white/20 bg-black/30 p-2" value={draft} maxLength={4000}
+                <form className="grid gap-2" onSubmit={e=>{e.preventDefault();if(!preview&&draft.trim()&&!action.isPending)action.mutate(mode);}}>
+                  <textarea disabled={preview||action.isPending} className="min-h-24 w-full border border-white/20 bg-black/30 p-2" value={draft} maxLength={4000}
                     aria-label={t('mim.author.message',{fr:'Message privé',en:'Private message'})} onChange={e=>{setDraft(e.target.value);setSent(false);}}/>
-                  <button disabled={action.isPending||!draft.trim()} className={button}>{t('mim.author.send',{fr:'Envoyer',en:'Send'})}</button>
+                  <button disabled={preview||action.isPending||!draft.trim()} className={button}>{t('mim.author.send',{fr:'Envoyer',en:'Send'})}</button>
                   {sent && <p role="status">{t('mim.author.sent',{fr:'Message envoyé',en:'Message sent'})}</p>}
                 </form>}
               {action.isError && <p role="alert">{unavailable}</p>}
             </>}
             {section(t('mim.author.works',{fr:'Autres publications',en:'Other publications'}),data.works?.map(row=>({label:row.title,url:'/mobile/'+row.mobile_public_id})))}
             {section(t('mim.author.links',{fr:'Liens de l’auteur',en:'Author links'}),data.links)}
+            {preview && data.showProfileLinks && !data.links?.length && <div className="space-y-1 border-t border-white/10 pt-3 text-sm">
+              <p>{t('mim.author.emptyLinks',{fr:'Aucun lien public valide dans votre profil.',en:'Your profile has no valid public links.'})}</p>
+              <a className="text-teal-300 underline" target="_blank" rel="noopener noreferrer" href="/MemberDashboard?editProfile=1">
+                {t('mim.author.manageLinks',{fr:'Gérer mes liens',en:'Manage my links'})}
+              </a>
+            </div>}
             {section(t('mim.author.extra',{fr:'Liens propres à cette publication',en:'Links for this publication'}),data.publicationLinks)}
           </>}
         </div>

@@ -186,3 +186,7 @@ export function setNovelPageNarration(pages, index, audioUrl) {
   if (!Number.isInteger(index) || index < 0 || index >= pages.length) return pages;
   return pages.map((page, pageIndex) => pageIndex === index ? { ...page, audioUrl } : page);
 }
+
+export function usesNovelReader(dossier) {
+  return [dossier?.category, dossier?.class].some(value => /^(novels?|nouvelles?)$/i.test(String(value || '').trim()));
+}

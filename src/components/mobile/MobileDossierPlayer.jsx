@@ -8,6 +8,7 @@ import { supabase } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { resolveAppearance,appearanceStyle } from '@/lib/dossierAppearance';
+import { usesNovelReader } from '@/lib/novelBookContent';
 import DossierViewer from '@/components/DossierViewer';
 import DossierLikeButton from '@/components/DossierLikeButton';
 import { recordDossierView } from '@/lib/dossierEngagement';
@@ -20,9 +21,10 @@ function escapeAudioUrl(value = '') {
     .replace(/>/g, '&gt;');
 }
 
-function addPageAudioToViewer(pages = []) {
+function addPageAudioToViewer(pages = [], dossier) {
+  const novel = usesNovelReader(dossier);
   return pages.map((page) => {
-    if (!page?.audio_url) return page;
+    if (!page?.audio_url || (novel && page.page_type === 'text')) return page;
 
     const audioMarkup = `
       <div data-dossier-page-audio="true" style="position:relative;z-index:60;width:min(520px,calc(100vw - 48px));margin:18px auto 0;pointer-events:auto;">
@@ -39,7 +41,7 @@ function addPageAudioToViewer(pages = []) {
 
 async function loadDossier(id) {
   const { data: dossier, error } = await supabase.from('dossier')
-    .select('id,title,subtitle,description,author_name,cover_image,cover_image_landscape,cover_video,cover_video_landscape,hide_text_on_cover,content_rating,access_level,access_model,default_language,original_language,product_placements,appearance')
+    .select('id,category,class,title,subtitle,description,author_name,cover_image,cover_image_landscape,cover_video,cover_video_landscape,hide_text_on_cover,content_rating,access_level,access_model,default_language,original_language,product_placements,appearance')
     .eq('mobile_public_id', id).eq('mobile_enabled', true).eq('status', 'published')
     .or('publish_until.is.null,publish_until.gt.' + new Date().toISOString()).maybeSingle();
   if (error) throw error;
@@ -119,6 +121,6 @@ export default function MobileDossierPlayer() {
       <div className="absolute left-3 top-1/2 -translate-y-1/2 z-40 lg:left-[calc(50%-300px)]" onClick={e=>e.stopPropagation()}><DossierLikeButton dossierId={currentDossier.id}/></div>
       {data.pages.length>0&&<div className="absolute bottom-8 left-1/2 -translate-x-1/2 lg:bottom-5"><motion.button initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} transition={{delay:0.5}} onClick={e=>{e.stopPropagation();openDossier();}} className="group flex items-center gap-3 rounded-full px-7 py-3.5 transition-all lg:gap-2 lg:px-5 lg:py-2.5" style={{background:appearance?.accent||'rgba(255,255,255,0.90)',color:appearance?'var(--dossier-accent-text)':'#111',border:'1px solid rgba(0,0,0,0.18)',boxShadow:'0 4px 18px rgba(0,0,0,0.30)',backdropFilter:'blur(10px)',fontWeight:700}}><span className="text-sm tracking-[0.2em] uppercase lg:text-xs">{t('Ouvrir le dossier','Open dossier')}</span><span>→</span></motion.button></div>}
     </motion.div>}
-    {reading&&data.pages.length>0&&<DossierViewer external onAuthor={hasAuthor ? ()=>setAuthorOpen(true) : undefined} key={currentDossier.id} pages={addPageAudioToViewer(data.pages)} dossier={currentDossier} onClose={()=>setReading(false)}/>}
+    {reading&&data.pages.length>0&&<DossierViewer external onAuthor={hasAuthor ? ()=>setAuthorOpen(true) : undefined} key={currentDossier.id} pages={addPageAudioToViewer(data.pages, currentDossier)} dossier={currentDossier} onClose={()=>setReading(false)}/>}
   </main>;
 }

@@ -62,10 +62,14 @@ export async function authorAction(db,user,{id,operation='read',language,content
         .eq('appearance->mimAuthor->>enabled','true')).order('created_date',{ascending:false}));
       result.works = rows.filter(row => /^MOB-[A-F0-9]+$/.test(row.mobile_public_id));
     }
-    result.message = interactive && options.message;
-    result.salon = interactive && options.salon;
-    result.follow = interactive && options.follow;
-    if (result.follow && user?.email) result.following = (await subscription())?.status === 'active';
+    // Readers and the owner see the same enabled actions. The owner may
+    // preview them, but the write and thread checks below remain in force.
+    result.ownerPreview = self;
+    result.showProfileLinks = options.links;
+    result.message = !!target && options.message;
+    result.salon = !!target && options.salon;
+    result.follow = !!target && options.follow;
+    if (interactive && result.follow && user?.email) result.following = (await subscription())?.status === 'active';
     return result;
   }
 

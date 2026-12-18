@@ -90,3 +90,28 @@ test('chat opt-in is independent of direct messages',async()=>{
   assert.deepEqual(await a.run({operation:'thread'},user),{messages:[]});
   assert.deepEqual(await a.run({operation:'chat',content:'hello'},user),{sent:true});
 });
+test('owner previews exactly the enabled reader actions without self-messaging or subscribing',async()=>{
+  const owner={id:'owner',email:profile.user_email};
+  const a=fixture({enabled:true,links:true,message:true,salon:true,follow:true});
+  const preview=await a.run({},owner);
+  const visitor=await a.run();
+  assert.equal(preview.ownerPreview,true);
+  assert.equal(visitor.ownerPreview,false);
+  for (const key of ['message','salon','follow']) {
+    assert.equal(preview[key],true);
+    assert.equal(preview[key],visitor[key]);
+  }
+  assert.deepEqual(preview.links,visitor.links);
+  for (const operation of ['thread','chat','message','follow']) {
+    assert.equal(await a.run({operation,active:true,content:'test'},owner),null);
+  }
+  assert.deepEqual(a.writes,[]);
+  const disabled=await fixture({enabled:true,links:false,message:false,salon:false,follow:false}).run({},owner);
+  assert.deepEqual(disabled.links,[]);
+  assert.equal(disabled.message||disabled.salon||disabled.follow,false);
+});
+test('personal links accept domain names with or without a protocol, rejecting unsafe entries',()=>{
+  assert.deepEqual(publicLinks([{label:'Site',url:'example.org/work'},'www.example.org','javascript:alert(1)','//bad.invalid','bad.example@other.invalid']),[
+    {label:'Site',url:'https://example.org/work'},{label:'www.example.org',url:'https://www.example.org/'}
+  ]);
+});

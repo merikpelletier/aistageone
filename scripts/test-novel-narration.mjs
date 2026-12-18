@@ -63,3 +63,14 @@ test('editor page navigation is not disabled by narration state', () => {
   assert.ok(open.includes('setShowTts(true)'));
   assert.ok(source.includes('onClick={openTts} disabled={!narrationText || !!uploading || !!vaultType}'));
 });
+
+test('MIM fetches both fields used to select the paginated reader', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { usesNovelReader } = await import('../src/lib/novelBookContent.js');
+  const player = await readFile(new URL('../src/components/mobile/MobileDossierPlayer.jsx', import.meta.url), 'utf8');
+  const fields = player.match(/from\('dossier'\)\s*\.select\('([^']+)'\)/)[1].split(',');
+  const project = row => Object.fromEntries(fields.map(key => [key, row[key]]));
+  assert.equal(usesNovelReader(project({ category: 'Novels' })), true);
+  assert.equal(usesNovelReader(project({ class: ' Nouvelles ' })), true);
+  assert.equal(usesNovelReader(project({ category: 'Videos' })), false);
+});

@@ -22,10 +22,18 @@ export function webUrl(input) {
   } catch { return ''; }
 }
 
+// Profile links may predate the MIM editor and omit the protocol.
+function profileUrl(input) {
+  if (typeof input !== 'string') return '';
+  const text = input.trim();
+  if (/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#]|$)/i.test(text)) return webUrl('https://'+text);
+  return webUrl(text);
+}
+
 export function publicLinks(items) {
   if (!Array.isArray(items)) return [];
   return items.flatMap(item => {
-    const url = webUrl(item?.url);
+    const url = profileUrl(typeof item === 'string' ? item : item?.url);
     return url ? [{ url, label: String(item.label || '').trim() || new URL(url).hostname }] : [];
   });
 }
