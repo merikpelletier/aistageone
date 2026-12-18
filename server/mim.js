@@ -155,7 +155,9 @@ export async function inspect(db,user,dossier,holder,keys) {
     for(const source of sources) refs.ids.add(source);
     return {id:sheet.id,sources,sha256:hash(sheet)};
   });
-  const assets=await matches(db,'catalog_asset','id,owner_id','id',refs.ids);
+  const {columns,catalogVersions}=await import('./mediaRegistry.js');
+  const assets=await matches(db,'catalog_asset',columns+',status,owner_id','id',refs.ids);
+  const versions=catalogVersions(refs.ids,assets);
   const licenses=await matches(db,'asset_license','id,asset_id,buyer_id,license_type,status,purchase_date,expiration_date','asset_id',refs.ids,'buyer_id',user);
   const checks=[...refs.ids].map(id=>({id,state:licenseState(id,user,assets,licenses)}));
   const review=actorRecords.filter(entry=>entry.missing).length + media.filter(m=>!m.vault.some(v=>v.source_asset_id)).length +
@@ -166,5 +168,5 @@ export async function inspect(db,user,dossier,holder,keys) {
     'mobile_app_name','mobile_icon_192','mobile_icon_512','hide_text_on_cover'].map(key=>[key,dossier[key]]));
   return {holder,owner:user,dossierId:dossier.id,firstPublication:dossier.first_publication_date,
     externalReference:dossier.official_registration_reference,metadataHash:hash(metadata),
-    pages,media,characters,licenses,checks,review,...(mediaRecords.length?{mediaRecords}:{}),...(actorRecords.length?{actorRecords}:{})};
+    pages,media,characters,licenses,checks,review,...(versions.length?{catalogVersions:versions}:{}),...(mediaRecords.length?{mediaRecords}:{}),...(actorRecords.length?{actorRecords}:{})};
 }

@@ -84,3 +84,51 @@ test('the open listing is compared independently of server access',async()=>{
   assert.equal(await matchesListing({...row,title:'Updated'},snapshot),false);
   assert.equal(await matchesListing(row,null),null);
 });
+test('a replaced shop image changes the signed edition input and preserves the initial snapshot',async()=>{
+  const {inspect,hash}=await import('../server/mim.js');
+  const {catalogVersions}=await import('../server/mediaRegistry.js');
+  const id='1e1a4831-425e-4c5a-bf72-5bd09293af63';
+  const row={id,status:'published',featured_image:'first',preview_images:[]};
+  const db={from(table){
+    const q={select:()=>q,in:()=>q,eq:()=>q,order:()=>({data:table==='catalog_asset'?[row]:[]})};
+    return q;
+  }};
+  const read=()=>inspect(db,'owner',{asset_id:id},'holder',keys);
+  const first=await read();
+  assert.equal(hash(first),hash(await read()));
+  row.featured_image='replacement';
+  const second=await read();
+  assert.notEqual(hash(first),hash(second));
+  assert.equal(second.catalogVersions[0].initial,baseline(id).snapshot);
+  assert.notEqual(second.catalogVersions[0].atRegistration,first.catalogVersions[0].atRegistration);
+  row.status='archived';
+  assert.equal((await read()).catalogVersions[0].atRegistration,null);
+  assert.deepEqual(catalogVersions([id,id],[]),[ {id,initial:baseline(id).snapshot,atRegistration:null} ]);
+});
+test('owner shop copies and repeated uses preserve the first signature and distinct version receipts',async()=>{
+  const files=new Map();
+  const row={id:'asset',status:'published',featured_image:'first'};
+  const bucket={
+    getPublicUrl:()=>({data:{publicUrl:'https://unit.test/'}}),
+    download:async p=>files.has(p)?{data:new Blob([files.get(p)])}:{error:'missing'},
+    upload:async(p,b)=>{if(files.has(p))return {error:'exists'};files.set(p,b);return {data:{}}}
+  };
+  const db={storage:{from:()=>bucket},from(table){
+    const q={select:()=>q,eq:()=>q,in:()=>table==='catalog_asset'?{data:[row]}:q,
+      order:()=>({data:[]}),single:()=>({data:{id:'license',asset_id:'asset'}})};
+    return q;
+  }};
+  const path='person/oloshop/test.webp';
+  files.set(path,image);
+  const event={kind:'media',url:'https://unit.test/'+path,id:'Vault',sources:['asset']};
+  const first=await register(db,'person',event,keys);
+  assert(first.signedUrl);
+  const receipt=await register(db,'person',{kind:'acquisition',id:'license'},keys);
+  assert.deepEqual(receipt.details.catalogVersions,first.details.catalogVersions);
+  row.featured_image='replacement';
+  assert.equal((await register(db,'person',event,keys)).signedUrl,first.signedUrl);
+  await register(db,'person',event,keys);
+  assert.equal([...files.keys()].filter(p=>p.includes('/usage/')).length,2);
+  assert.equal(files.get(path),image);
+  assert(!(await register(db,'other',event,keys)).signedUrl);
+});

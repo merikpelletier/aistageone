@@ -39,8 +39,25 @@ async function put(bucket,path,entry,keys){
   if(!prior)throw error;
   return prior;
 }
-const columns=catalog.record.fields.join(',');
+export const columns=catalog.record.fields.join(',');
 const snapshot=r=>key(Object.fromEntries(catalog.record.fields.map(k=>[k,r[k]])));
+// Digest the listing visible at registration, independently of the original
+// catalog entry. Never infer a historical purchase version from current data.
+export function catalogVersions(ids,rows){
+  const current=new Map(rows.filter(row=>row.status==='published').map(row=>[row.id,snapshot(row)]));
+  return [...new Set(ids)].sort().map(id=>({
+    id,initial:baseline(id)?.snapshot??null,atRegistration:current.get(id)??null
+  }));
+}
+async function versionsFor(db,ids){
+  const rows=[];
+  for(let i=0;i<ids.length;i+=40){
+    rows.push(...await checked(db.from('catalog_asset').select(columns+',status')
+      .eq('status','published').in('id',ids.slice(i,i+40))));
+  }
+  return catalogVersions(ids,rows);
+}
+
 export async function listing(db,id){
   if(!safe(id))throw Error('Invalid listing');
   const original=baseline(id);
@@ -75,7 +92,7 @@ async function sourcesFor(db,user,body){
   const sources=[...ids].sort();
   const licenses=sources.length?await checked(db.from('asset_license')
     .select('id,asset_id,license_type,status,purchase_date,expiration_date').eq('buyer_id',user).in('asset_id',sources).order('id')):[];
-  return {parents,sources,licenses};
+  return {parents,sources,licenses,...(sources.length?{catalogVersions:await versionsFor(db,sources)}:{})};
 }
 export const mediaPath=(user,url)=>user+'/mim-media/'+hash(url)+'.bin';
 export async function mediaEntry(db,user,url,keys){
@@ -94,7 +111,7 @@ export async function register(db,user,body,keys){
   } else if(kind==='acquisition'){
     const row=await checked(db.from('asset_license').select('id,asset_id,license_type,status,purchase_date,expiration_date,purchase_id')
       .eq('id',id).eq('buyer_id',user).single());
-    details={license:row,original:baseline(row.asset_id)};
+    details={license:row,original:baseline(row.asset_id),catalogVersions:await versionsFor(db,[row.asset_id])};
     origin=row.purchase_date;
   } else if(kind==='revision'&&tables.includes(body.table)){
     const row=await checked(db.from(body.table).select('*').eq('id',id).eq('created_by_id',user).single());
@@ -112,6 +129,8 @@ export async function register(db,user,body,keys){
     const refs=references(row);
     if(refs.urls.size||refs.ids.size){
       details.usage={media:[...refs.urls].map(hash),assets:[...refs.ids]};
+      const sources=[...refs.ids].filter(safe);
+      if(sources.length)details.usage.catalogVersions=await versionsFor(db,sources);
     }
     if(body.table==='vault_asset') {
       details.urlHash=hash(row.url||null);
@@ -121,7 +140,7 @@ export async function register(db,user,body,keys){
     if(typeof url!=='string'||!url.startsWith('https://')||url.length>4096)throw Error('Invalid URL');
     const path=mediaPath(user,url);
     const prior=await existing(bucket,path,keys);
-    if(kind==='media'&&prior)return prior;
+    if(kind==='media'&&prior&&!body.sources?.length&&!body.refs?.length)return prior;
     tool=id;
     const links=await sourcesFor(db,user,body);
     details={tool,urlHash:hash(url),model:String(body.model||'').slice(0,128),...links};
@@ -130,11 +149,14 @@ export async function register(db,user,body,keys){
       await put(bucket,user+'/mim-events/usage/'+usage.sha256+'.bin',
         {certificate:{record:usage,proof:keys.issue(usage),algorithm:'Ed25519',publicKey:keys.publicKey},details},keys);
     }
+    // A previously signed output may be used again with a different source.
+    // Keep its first receipt, while recording the new use separately.
+    if(kind==='media'&&prior)return prior;
     if(kind==='media') {
       const root=bucket.getPublicUrl('').data.publicUrl.replace(/\/?$/,'/');
       const local=url.startsWith(root)?url.slice(root.length):'';
       const parts=local.split('/');
-      const own=(parts.length===2&&parts[0]===user)||(parts.length===3&&['tts','studio-audio'].includes(parts[0])&&parts[1]===user);
+      const own=(parts[0]===user&&(parts.length===2||(parts.length===3&&parts[1]==='oloshop')))||(parts.length===3&&['tts','studio-audio'].includes(parts[0])&&parts[1]===user);
       let copy;
       if(own&&/^[a-zA-Z0-9_-]{1,128}\.(?:png|jpe?g|webp|mp3|wav|mp4|bin|txt|md|pdf|json)$/i.test(parts.at(-1))){
         const file=await checked(bucket.download(local));
