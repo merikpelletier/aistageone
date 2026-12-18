@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { UserRound, ExternalLink, X } from 'lucide-react';
+import { UserRound, ExternalLink, X, ArrowLeft, Mail, MessageCircle, UserPlus, UserCheck, Send, Link2, Eye, CheckCircle2 } from 'lucide-react';
 import { Content as DialogContent } from '@radix-ui/react-dialog';
 import { Dialog, DialogPortal, DialogOverlay, DialogTitle } from '@/components/ui/dialog';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
@@ -8,7 +8,13 @@ import { useProfileLanguage } from '@/lib/memberProfileTranslations';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
 import { supabase } from '@/api/supabaseClient';
 
-const button = 'min-h-10 border border-white/20 px-3 py-2 text-sm hover:border-teal-300 disabled:opacity-50';
+import ProfilePresentation from './ProfilePresentation';
+import CollapsibleSection from './CollapsibleSection';
+import { Input } from './ui/input';
+import { Button } from './ui/button';
+
+const pill = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/10 bg-neutral-900 px-4 py-2 text-sm font-medium hover:border-white/40 disabled:opacity-60';
+const iconButton = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-teal-300';
 
 export function AuthorTrigger({onClick,cover=false}) {
   const t = useStudioTranslation();
@@ -24,7 +30,13 @@ export default function MimAuthorPanel({id,user,onClose}) {
   const t = useStudioTranslation();
   const language = useProfileLanguage(getPlatformLanguage);
   const [mode,setMode] = useState('');
-  const [draft,setDraft] = useState('');
+  const [drafts,setDrafts] = useState({message:'',chat:''});
+  const draft = drafts[mode] || '';
+  const changeDraft = event => {
+    const value = event.target.value;
+    setDrafts(current=>({...current,[mode]:value}));
+    setSent(false);
+  };
   const log = useRef(null);
   const [sent,setSent] = useState(false);
   async function request(operation,fields={}) {
@@ -50,7 +62,7 @@ export default function MimAuthorPanel({id,user,onClose}) {
     retry:false,
     onSuccess:(_,op)=>{
       if (op==='follow') return profile.refetch();
-      setDraft('');
+      setDrafts(current=>({...current,[op]:''}));
       if (op==='chat') return thread.refetch();
       setSent(true);
     },
@@ -60,18 +72,35 @@ export default function MimAuthorPanel({id,user,onClose}) {
     setSent(false);
     action.reset();
   };
-  const section = (title,items) => items?.length ? <section className="space-y-1">
-    <h3 className="text-sm font-semibold text-white/70">{title}</h3>
-    {items.map(({url,label},i)=><a key={i} href={url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-3 break-all py-1 text-teal-300 underline">
-      {label}<ExternalLink size={15} className="shrink-0"/>
-    </a>)}
-  </section> : null;
+  const section = (title,items,accent='links') => items?.length ? (
+    <CollapsibleSection label={title} accent={accent} defaultOpen>
+      <div className="flex flex-wrap gap-2">
+        {items.map(({url,label},i)=><a key={i} href={url} target="_blank" rel="noopener noreferrer" className={pill+' max-w-full'}>
+          <span className="truncate">{label}</span><ExternalLink size={15} className="shrink-0 text-white/60"/>
+        </a>)}
+      </div>
+    </CollapsibleSection>
+  ) : null;
+  const chat = mode==='chat' && data?.salon;
+  const writing = mode==='message' && data?.message;
+  const contact = !!user && (chat || writing);
+  const disabled = preview || action.isPending;
+  const submit = event => {
+    event.preventDefault();
+    if (contact && !disabled && draft.trim()) action.mutate(mode);
+  };
+  const about = t('mim.author.about',{fr:'À propos de l’auteur',en:'About the author'});
+  const write = t('mim.author.write',{fr:'Écrire à l’auteur',en:'Message the author'});
+  const salon = t('mim.author.salon',{fr:'Salon privé',en:'Private chat'});
+  const send = t('mim.author.send',{fr:'Envoyer',en:'Send'});
+  const back = t('mim.author.back',{fr:'Retour au profil',en:'Back to profile'});
+  const placeholder = t('mim.author.message',{fr:'Message privé',en:'Private message'});
   const unavailable = t('mim.author.error',{fr:'Action indisponible. Réessayez plus tard.',en:'Unavailable. Please try again later.'});
   return <Dialog open onOpenChange={open=>{if(!open)onClose();}}>
     <DialogPortal>
       <DialogOverlay className="z-[2000]" />
       <DialogContent aria-describedby={undefined}
-        className="fixed left-1/2 z-[2001] flex w-[min(94vw,30rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-white/15 bg-[#17191d] text-white shadow-lg"
+        className="fixed left-1/2 z-[2001] flex w-[min(94vw,36rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-white/15 bg-black font-normal text-white shadow-2xl"
         style={{
           '--author-top':'max(env(safe-area-inset-top, 0px), calc(env(titlebar-area-y, 0px) + env(titlebar-area-height, 0px)))',
           top:'calc((100dvh + var(--author-top) - env(safe-area-inset-bottom, 0px)) / 2)',
@@ -79,62 +108,75 @@ export default function MimAuthorPanel({id,user,onClose}) {
           WebkitAppRegion:'no-drag',
         }}
         onKeyDown={e=>e.stopPropagation()}>
-        <div className="flex shrink-0 items-center justify-between gap-3 pl-5 pr-2 pt-2">
-          <DialogTitle className="text-sm font-medium text-teal-300">{t('mim.author.about',{fr:'À propos de l’auteur',en:'About the author'})}</DialogTitle>
+        <div className="flex shrink-0 items-center gap-2 border-b border-white/10 px-3 py-2">
+          {contact && <button type="button" aria-label={back} className={iconButton} onClick={()=>toggle('')} disabled={action.isPending}><ArrowLeft size={20}/></button>}
+          <DialogTitle className="flex-1 pl-1 text-sm font-semibold tracking-wide">{contact ? (chat ? salon : write) : about}</DialogTitle>
+          {preview && <span className="flex items-center gap-1 rounded-full bg-teal-400/10 px-2 py-1 text-xs text-teal-300">
+            <Eye size={14}/>{t('mim.author.previewBadge',{fr:'Aperçu',en:'Preview'})}
+          </span>}
           <button type="button" aria-label={t('mim.author.close',{fr:'Fermer la fiche de l’auteur',en:'Close author profile'})}
-            className="flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-lg bg-white/10 text-white hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-teal-300"
-            onClick={event=>{event.stopPropagation();onClose();}}>
+            className={iconButton} onClick={event=>{event.stopPropagation();onClose();}}>
             <X size={22} className="pointer-events-none" aria-hidden="true"/>
           </button>
         </div>
-        <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-5 pb-5 pt-3">
-          {profile.isError ? <p role="alert">{unavailable}</p> : !data ? <p>…</p> : <>
-            <div className="flex items-center gap-3">
-              {data.avatar && <img src={data.avatar} alt="" className="h-16 w-16 rounded-full object-cover"/>}
-              <h2 className="break-words text-xl font-semibold">{data.name}</h2>
+        {profile.isError ? <p className="p-5" role="alert">{unavailable}</p> : !data ? <p className="p-5">…</p> : !contact ? (
+          <div key="profile" className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-4 pt-2 [scrollbar-width:thin] [color-scheme:dark] sm:px-6">
+            <div className="[overflow-wrap:anywhere] [&_p]:whitespace-pre-wrap">
+              <ProfilePresentation profile={{display_name:data.name,avatar_url:data.avatar,bio:data.bio}}/>
             </div>
-            {data.bio && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{data.bio}</p>}
-            {preview && <p className="border-t border-white/10 pt-3 text-sm text-teal-200">
-              {t('mim.author.preview',{fr:'Aperçu lecteur · Vous pouvez essayer les boutons sans envoyer de message ni vous abonner.',en:'Reader preview · Try the controls without sending a message or following yourself.'})}
-            </p>}
-            {(data.message || data.salon || data.follow) && <>
-              <div className="flex flex-wrap gap-2">
-                {data.message && <button type="button" className={button} disabled={action.isPending} onClick={()=>toggle('message')}>{t('mim.author.write',{fr:'Écrire à l’auteur',en:'Message the author'})}</button>}
-                {data.salon && <button type="button" className={button} disabled={action.isPending} onClick={()=>toggle('chat')}>{t('mim.author.salon',{fr:'Salon privé',en:'Private chat'})}</button>}
-                {data.follow && <button type="button" className={button} disabled={action.isPending} onClick={()=>user && !preview?action.mutate('follow'):toggle('follow')}>
-                  {data.following?t('mim.author.unfollow',{fr:'Ne plus suivre',en:'Unfollow'}):t('mim.author.follow',{fr:'Suivre l’auteur',en:'Follow the author'})}
-                </button>}
-              </div>
-              {mode && preview && <p role="status" className="text-sm text-white/80">
-                {mode==='follow' ? t('mim.author.previewFollow',{fr:'Un lecteur connecté peut suivre votre profil ici.',en:'Signed-in readers can follow your profile here.'})
-                  : mode==='chat' ? t('mim.author.previewChat',{fr:'Le lecteur retrouve ici sa conversation privée avec vous.',en:'Readers see their private conversation with you here.'})
-                  : t('mim.author.previewWrite',{fr:'Le lecteur peut vous écrire ici en privé.',en:'Readers can send you a private message here.'})}
-              </p>}
-              {mode && !user && <a className="text-teal-300 underline" target="_blank" rel="noopener noreferrer" href={'/Login?returnTo='+encodeURIComponent(location.pathname+location.search)}>{t('mim.author.login',{fr:'Se connecter pour continuer',en:'Sign in to continue'})}</a>}
-              {!preview && user && mode==='chat' && data.salon && (thread.isError ? <p role="alert">{unavailable}</p> :
-                <div className="max-h-48 space-y-2 overflow-auto" ref={log} role="log">
-                  {thread.data?.messages.map((item,i)=><p key={i} className={'whitespace-pre-wrap break-words p-2 text-sm '+(item.mine?'ml-6 bg-teal-900':'mr-6 bg-white/10')}>{item.content}</p>)}
-                </div>)}
-              {user && ((mode==='message' && data.message) || (mode==='chat' && data.salon)) &&
-                <form className="grid gap-2" onSubmit={e=>{e.preventDefault();if(!preview&&draft.trim()&&!action.isPending)action.mutate(mode);}}>
-                  <textarea disabled={preview||action.isPending} className="min-h-24 w-full border border-white/20 bg-black/30 p-2" value={draft} maxLength={4000}
-                    aria-label={t('mim.author.message',{fr:'Message privé',en:'Private message'})} onChange={e=>{setDraft(e.target.value);setSent(false);}}/>
-                  <button disabled={preview||action.isPending||!draft.trim()} className={button}>{t('mim.author.send',{fr:'Envoyer',en:'Send'})}</button>
-                  {sent && <p role="status">{t('mim.author.sent',{fr:'Message envoyé',en:'Message sent'})}</p>}
-                </form>}
-              {action.isError && <p role="alert">{unavailable}</p>}
-            </>}
-            {section(t('mim.author.works',{fr:'Autres publications',en:'Other publications'}),data.works?.map(row=>({label:row.title,url:'/mobile/'+row.mobile_public_id})))}
+            <div className="flex flex-wrap items-center gap-2 py-3">
+              {data.message && <button className={pill} disabled={action.isPending} onClick={()=>toggle('message')}><Mail size={17} className="text-teal-300"/>{write}</button>}
+              {data.salon && <button className={pill} disabled={action.isPending} onClick={()=>toggle('chat')}><MessageCircle size={17} className="text-teal-300"/>{salon}</button>}
+              {data.follow && <button className={pill} disabled={action.isPending} onClick={()=>user && !preview?action.mutate('follow'):toggle('follow')}>
+                {data.following?<UserCheck size={17} className="text-teal-300"/>:<UserPlus size={17} className="text-teal-300"/>}
+                {data.following?t('mim.author.unfollow',{fr:'Ne plus suivre',en:'Unfollow'}):t('mim.author.follow',{fr:'Suivre l’auteur',en:'Follow the author'})}
+              </button>}
+            </div>
+            {mode==='follow' && preview && <p role="status" className="pb-2 text-sm text-white/70">{t('mim.author.previewFollow',{fr:'Un lecteur connecté peut suivre votre profil ici.',en:'Signed-in readers can follow your profile here.'})}</p>}
+            {mode && !user && <a className="text-teal-300 underline" target="_blank" rel="noopener noreferrer" href={'/Login?returnTo='+encodeURIComponent(location.pathname+location.search)}>{t('mim.author.login',{fr:'Se connecter pour continuer',en:'Sign in to continue'})}</a>}
             {section(t('mim.author.links',{fr:'Liens de l’auteur',en:'Author links'}),data.links)}
-            {preview && data.showProfileLinks && !data.links?.length && <div className="space-y-1 border-t border-white/10 pt-3 text-sm">
-              <p>{t('mim.author.emptyLinks',{fr:'Aucun lien public valide dans votre profil.',en:'Your profile has no valid public links.'})}</p>
-              <a className="text-teal-300 underline" target="_blank" rel="noopener noreferrer" href="/MemberDashboard?editProfile=1">
-                {t('mim.author.manageLinks',{fr:'Gérer mes liens',en:'Manage my links'})}
-              </a>
-            </div>}
+            {preview && data.showProfileLinks && !data.links?.length && <a className="flex min-h-11 items-center gap-2 text-sm text-teal-300" target="_blank" rel="noopener noreferrer" href="/MemberDashboard?editProfile=1">
+              <Link2 size={16}/>{t('mim.author.manageLinks',{fr:'Gérer mes liens',en:'Manage my links'})}<ExternalLink size={14}/>
+            </a>}
             {section(t('mim.author.extra',{fr:'Liens propres à cette publication',en:'Links for this publication'}),data.publicationLinks)}
-          </>}
-        </div>
+            {section(t('mim.author.works',{fr:'Autres publications',en:'Other publications'}),data.works?.map(row=>({label:row.title,url:'/mobile/'+row.mobile_public_id})),'work')}
+          </div>
+        ) : chat ? (
+          <div key="chat" className="flex h-[min(62dvh,30rem)] min-h-0 flex-col">
+            <div className="flex shrink-0 items-center gap-3 border-b border-white/10 px-4 py-3">
+              {data.avatar ? <img src={data.avatar} alt="" className="h-10 w-10 rounded-full object-cover"/> : <UserRound size={24}/>}
+              <span className="truncate font-light tracking-wide">{data.name}</span>
+            </div>
+            <div ref={log} role="log" className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 [color-scheme:dark]">
+              {thread.isError ? <p role="alert">{unavailable}</p> : thread.isLoading ? '…' : thread.data?.messages?.length ?
+                thread.data.messages.map((item,i)=><div key={i} className={'flex '+(item.mine?'justify-end':'justify-start')}>
+                  <p className={'max-w-[80%] whitespace-pre-wrap rounded-sm px-4 py-2 text-sm [overflow-wrap:anywhere] '+(item.mine?'bg-white/10 text-white':'bg-neutral-900 text-white/90')}>{item.content}</p>
+                </div>) :
+                <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-sm text-white/70">
+                  <MessageCircle size={36} strokeWidth={1.4}/>
+                  {preview ? t('mim.author.chatPreview',{fr:'Aperçu du salon privé. Envoi désactivé.',en:'Private chat preview. Sending is disabled.'}) : t('mim.author.startChat',{fr:'Commencez la conversation',en:'Start the conversation'})}
+                </div>}
+            </div>
+            <form className="flex shrink-0 gap-2 border-t border-white/10 p-3" onSubmit={submit}>
+              <Input aria-label={placeholder} placeholder={placeholder+'…'} disabled={disabled} value={draft} maxLength={4000} onChange={changeDraft} className="h-11 min-w-0 flex-1 border-white/10 bg-neutral-900 text-white placeholder:text-white/60"/>
+              <Button type="submit" aria-label={send} disabled={disabled||!draft.trim()} className="h-11 bg-white px-4 text-black hover:bg-white/90"><Send size={18}/></Button>
+            </form>
+          </div>
+        ) : (
+          <div key="message" className="min-h-0 overflow-y-auto bg-white p-5 text-black sm:p-6">
+            <h3 className="mb-1 text-2xl font-semibold">{t('profile.public.GetInTouch',{fr:'Prendre contact',en:'Get in Touch'})}</h3>
+            <p className="mb-5 break-words text-sm">{t('profile.public.SendAMessageTo',{fr:'Envoyer un message à',en:'Send a message to'})} {data.name}</p>
+            {sent ? <p role="status" className="flex items-center gap-2 rounded bg-green-100 p-4 text-green-800"><CheckCircle2 size={18}/>{t('mim.author.sent',{fr:'Message envoyé',en:'Message sent'})}</p> :
+              <form onSubmit={submit} className="space-y-4">
+                <textarea rows={5} aria-label={placeholder} placeholder={t('profile.public.YourMessage',{fr:'Votre message…',en:'Your message...'})} disabled={disabled} value={draft} onChange={changeDraft} maxLength={4000}
+                  className="block w-full resize-none rounded border-2 border-black/20 bg-teal-50 p-3 text-black placeholder:text-black/60 focus:border-black focus:outline-none"/>
+                <button type="submit" disabled={disabled||!draft.trim()} className="flex w-full items-center justify-center gap-2 rounded bg-red-600 py-3 font-semibold text-white hover:bg-red-700 disabled:opacity-60">
+                  <Send size={18}/>{t('profile.public.SendMessage',{fr:'Envoyer le message',en:'Send Message'})}
+                </button>
+              </form>}
+          </div>
+        )}
+        {action.isError && <p className="p-3 text-sm" role="alert">{unavailable}</p>}
       </DialogContent>
     </DialogPortal>
   </Dialog>;
