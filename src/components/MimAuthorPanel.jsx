@@ -5,7 +5,7 @@ import { Content as DialogContent } from '@radix-ui/react-dialog';
 import { Dialog, DialogPortal, DialogOverlay, DialogTitle } from '@/components/ui/dialog';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { useProfileLanguage } from '@/lib/memberProfileTranslations';
-import { getPlatformLanguage, normalizeLocale } from '@/lib/translationDictionary';
+import { getPlatformLanguage } from '@/lib/translationDictionary';
 import { supabase } from '@/api/supabaseClient';
 
 import PrivateConversations from './PrivateConversations';
@@ -261,19 +261,13 @@ export default function MimAuthorPanel({id,user,onClose,mobileId,initialGroup=fa
             </CollapsibleSection>}
             </div>
             </div>
-            {!!data.works?.length && <CollapsibleSection label={t('mim.author.works',{fr:'Autres publications',en:'Other publications'})} accent="work" defaultOpen>
-              <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
-                {data.works.map(row=>{
-                  const lang = normalizeLocale(row.language || language);
-                  const href = row.mobile_public_id ? '/mobile/'+row.mobile_public_id :
-                    '/Magazine?dossier='+encodeURIComponent(row.id)+'&lang='+encodeURIComponent(lang);
-                  return <a key={row.id} className="group min-w-0" href={href} target="_blank" rel="noopener noreferrer">
-                    <div className="flex aspect-[2/3] items-center justify-center overflow-hidden rounded-md border border-white/15 bg-neutral-900 group-hover:border-teal-300">
-                      {row.cover ? <img loading="lazy" alt="" className="h-full w-full object-cover" src={row.cover}/> : <ExternalLink size={20}/>}
-                    </div>
-                    <span className="mt-1 block break-words text-xs leading-snug">{row.title}</span>
-                  </a>;
-                })}
+            {!!data.posters?.length && <CollapsibleSection label={t('mim.author.discover',{fr:'À découvrir également',en:'Also discover'})} accent="work" defaultOpen>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+                {data.posters.map(({title,image},i)=>
+                  <figure key={i} className="min-w-0">
+                    <img src={image} alt={title} draggable={false} loading="lazy" className="aspect-[2/3] w-full rounded-lg border border-white/10 bg-neutral-950 object-contain"/>
+                    <figcaption className="mt-2 break-words text-sm font-medium">{title}</figcaption>
+                  </figure>)}
               </div>
             </CollapsibleSection>}
           </div>

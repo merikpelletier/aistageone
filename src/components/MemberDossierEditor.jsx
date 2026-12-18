@@ -20,6 +20,7 @@ import { useStudioTranslation } from '@/lib/useStudioTranslation';
 export default function MemberDossierEditor({ dossier = null, userEmail, onClose, onSaved, embedded = false }) {
   const qc = useQueryClient();
   const t = useStudioTranslation();
+  const [posterBusy,setPosterBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
   const [decision, setDecision] = useState(null);
@@ -307,7 +308,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
               </div>}
               {form.mobile_enabled && dossier?.mobile_enabled && dossier.status==='published' && dossier.appearance?.mimAuthor?.enabled &&
                 <MimCommunityTools dossier={dossier}/>}
-              {form.mobile_enabled && <MimAuthorSettings value={author} onChange={setAuthor} userEmail={userEmail} />}
+              {form.mobile_enabled && <MimAuthorSettings dossierId={dossier?.id} onUploading={setPosterBusy} saving={saveMutation.isPending} value={author} onChange={setAuthor} userEmail={userEmail} />}
               {form.mobile_enabled && <section className="mt-4 space-y-3 rounded border border-white/15 bg-white/[0.025] p-4 text-sm leading-relaxed text-white/80">
                 <h3 className="text-base font-semibold text-white">{t('mim.rights.title',{fr:'Protection de votre création',en:'Protecting your work'})}</h3>
                 <p>{t('mim.rights.optional',{fr:'Vous pouvez publier votre création sans fournir de certificat officiel de droit d’auteur.',en:'You can publish your work without providing an official copyright certificate.'})}</p>
@@ -494,7 +495,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
 
           <div className="flex shrink-0 items-center justify-end gap-2 border-t border-white/15 bg-[#101214] px-5 py-3 md:px-7">
             <Button type="button" variant="ghost" onClick={onClose} className="text-white hover:bg-white/10">{t('Cancel','Cancel')}</Button>
-            <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || uploading || (needsConfirmation && loadingRights)} className="bg-white px-5 text-black hover:bg-white/90">
+            <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || posterBusy || uploading || (needsConfirmation && loadingRights)} className="bg-white px-5 text-black hover:bg-white/90">
               {saveMutation.isPending && <Loader2 size={14} className="mr-2 animate-spin" />}
               {authorOnly ? t('mim.author.save',{fr:'Enregistrer les options de l’auteur',en:'Save author settings'}) : isPublishing ? t('Save & publish','Save & publish') : t('Save','Save')}
             </Button>
@@ -636,7 +637,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
 
           <div className="flex shrink-0 items-center justify-end gap-2 border-t border-white/15 bg-[#101214] px-5 py-3 md:px-7">
             <Button type="button" variant="ghost" onClick={onClose} className="text-white hover:bg-white/10">{t('Cancel','Cancel')}</Button>
-            <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || uploading || (needsConfirmation && loadingRights)} className="bg-white px-5 text-black hover:bg-white/90">
+            <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || posterBusy || uploading || (needsConfirmation && loadingRights)} className="bg-white px-5 text-black hover:bg-white/90">
               {saveMutation.isPending && <Loader2 size={14} className="mr-2 animate-spin" />}
               {authorOnly ? t('mim.author.save',{fr:'Enregistrer les options de l’auteur',en:'Save author settings'}) : isPublishing ? t('Save & publish','Save & publish') : t('Save','Save')}
             </Button>

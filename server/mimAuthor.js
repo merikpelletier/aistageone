@@ -58,18 +58,17 @@ export async function authorAction(db,user,{id,operation='read',language,content
 
   if (operation === 'read') {
     const result = readerProfile(profile,options,language);
-    if (options.works) {
-      // An author's public catalogue predates MIM. Keep access checks on
-      // the destination, and never expose disabled mobile identifiers.
+    if (options.posters.length) {
       const rows = await checked(published(db.from('dossier')
-        .select('id,title,cover_image,mobile_enabled,mobile_public_id,default_language,original_language')
-        .eq('created_by_id',dossier.created_by_id).neq('id',id).eq('access_level','public'))
-        .order('created_date',{ascending:false}));
-      result.works = rows.map(row=>({
-        id:row.id, title:row.title, cover:webUrl(row.cover_image),
-        language:row.default_language || row.original_language || '',
-        mobile_public_id:row.mobile_enabled && /^MOB-[A-F0-9]+$/.test(row.mobile_public_id) ? row.mobile_public_id : null,
-      }));
+        .select('id,title,cover_image')
+        .eq('created_by_id',dossier.created_by_id).neq('id',id).eq('access_level','public')
+        .in('id',options.posters.map(item=>item.id))));
+      const byId = new Map(rows.map(row=>[row.id,row]));
+      result.posters = options.posters.flatMap(item=>{
+        const work = byId.get(item.id);
+        const image = item.image || webUrl(work?.cover_image);
+        return work && image ? [{title:work.title,image}] : [];
+      });
     }
     // Readers and the owner see the same enabled actions. The owner may
     // preview them, but the write and thread checks below remain in force.

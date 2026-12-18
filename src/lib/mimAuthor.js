@@ -1,6 +1,6 @@
 // Only display preferences live in the dossier. Identity comes from its owner.
 export const authorDefaults = {
-  enabled: false, bio: true, works: true, message: false, salon: false, group: false,
+  enabled: false, bio: true, posters: [], message: false, salon: false, group: false,
   gallery: true, support: true, follow: true, links: true, publicationLinks: [],
 };
 
@@ -10,6 +10,14 @@ export function authorOptions(raw) {
     if (typeof options[key] === 'boolean' && typeof raw?.[key] === 'boolean') options[key] = raw[key];
   }
   if (raw?.group === undefined && raw?.salon === true) options.group = true;
+  // Legacy "works" never opts the author into displaying a catalogue.
+  const selected = new Set();
+  options.posters = (Array.isArray(raw?.posters) ? raw.posters : []).flatMap(item=>{
+    const id = item?.id;
+    if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(id) || selected.has(id)) return [];
+    selected.add(id);
+    return [{id, image:webUrl(item.image)}];
+  });
   options.publicationLinks = Array.isArray(raw?.publicationLinks)
     ? raw.publicationLinks.map(item => ({ label: String(item?.label || ''), url: String(item?.url || '') })) : [];
   return options;

@@ -27,7 +27,7 @@ function fixture(options,allowed=true,catalogue=[]) {
         rows=rows.filter(record=>record[key]===v);
         if(key==='auth_user_id')assert.ok(['owner','reader'].includes(v));
         return q;
-      },neq:(k,v)=>{rows=rows.filter(record=>record[k]!==v);return q;},or:()=>q,order:()=>q,limit:()=>q,maybeSingle:()=>({data:row}),single:()=>({data:{id:'record'}}),
+      },in:(k,values)=>{rows=rows.filter(record=>values.includes(record[k]));return q;},neq:(k,v)=>{rows=rows.filter(record=>record[k]!==v);return q;},or:()=>q,order:()=>q,limit:()=>q,maybeSingle:()=>({data:row}),single:()=>({data:{id:'record'}}),
       upsert:value=>{writes.push(value);return {data:null};},insert:value=>{writes.push(value);return q;},then:resolve=>resolve({data:rows,count})};
       return q;
     }
@@ -131,21 +131,33 @@ test('personal links accept domain names with or without a protocol, rejecting u
   ]);
 });
 
-test('other works include older public editions without MIM and omit private or unrelated records',async()=>{
-  const row={created_by_id:'owner',access_level:'public',status:'published',mobile_public_id:'MOB-123',title:'Book'};
-  const rows=[{...row,id:'book'}, {...row,id:'old',mobile_enabled:false,original_language:'fr'},
-    {...row,id:'new',mobile_enabled:true}, {...row,id:'hidden',access_level:'private'},
-    {...row,id:'draft',status:'draft'}, {...row,id:'other',created_by_id:'other'}];
-  const a=fixture({enabled:true,works:true},true,rows);
-  for(const viewer of [user,{id:'owner',email:profile.user_email},null]){
-    const {works}=await a.run({},viewer);
-    assert.deepEqual(works.map(w=>w.id),['old','new']);
-    assert.equal(works[0].mobile_public_id,null);
-    assert.equal(works[0].language,'fr');
-    assert.equal(works[1].mobile_public_id,'MOB-123');
-    assert.equal(works[1].created_by_id,undefined);
+test('legacy catalogue preferences never promote a work automatically',async()=>{
+  for (const works of [true,false,undefined]) {
+    const options={enabled:true,works};
+    assert.deepEqual(authorOptions(options).posters,[]);
+    const result=await fixture(options).run();
+    assert.equal(result.works,undefined);
+    assert.equal(result.posters,undefined);
   }
-  assert.equal((await fixture({enabled:true,works:false},true,rows).run()).works,undefined);
+});
+
+test('only ordered poster images and titles are shown for eligible selections',async()=>{
+  const row={created_by_id:'owner',access_level:'public',status:'published',mobile_public_id:'MOB-123',
+    title:'One',cover_image:'https://example.org/cover.jpg'};
+  const rows=[{...row,id:'book'}, {...row,id:'one'}, {...row,id:'two',title:'Two'},
+    {...row,id:'hidden',access_level:'private'}, {...row,id:'draft',status:'draft'},
+    {...row,id:'other',created_by_id:'other'}, {...row,id:'unselected'}];
+  const posters=[{id:'two',image:'https://example.org/new.jpg',href:'/mobile/MOB-123'},
+    {id:'one',image:'javascript:bad'}, {id:'one'},null,{id:'book'},{id:'draft'},{id:'hidden'},{id:'other'}];
+  const raw={enabled:true,posters};
+  assert.deepEqual(withAuthor({preset:'paper'},raw).mimAuthor.posters[0],{id:'two',image:'https://example.org/new.jpg'});
+  const a=fixture(raw,true,rows);
+  for (const viewer of [user,{id:'owner',email:profile.user_email},null]) {
+    const output=await a.run({},viewer);
+    assert.deepEqual(output.posters,[{title:'Two',image:'https://example.org/new.jpg'},{title:'One',image:row.cover_image}]);
+    assert.equal(output.works,undefined);
+  }
+  assert.equal((await fixture({...raw,posters:[]},true,rows).run()).posters,undefined);
 });
 
 test('each MIM has a separate group, with private replies scoped to a participant in that publication',async()=>{
