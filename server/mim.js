@@ -74,20 +74,25 @@ async function matches(db,table,fields,column,items,ownerField,user) {
   return rows;
 }
 
-export async function inspect(db,user,dossier,holder,keys) {
-  const refs=references(dossier);
+export async function pageRecords(db,dossier,refs) {
   const pages=[];
   if(dossier.id) {
     for(;;) {
       const batch=await checked(db.from('dossier_page').select('*').eq('dossier_id',dossier.id)
         .order('id').range(pages.length,pages.length+99));
       for(const page of batch) {
-        references(page,refs);
+        if (refs) references(page,refs);
         pages.push({id:page.id,sha256:hash(page)});
       }
       if(batch.length<100) break;
     }
   }
+  return pages;
+}
+
+export async function inspect(db,user,dossier,holder,keys) {
+  const refs=references(dossier);
+  const pages=await pageRecords(db,dossier,refs);
   const media=[];
   // Exact URL equality only. Never fetch user-provided URLs.
   const urls=[...refs.urls];

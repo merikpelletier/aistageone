@@ -31,9 +31,10 @@ test('serialized character references, owner and license expiry',()=>{
 test('owner-only, draft, issuance, replay, chained revision and withdrawal',async()=>{
   const dossier={id:'abc',created_by_id:'owner',status:'draft',mobile_enabled:true,mobile_public_id:'MOB-123',title:'Test',appearance:null};
   const files=new Map();
+  const pages=[];
   const db={
     from(table) {
-      const q={select:()=>q,eq:()=>q,order:()=>q,single:()=>({data:{...dossier}}),range:()=>({data:[]})};
+      const q={select:()=>q,eq:()=>q,order:()=>q,single:()=>({data:{...dossier}}),range:()=>({data:pages})};
       return q;
     },
     storage:{from:()=>({
@@ -48,17 +49,56 @@ test('owner-only, draft, issuance, replay, chained revision and withdrawal',asyn
   await run('declare',{holder:'Private name'});
   assert.equal((await run('history')).holder,'Private name');
   dossier.status='published';
-  const cert=await run('issue');
+  const publish=async (confirmRights=false)=>run('issue',{confirmRights,rightsScope:(await run('check')).rightsScope});
+  const originalScope=(await run('check')).rightsScope;
+  await assert.rejects(publish(),/confirmation required/);
+  const cert=await publish(true);
+  const first=(await run('history')).confirmedAt;
+  assert.ok(Date.parse(first));
+  const privateFile=await run('download',{edition:1});
+  assert.equal(privateFile.rightsConfirmation.confirmedBy,'owner');
+  assert.equal(privateFile.rightsConfirmation.confirmedAt,first);
+  assert.ok(!JSON.stringify(cert).includes('confirmedBy'));
   assert.deepEqual(keys.check(cert.proof),cert.record);
   assert(!JSON.stringify(cert).includes('Private name'));
-  assert.equal((await run('issue')).record.edition,1);
+  assert.equal((await publish()).record.edition,1);
   dossier.appearance={mimAuthor:{enabled:true,publicationLinks:[{url:'https://example.org'}]}};
-  assert.equal((await run('issue')).record.edition,1);
+  assert.equal((await publish()).record.edition,1);
   dossier.title='New title';
-  const next=await run('issue');
+  const next=await publish();
   assert.equal(next.record.previous,hash(cert.proof));
   assert.equal(next.record.edition,2);
+  assert.equal((await run('history')).confirmedAt,first);
+  // Simulate an edition created before confirmations were recorded.
+  const path=[...files.keys()].find(key=>key.endsWith('/000000002.bin'));
+  const legacy=keys.open(path,files.get(path));
+  delete legacy.rightsConfirmation;
+  files.set(path,keys.seal(path,legacy));
+  const savedBytes=files.get(path);
+  assert.equal((await run('history')).confirmedAt,null);
+  await assert.rejects(publish(),/confirmation required/);
+  assert.deepEqual(await publish(true),next);
+  assert.equal(files.get(path),savedBytes);
+  const restored=await run('history');
+  assert.ok(restored.confirmedAt);
+  assert.equal((await run('download',{edition:2})).rightsConfirmation.confirmedAt,restored.confirmedAt);
+  assert.deepEqual(await publish(),next);
+  dossier.description='Revised summary';
+  assert.equal((await run('history')).confirmedAt,null);
+  await assert.rejects(publish(),/confirmation required/);
+  delete dossier.description;
+  dossier.cover_image='new-cover';
+  assert.equal((await run('history')).confirmedAt,null);
+  delete dossier.cover_image;
+  pages.push({id:'one',content:'page'});
+  assert.equal((await run('history')).confirmedAt,null);
+  await assert.rejects(run('issue',{rightsScope:originalScope,confirmRights:true}),/changed/);
+  await assert.rejects(publish(),/confirmation required/);
+  assert.equal((await publish(true)).record.edition,3);
+  assert.ok((await run('history')).confirmedAt);
+  pages[0].content='Different';
+  assert.equal((await run('history')).confirmedAt,null);
   dossier.status='unpublished';
-  assert.equal((await run('history')).history.length,2);
+  assert.equal((await run('history')).history.length,3);
   assert.equal(hash((await run('download',{edition:1})).provenance),cert.record.sha256);
 });

@@ -1,8 +1,9 @@
+import {rightsContent} from '../src/lib/mimRights.js';
 import {withoutAuthor} from '../src/lib/mimAuthor.js';
 import {authorAction} from '../server/mimAuthor.js';
 import {register,listing} from '../server/mediaRegistry.js';
 import {createClient} from '@supabase/supabase-js';
-import {registryKeys,hash,inspect,checked} from '../server/mim.js';
+import {registryKeys,hash,inspect,checked,pageRecords} from '../server/mim.js';
 
 export const config={maxDuration:120};
 
@@ -13,19 +14,39 @@ export async function registry(db,user,body,keys) {
   const dossier=id ? await checked(db.from('dossier').select('*').eq('created_by_id',user).eq('id',id).single()) : {};
   // Reader preferences are outside the signed edition and its media references.
   if (dossier.appearance?.mimAuthor) dossier.appearance = withoutAuthor(dossier.appearance);
+  // Automatic placements are generated from page content on publication.
+  const manual=(dossier.product_placements || []).filter(item=>!item?.auto_detected);
+  const revisionFor=pages=>hash([manual,pages]);
+  const scopeFor=pages=>hash([rightsContent(dossier),revisionFor(pages)]);
   if(action==='check') {
-    const fields=['cover_image','cover_image_landscape','cover_video','cover_video_landscape','description'];
+    const fields=['cover_image','cover_image_landscape','cover_video','cover_video_landscape','description','mobile_icon_192','mobile_icon_512'];
     for(const field of fields) if(typeof body.form?.[field]==='string') dossier[field]=body.form[field];
-    const {checks,review}=await inspect(db,user,dossier,holder,keys);
-    return {checks,review};
+    if (typeof body.form?.backgroundImage==='string') {
+      dossier.appearance={...dossier.appearance,backgroundImage:body.form.backgroundImage};
+    }
+    const {checks,review,pages}=await inspect(db,user,dossier,holder,keys);
+    return {checks,review,rightsScope:scopeFor(pages),revision:revisionFor(pages)};
   }
   if(!dossier.id || dossier.created_by_id!==user) throw Error('Not owner');
   const bucket=db.storage.from('media');
   const dir=user+'/mim-v1/'+hash(id);
   const path=n=>dir+'/'+String(n).padStart(9,'0')+'.bin';
+  // Previously issued editions are immutable. A later explicit confirmation
+  // can be attached separately without modifying the certificate or its digest.
+  const rightsDir=user+'/mim-rights/'+hash(id);
+  const attachment=n=>rightsDir+'/'+n+'.bin';
   async function read(n) {
     const file=await checked(bucket.download(path(n)));
-    return keys.open(path(n),Buffer.from(await file.arrayBuffer()));
+    const entry=keys.open(path(n),Buffer.from(await file.arrayBuffer()));
+    if (!entry.rightsConfirmation) {
+      const name=n+'.bin';
+      const matches=await checked(bucket.list(rightsDir,{search:name}));
+      if(matches.some(item=>item.name===name)) {
+        const extra=await checked(bucket.download(attachment(n)));
+        entry.rightsConfirmation=keys.open(attachment(n),Buffer.from(await extra.arrayBuffer()));
+      }
+    }
+    return entry;
   }
   if(action==='download') {
     if(!Number.isSafeInteger(edition)||edition<1) throw Error('Bad edition');
@@ -55,20 +76,36 @@ export async function registry(db,user,body,keys) {
       const batch=await checked(bucket.list(dir,{limit:100,offset:last-n,sortBy:{column:'name',order:'desc'}}));
       for(const row of batch) history.push({edition:Number(row.name.split('.')[0]),date:row.created_at});
     }
-    return {holder,history,latest:previous?.certificate};
+    const pages=await pageRecords(db,dossier);
+    const rightsScope=scopeFor(pages);
+    const confirmation=previous?.rightsConfirmation;
+    return {holder,history,latest:previous?.certificate,rightsScope,revision:revisionFor(pages),
+      confirmedAt:confirmation?.scope===rightsScope ? confirmation.confirmedAt : null};
   }
   if(action!=='issue'||dossier.status!=='published'||!dossier.mobile_enabled||!dossier.mobile_public_id||
     (dossier.publish_until && Date.parse(dossier.publish_until)<=Date.now())) throw Error('Not published');
   const provenance=await inspect(db,user,dossier,holder,keys);
   if(provenance.checks.some(row=>row.state==='inactive')) throw Error('Inactive license');
+  const scope=scopeFor(provenance.pages);
+  if (body.rightsScope!==scope) throw Error('Publication changed since review');
+  const existing=previous?.rightsConfirmation;
+  const rightsConfirmation=existing?.scope===scope ? existing :
+    body.confirmRights===true ? {scope,confirmedAt:new Date().toISOString(),confirmedBy:user,statement:'MIM/publication-rights/v1'} : null;
+  if (!rightsConfirmation) throw Error('Rights confirmation required');
   const digest=hash(provenance);
-  if(previous?.certificate.record.sha256===digest) return previous.certificate;
+  if(previous?.certificate.record.sha256===digest && (!existing || existing.scope===scope)) {
+    if (!existing) {
+      await checked(bucket.upload(attachment(last),keys.seal(attachment(last),rightsConfirmation),
+        {contentType:'application/octet-stream',upsert:false,cacheControl:'0'}));
+    }
+    return previous.certificate;
+  }
   const record={issuer:'AISTAGE.ONE',schema:'MIM/1',mim:dossier.mobile_public_id,
     title:dossier.title,author:dossier.author_name||'',edition:last+1,recordedAt:new Date().toISOString(),
     scope:'Publication metadata, page records and asset references. Rights not certified.',
     sha256:digest,previous:last?hash(previous.certificate.proof):null};
   const certificate={record,algorithm:'Ed25519',proof:keys.issue(record),publicKey:keys.publicKey};
-  await checked(bucket.upload(path(last+1),keys.seal(path(last+1),{certificate,provenance}),
+  await checked(bucket.upload(path(last+1),keys.seal(path(last+1),{certificate,provenance,rightsConfirmation}),
     {contentType:'application/octet-stream',upsert:false,cacheControl:'0'}));
   return certificate;
 }

@@ -1,3 +1,5 @@
+import { getPlatformLanguage } from '@/lib/translationDictionary';
+import { rightsContent } from '@/lib/mimRights';
 import MimAuthorSettings from './MimAuthorSettings';
 import { authorOptions, withAuthor } from '@/lib/mimAuthor';
 import {mim,MimHistory} from '@/components/MimRegistry';
@@ -19,7 +21,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
   const t = useStudioTranslation();
   const [uploading, setUploading] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
-  const [confirmedForm, setConfirmedForm] = useState(null);
+  const [decision, setDecision] = useState(null);
   const [missingRights, setMissingRights] = useState(false);
   const rightsInput = React.useRef(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -77,13 +79,13 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
   const registry=useQuery({
     queryKey:['mimRegistry',userEmail,dossier?.id],
     enabled:Boolean(dossier?.id && (form.mobile_enabled || dossier.mobile_public_id || showAdvanced)),
-    queryFn:()=>mim('history',dossier.id),retry:1,
+    queryFn:()=>mim('history',dossier.id),retry:1,refetchOnMount:'always',gcTime:0,
   });
   const review=useMutation({
     mutationFn:async data=>{
-      const {cover_image,cover_image_landscape,cover_video,cover_video_landscape,description}=data;
+
       try {
-        const report=await mim('check',dossier?.id,{form:{cover_image,cover_image_landscape,cover_video,cover_video_landscape,description}});
+        const report=await mim('check',dossier?.id,{form:rightsContent(data)});
         setAudit(report);
         return report;
       } catch {
@@ -93,15 +95,21 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
     }
   });
 
-  const authorOnly = dossier?.id && dossier.updated_date && form.mobile_enabled && holder === null &&
+  const authorOnly = dossier?.id && dossier.updated_date && form.mobile_enabled && holder === null && !decision?.checked &&
     JSON.stringify(author) !== JSON.stringify(authorOptions(dossier.appearance?.mimAuthor)) &&
     JSON.stringify(original.current) === JSON.stringify({ form, ratingReasonsInput, audioLanguagesInput, subtitleLanguagesInput });
   const needsConfirmation = form.mobile_enabled && form.status === 'published' && !authorOnly;
-  const rightsConfirmed = confirmedForm === form;
+  const contentKey = JSON.stringify(rightsContent(form));
+  const revision = registry.data?.revision;
+  const savedAt = !registry.isError && contentKey === JSON.stringify(rightsContent(original.current.form))
+    ? registry.data?.confirmedAt : null;
+  const currentDecision = decision?.revision === revision && decision?.contentKey === contentKey ? decision : null;
+  const rightsConfirmed = currentDecision ? currentDecision.checked : Boolean(savedAt);
+  const loadingRights = Boolean(dossier?.id && registry.isLoading);
   const rightsReminder = t('mim.rights.reminder',{fr:'Pour publier, confirmez que vous avez les autorisations nécessaires.',en:'To publish, confirm that you have the required permissions.'});
   const saveMutation = useMutation({
     mutationFn: async () => {
-      if (needsConfirmation && !rightsConfirmed) {
+      if (needsConfirmation && (loadingRights || !rightsConfirmed)) {
         setMissingRights(true);
         rightsInput.current?.focus();
         rightsInput.current?.scrollIntoView({block:'center'});
@@ -162,8 +170,15 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
       }
 
       const publishMim=data.mobile_enabled && data.status==='published';
+      let rightsScope;
       if(publishMim) {
         const report=await review.mutateAsync(data);
+        if (dossier?.id && (report.revision !== revision || (!currentDecision && report.rightsScope !== registry.data?.rightsScope))) {
+          setDecision(null);
+          await registry.refetch();
+          throw Error(t('mim.rights.changed',{fr:'Le contenu a changé. Vérifiez-le avant de confirmer vos droits.',en:'The content changed. Review it before confirming your rights.'}));
+        }
+        rightsScope=report.rightsScope;
         if (report.review || report.checks.some(c=>c.state==='inactive')) setShowAdvanced(true);
         if(report.checks.some(c=>c.state==='inactive')) throw new Error(t('MIM inactive',{fr:'Licence inactive. Vérifiez les sources indiquées avant de publier.',en:'Inactive license. Review the listed sources before publishing.'}));
         if(report.review && !window.confirm(report.review+' · '+t('mim.rights.review',{fr:'ressource(s) à vérifier vous-même. Si vous avez les autorisations nécessaires, vous pouvez poursuivre la publication.',en:'resource(s) to review yourself. If you have the necessary permissions, you can continue publishing.'}))) return null;
@@ -172,7 +187,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
       const saved=dossier?.id ? await base44.entities.Dossier.update(dossier.id,data) : await base44.entities.Dossier.create(data);
       if(publishMim || holder!==null) {
         try {
-          await mim(publishMim?'issue':'declare',saved.id,{holder});
+          await mim(publishMim?'issue':'declare',saved.id,{holder,rightsScope,confirmRights:publishMim && currentDecision?.checked===true});
           qc.invalidateQueries({queryKey:['mimRegistry',userEmail,saved.id]});
         } catch {
           toast.error(t('MIM incomplete',{fr:'Dossier enregistré. Échec du registre MIM. Rouvrez le dossier et vérifiez le titulaire et le certificat.',en:'Dossier saved. MIM registration failed. Reopen to check the rights holder and certificate.'}),{duration:15000});
@@ -295,13 +310,19 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
                 <p>{t('mim.rights.optional',{fr:'Vous pouvez publier votre création sans fournir de certificat officiel de droit d’auteur.',en:'You can publish your work without providing an official copyright certificate.'})}</p>
                 <p>{t('mim.rights.automatic',{fr:'À la publication, Le Plateau IA enregistre automatiquement la provenance de votre création et vous délivre gratuitement un certificat numérique MIM.',en:'When you publish, AISTAGE.ONE automatically records the provenance of your work and issues a free digital MIM certificate.'})}</p>
                 <p className="text-white/65">{t('mim.rights.scope',{fr:'Ce certificat documente votre publication. Il ne remplace pas un enregistrement gouvernemental du droit d’auteur.',en:'This certificate documents your publication. It does not replace government copyright registration.'})}</p>
-                {needsConfirmation ? <div>
+                {needsConfirmation && loadingRights ? <p role="status">{t('mim.rights.loading',{fr:'Vérification de votre confirmation…',en:'Checking your confirmation…'})}</p> : needsConfirmation ? <div>
                   <label className="flex cursor-pointer items-start gap-3 text-white">
                     <input ref={rightsInput} type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-teal-400" checked={rightsConfirmed}
                       aria-required="true" aria-invalid={missingRights && !rightsConfirmed}
-                      onChange={e=>{setConfirmedForm(e.target.checked?form:null);setMissingRights(false);}}/>
+                      onChange={e=>{setDecision({contentKey,revision,checked:e.target.checked});setMissingRights(false);}}/>
                     {t('mim.rights.confirm',{fr:'Je confirme disposer des droits et autorisations nécessaires à cette publication.',en:'I confirm that I have the rights and permissions needed to publish this work.'})}
                   </label>
+                  {savedAt && rightsConfirmed && <p className="mt-1 pl-7 text-sm text-teal-300">
+                    {t('mim.rights.confirmed',{fr:'Droits confirmés le',en:'Rights confirmed on'})} <time dateTime={savedAt}>{new Date(savedAt).toLocaleString(getPlatformLanguage()==='fr'?'fr-CA':'en-CA',{dateStyle:'long',timeStyle:'short'})}</time>
+                  </p>}
+                  {!rightsConfirmed && registry.data?.latest && !missingRights && <p className="mt-1 pl-7 text-sm text-white/70">
+                    {t('mim.rights.noRecord',{fr:'Votre certificat reste disponible. Confirmez vos droits pour ce contenu, puis enregistrez pour conserver votre réponse.',en:'Your certificate is still available. Confirm your rights for this content and save to keep your response.'})}
+                  </p>}
                   {missingRights && !rightsConfirmed && <p className="mt-2 text-red-300" role="alert">{rightsReminder}</p>}
                 </div> : !isPublishing && <p>{t('mim.rights.draft',{fr:'Au moment de publier, vous devrez confirmer que vous avez les droits nécessaires pour les contenus utilisés.',en:'When you publish, you’ll need to confirm that you have the necessary rights to use the content.'})}</p>}
                 <MimHistory id={dossier?.id} query={registry}/>
@@ -470,7 +491,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
 
           <div className="flex shrink-0 items-center justify-end gap-2 border-t border-white/15 bg-[#101214] px-5 py-3 md:px-7">
             <Button type="button" variant="ghost" onClick={onClose} className="text-white hover:bg-white/10">{t('Cancel','Cancel')}</Button>
-            <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || uploading} className="bg-white px-5 text-black hover:bg-white/90">
+            <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || uploading || (needsConfirmation && loadingRights)} className="bg-white px-5 text-black hover:bg-white/90">
               {saveMutation.isPending && <Loader2 size={14} className="mr-2 animate-spin" />}
               {authorOnly ? t('mim.author.save',{fr:'Enregistrer les options de l’auteur',en:'Save author settings'}) : isPublishing ? t('Save & publish','Save & publish') : t('Save','Save')}
             </Button>
@@ -612,7 +633,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
 
           <div className="flex shrink-0 items-center justify-end gap-2 border-t border-white/15 bg-[#101214] px-5 py-3 md:px-7">
             <Button type="button" variant="ghost" onClick={onClose} className="text-white hover:bg-white/10">{t('Cancel','Cancel')}</Button>
-            <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || uploading} className="bg-white px-5 text-black hover:bg-white/90">
+            <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || uploading || (needsConfirmation && loadingRights)} className="bg-white px-5 text-black hover:bg-white/90">
               {saveMutation.isPending && <Loader2 size={14} className="mr-2 animate-spin" />}
               {authorOnly ? t('mim.author.save',{fr:'Enregistrer les options de l’auteur',en:'Save author settings'}) : isPublishing ? t('Save & publish','Save & publish') : t('Save','Save')}
             </Button>
