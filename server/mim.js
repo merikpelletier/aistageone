@@ -143,7 +143,7 @@ export async function inspect(db,user,dossier,holder,keys) {
       const batch=await Promise.all(known.slice(i,i+8).map(url=>mediaEntry(db,user,url,keys)));
       for(const item of batch){
         if(!item)continue;
-        for(const source of item.details.sources||[])refs.ids.add(source);
+        for(const source of item.details.sources||item.details.declaredSources||[])refs.ids.add(source);
         mediaRecords.push({certificate:item.certificate,details:item.details});
       }
     }

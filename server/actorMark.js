@@ -1,3 +1,4 @@
+import {mediaPath,mediaEntry} from './mediaRegistry.js';
 import {createHash,randomBytes} from 'node:crypto';
 import {prepareXmp,readXmp} from '../public/mim-xmp.js';
 import {checked,hash} from './mim.js';
@@ -14,6 +15,10 @@ export async function markActor(db,user,body,keys) {
   if(!safeId(user)||typeof url!=='string'||!url.startsWith(root)) throw Error('Not owned');
   const name=url.slice(root.length);
   if(!/^[a-f0-9-]{36}\.(jpg|jpeg|webp|png)$/i.test(name)) throw Error('Invalid source');
+  const previous=await mediaEntry(db,user,url,keys);
+  if(previous?.certificate?.record.schema==='MIM/Actor/1'){
+    return {file_url:url,certificate:previous.certificate,sources:previous.details.declaredSources};
+  }
   const source=await checked(bucket.download(user+'/'+name));
   if(source.size>52428800) throw Error('Source too large');
   const input=Buffer.from(await source.arrayBuffer());
@@ -35,9 +40,10 @@ export async function markActor(db,user,body,keys) {
   const privatePath=path+'.bin';
   const upload=(file,data,contentType)=>checked(bucket.upload(file,data,{contentType,upsert:false}));
   await upload(privatePath,keys.seal(privatePath,{certificate,provenance}),'application/octet-stream');
-  const imagePath=path+'.'+xmp.format;
-  await upload(imagePath,output,'image/'+xmp.format);
-  return {file_url:bucket.getPublicUrl(imagePath).data.publicUrl,certificate,sources};
+  // The editor and the Vault keep using the generator's original URL.
+  const index=mediaPath(user,url);
+  if(!previous)await upload(index,keys.seal(index,{certificate,details:provenance}),'application/octet-stream');
+  return {file_url:url,certificate,sources};
 }
 
 export async function actorReceipt(db,user,id,keys) {

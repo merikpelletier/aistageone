@@ -1,3 +1,4 @@
+import {markDownload} from './MimActions';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -353,6 +354,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
     title: initial.design.source_sheet_title || 'Reference sheet',
     source: initial.design.source_sheet_source || 'vault',
     sourceAssetId: initial.design.source_sheet_asset_id || null,
+    mimActorId: initial.design.mim_actor_id,
     mimSources: initial.design.mim_sources || [],
   } : !sheet ? {
     url: typeof window !== 'undefined' ? new URL(DEFAULT_ACTOR_SHEET_PATH, window.location.origin).href : DEFAULT_ACTOR_SHEET_PATH,
@@ -564,25 +566,31 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
   const hasCharacterSource = sourceMode === 'sheet' ? Boolean(sourceSheet?.url) : sourceMode === 'description' ? Boolean(characterDescription.trim()) : photoCount > 0;
   const preview = generatedSheet || sourceSheet?.url || photos.front || photos.portrait || Object.values(photos)[0] || null;
   const markId=url=>url?.match(/\/mim-actor\/([a-f0-9]{24})\.(?:png|jpeg|webp)$/)?.[1];
-  const previewMark=markId(preview);
+  const previewMark=markId(preview)||(preview===sourceSheet?.url&&sourceSheet?.mimActorId);
   async function registerImage(url,inputs) {
     const sources=inputs.flatMap(input=>[input?.sourceAssetId,input?.source_asset_id,
       ...(input?.mimSources||[]).map(item=>item.source_asset_id)]).filter(Boolean);
     try {
       const marked=await mim('markActor',undefined,{url,sources,model:effectiveModel,
-        parents:inputs.map(input=>markId(input?.url)).filter(Boolean)});
-      return {url:marked.file_url,mimSources:marked.sources.map(source_asset_id=>({source_asset_id}))};
+        parents:inputs.map(input=>input?.mimActorId||markId(input?.url)).filter(Boolean)});
+      return {url:marked.file_url,mimActorId:marked.certificate.record.id,mimSources:marked.sources.map(source_asset_id=>({source_asset_id}))};
     } catch {
       toast.warning(t('actor.markFailure',{fr:'Image créée sans métadonnées MIM vérifiées. L’original reste disponible.',en:'Image created without verified MIM metadata. The original remains available.'}),{duration:12000});
       return {url,mimSources:sources.map(source_asset_id=>({source_asset_id}))};
     }
   }
-  async function downloadReceipt() {
+  async function downloadReceipt(image=false) {
     try {
       const certificate=await mim('actorReceipt',previewMark);
       const link=document.createElement('a');
-      link.href=URL.createObjectURL(new Blob([JSON.stringify(certificate,null,2)],{type:'application/json'}));
-      link.download='MIM-Actor-'+previewMark+'.json';
+      let blob=new Blob([JSON.stringify(certificate,null,2)],{type:'application/json'});
+      if(image){
+        const response=await fetch(preview);
+        if(!response.ok)throw Error('Missing source');
+        blob=await markDownload(await response.blob(),{certificate,signedUrl:markId(preview)?preview:null});
+      }
+      link.href=URL.createObjectURL(blob);
+      link.download='MIM-Actor-'+previewMark+'.'+(image?certificate.record.format:'json');
       link.click();
       setTimeout(()=>URL.revokeObjectURL(link.href),30000);
     } catch {
@@ -886,7 +894,8 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
               </div>
               <div className="p-5">
                 {previewMark && <div className="mb-3 flex flex-wrap items-center gap-3 text-xs text-teal-200">
-                  <button type="button" className="underline" onClick={downloadReceipt}>{t('actor.receipt',{fr:'Télécharger le reçu MIM',en:'Download MIM receipt'})}</button>
+                  <button type="button" className="underline" onClick={()=>downloadReceipt(true)}>{t('actor.signedDownload',{fr:'Télécharger l’image signée',en:'Download signed image'})}</button>
+                  <button type="button" className="underline" onClick={()=>downloadReceipt()}>{t('actor.receipt',{fr:'Télécharger le reçu MIM',en:'Download MIM receipt'})}</button>
                   <a href="/api/mim" target="_blank" rel="noreferrer" className="underline">{t('actor.verify',{fr:'Vérifier les métadonnées',en:'Verify metadata'})}</a>
                 </div>}
                 <div className="flex items-end justify-between">

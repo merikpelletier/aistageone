@@ -1,4 +1,4 @@
-import {vaultEntry} from '@/components/MimActions';
+import {vaultEntry,markDownload} from '@/components/MimActions';
 import React, { useState } from 'react';
 import { base44 } from '@/api/base44Client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -161,17 +161,24 @@ export default function VaultSection({ userEmail, onUsePrompt }) {
 
   const downloadAsset = async (asset) => {
     try {
-      let downloadUrl=asset.url;
+      let downloadUrl=asset.url,receipt;
       if(asset.url?.startsWith('https://')&&!asset.url.includes('/mim-actor/')){
         try{
           const entry=await vaultEntry(asset);
           if(entry.signedUrl)downloadUrl=entry.signedUrl;
+          else if(entry.certificate.record.schema!=='MIM/Event/1')receipt=entry;
           else toast.info(t('mim.original',{fr:'Original téléchargé. Le reçu séparé est dans la fiche de la Voûte.',en:'Original download. Find the separate receipt in the Vault details.'}));
         }catch{window.dispatchEvent(new Event('mim-registration-error'));}
       }
       const response = await fetch(downloadUrl);
       if (!response.ok) throw new Error('Download failed');
-      const blob = await response.blob();
+      let blob = await response.blob();
+      if(receipt){
+        try {blob=await markDownload(blob,receipt);}
+        catch {
+          toast.warning(t('mim.unmarkedOriginal',{fr:'Marquage impossible. Téléchargement de l’original sans signature ajoutée.',en:'Marking failed. Downloading the original without adding a signature.'}));
+        }
+      }
       const objectUrl = URL.createObjectURL(blob);
       const urlExtension = (() => {
         try {

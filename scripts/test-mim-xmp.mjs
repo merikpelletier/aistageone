@@ -1,3 +1,4 @@
+import {markedBlob} from '../public/mim-download.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -14,7 +15,7 @@ function storage(input){
   const files=new Map([[url.slice('https://example.invalid/'.length),input]]);
   const bucket={
     getPublicUrl:path=>({data:{publicUrl:'https://example.invalid/'+path}}),
-    download:async path=>({data:new Blob([files.get(path)])}),
+    download:async path=>files.has(path)?{data:new Blob([files.get(path)])}:{error:'missing'},
     upload:async(path,bytes)=>{assert(!files.has(path));files.set(path,bytes);return {data:{path}}}
   };
   return {storage:{from:()=>bucket},files};
@@ -24,7 +25,11 @@ test('signed Actor XMP preserves the source and keeps the declared model and ass
   const input=await fixture('portrait');
   const db=storage(input);
   const {certificate,file_url}=await markActor(db,user,{url,model:'private-model',sources:['private-asset']},keys);
-  const output=db.files.get(new URL(file_url).pathname.slice(1));
+  assert.equal(file_url,url);
+  assert.equal([...db.files.keys()].filter(p=>!p.endsWith('.bin')).length,1);
+  const retry=await markActor(db,user,{url},keys);
+  assert.deepEqual(retry.certificate,certificate);
+  const output=new Uint8Array(await (await markedBlob(new Blob([input]),certificate)).arrayBuffer());
   const result=readXmp(output);
   const record=keys.check(result.proof);
   assert.deepEqual(record,certificate.record);

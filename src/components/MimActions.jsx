@@ -86,6 +86,13 @@ export async function vaultEntry(asset){
   return mim('register',null,{event});
 }
 
+export async function markDownload(blob,entry){
+  if(entry.signedUrl)return blob; // Existing signed files remain usable.
+  const moduleUrl='/mim-download.js';
+  const {markedBlob}=await import(/* @vite-ignore */ moduleUrl);
+  return markedBlob(blob,entry.certificate);
+}
+
 export function VaultMim({asset}){
   const t=useStudioTranslation();
   const [busy,setBusy]=useState(false);
@@ -94,10 +101,10 @@ export function VaultMim({asset}){
     try {
       const entry=await vaultEntry(asset);
       if(!file)return download(entry.certificate.record.schema==='MIM/Event/1'?{...entry.certificate,details:entry.details}:entry.certificate,'MIM-'+asset.id+'.json');
-      if(!entry.signedUrl)return toast.info(t('mim.detached',{fr:'Reçu séparé disponible pour cette ressource. Le fichier original reste inchangé.',en:'A separate receipt is available. The original is unchanged.'}));
-      const res=await fetch(entry.signedUrl);
+      if(!entry.signedUrl&&entry.certificate.record.schema==='MIM/Event/1')return toast.info(t('mim.detached',{fr:'Reçu séparé disponible pour cette ressource. Le fichier original reste inchangé.',en:'A separate receipt is available. The original is unchanged.'}));
+      const res=await fetch(entry.signedUrl||asset.url);
       if(!res.ok)throw Error();
-      download(await res.blob(),'MIM-'+asset.id+'.'+entry.signedUrl.split('.').at(-1));
+      download(await markDownload(await res.blob(),entry),'MIM-'+asset.id+'.'+entry.certificate.record.format);
     }catch{window.dispatchEvent(new Event('mim-registration-error'));}
     finally{setBusy(false);}
   }

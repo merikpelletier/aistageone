@@ -1,3 +1,4 @@
+import {markedBlob} from '../public/mim-download.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,randomBytes} from 'node:crypto';
@@ -16,15 +17,19 @@ for(const [format,input] of [
   ['mp3',Buffer.from('49443303000000000000fffb900000','hex')],
   ['mp4',Buffer.from('000000106674797069736f6d00000000','hex')],
   ['wav',Buffer.from('524946460c000000574156456461746100000000','hex')],
+  ['jpeg',Buffer.from('ffd8ffe000044142ffda000200ffd9','hex')],
+  ['png',await readFile(new URL('../public/icons/favicon-32x32.png',import.meta.url))],
   ['webp',image]
-])test('signed '+format+' metadata round trip '+input.length,()=>{
+])test('signed '+format+' metadata round trip '+input.length,async()=>{
   const original=Buffer.from(input);
   const {bytes,certificate}=signedCopy(input,keys,'Studio','digest');
+  const blob=await markedBlob(new Blob([input]),certificate);
+  assert.deepEqual(Buffer.from(await blob.arrayBuffer()),Buffer.from(bytes));
   assert.deepEqual(input,original);
   assert.equal(certificate.record.format,format);
   const output=mediaInfo(bytes)||readXmp(bytes);
   assert.equal(keys.check(output.proof).sha256,digest(output.normalized));
-  if(format!=='webp')assert.deepEqual(Buffer.from(output.normalized),input);
+  if(mediaInfo(input))assert.deepEqual(Buffer.from(output.normalized),input);
   assert.throws(()=>signedCopy(bytes,keys,'Studio','digest'));
 });
 test('published register signature and unknown listing',()=>{
@@ -49,10 +54,12 @@ test('register a file once, retain source, no external downloads',async()=>{
   const db={storage:{from:()=>bucket}};
   const body={kind:'media',id:'Studio',url:'https://unit.test/person/source.webp'};
   const first=await register(db,'person',body,keys);
-  assert(first.signedUrl);
+  assert(!first.signedUrl);
+  assert.equal(first.certificate.record.schema,'MIM/Media/1');
+  assert(![...files.keys()].some(path=>path.includes('/mim-copies/')));
   const again=await register(db,'person',body,keys);
-  assert.equal(first.signedUrl,again.signedUrl);
-  assert.equal(uploaded,2);
+  assert.deepEqual(first.certificate,again.certificate);
+  assert.equal(uploaded,1);
   const other=await register(db,'other',body,keys);
   assert(!other.signedUrl);
   assert.equal(other.certificate.record.schema,'MIM/Event/1');
@@ -122,13 +129,32 @@ test('owner shop copies and repeated uses preserve the first signature and disti
   files.set(path,image);
   const event={kind:'media',url:'https://unit.test/'+path,id:'Vault',sources:['asset']};
   const first=await register(db,'person',event,keys);
-  assert(first.signedUrl);
+  assert(!first.signedUrl);
+  assert.equal(first.certificate.record.schema,'MIM/Media/1');
+  assert(![...files.keys()].some(path=>path.includes('/mim-copies/')));
   const receipt=await register(db,'person',{kind:'acquisition',id:'license'},keys);
   assert.deepEqual(receipt.details.catalogVersions,first.details.catalogVersions);
   row.featured_image='replacement';
-  assert.equal((await register(db,'person',event,keys)).signedUrl,first.signedUrl);
+  assert.deepEqual((await register(db,'person',event,keys)).certificate,first.certificate);
   await register(db,'person',event,keys);
   assert.equal([...files.keys()].filter(p=>p.includes('/usage/')).length,2);
   assert.equal(files.get(path),image);
   assert(!(await register(db,'other',event,keys)).signedUrl);
+});
+
+test('existing signed download links remain available without rewriting history',async()=>{
+  const {mediaPath}=await import('../server/mediaRegistry.js');
+  const url='https://unit.test/person/old.webp';
+  const path=mediaPath('person',url);
+  const legacy={signedUrl:'https://unit.test/person/mim-copies/old.webp'};
+  const db={storage:{from:()=>({download:async p=>{
+    assert.equal(p,path);
+    return {data:new Blob([keys.seal(p,legacy)])};
+  }})}};
+  assert.deepEqual(await register(db,'person',{kind:'media',url,id:'Vault'},keys),legacy);
+});
+test('a changed source cannot be downloaded with the old mark',async()=>{
+  const {certificate}=signedCopy(image,keys,'Studio','digest');
+  const changed=await readFile(new URL('../public/actor-guides/front.webp',import.meta.url));
+  await assert.rejects(markedBlob(new Blob([changed]),certificate),/Original changed/);
 });

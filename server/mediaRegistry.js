@@ -167,10 +167,7 @@ export async function register(db,user,body,keys){
         }
       }
       if(copy&&copy.bytes.length<=52428800) {
-        const {certificate,bytes,mime}=copy;
-        const output=user+'/mim-copies/'+certificate.record.id+'.'+certificate.record.format;
-        await checked(bucket.upload(output,bytes,{contentType:mime,upsert:false}));
-        return put(bucket,path,{certificate,details,signedUrl:bucket.getPublicUrl(output).data.publicUrl},keys);
+        return put(bucket,path,{certificate:copy.certificate,details},keys);
       }
     }
   } else throw Error('Unsupported event');

@@ -1,5 +1,5 @@
 // Keep URLs used by the editor, paid jobs, billing and product placements intact.
-// A signed download is stored alongside the original by the registry.
+// Signed downloads are reconstructed locally from the receipt and original.
 const generators=new Set(['generate-image','generateCharacterSheet','generateSpeech','generate-speech',
   'replicateGenerate','generateVideo','generateMusic','generateSoundFx','mixAudioVideo','generateDubbing','regenerateNarration','generateStoryBlock']);
 const tables=new Set(['creative_manuscript','creative_manuscript_section','dossier_page','author_story_project','vault_asset','story_set','story_character','character_sheet']);
