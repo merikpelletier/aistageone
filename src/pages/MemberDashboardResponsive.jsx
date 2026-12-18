@@ -1,3 +1,5 @@
+import { getPlatformLanguage } from '@/lib/translationDictionary';
+import { publicProfile, useProfileLanguage } from '@/lib/memberProfileTranslations';
 import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
@@ -9,6 +11,7 @@ import DesktopAccountDashboard from '@/components/DesktopAccountDashboard';
 import MemberProfileEditor from '@/components/MemberProfileEditor';
 
 export default function MemberDashboardResponsive() {
+  const language = useProfileLanguage(getPlatformLanguage);
   const { user, isLoadingAuth } = useAuth();
   const [searchParams] = useSearchParams();
   const [isDesktop, setIsDesktop] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1024);
@@ -126,7 +129,7 @@ export default function MemberDashboardResponsive() {
   return (
     <>
       <DesktopAccountDashboard
-        profile={profile}
+        profile={publicProfile(profile, language)}
         user={user}
         viewingEmail={viewingEmail}
         dossiers={dossiers}

@@ -1,3 +1,5 @@
+import { getPlatformLanguage } from '@/lib/translationDictionary';
+import { publicProfile, useProfileLanguage } from '@/lib/memberProfileTranslations';
 import React, { useMemo, useState } from 'react';
 import { base44 } from '@/api/base44Client';
 import { useQuery } from '@tanstack/react-query';
@@ -126,6 +128,7 @@ function MemberCard({ profile, sponsors = [] }) {
 }
 
 export default function MemberListing() {
+  const language = useProfileLanguage(getPlatformLanguage);
   const [search, setSearch] = useState('');
   const [kindFilter, setKindFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
@@ -153,7 +156,7 @@ export default function MemberListing() {
   const members = useMemo(() => {
     const regularMembers = profiles
       .filter((profile) => profile.moderation_status !== 'expelled')
-      .map((profile) => ({ ...profile, _memberKind: 'human', _directoryKey: `member:${profile.id}` }));
+      .map((profile) => ({ ...publicProfile(profile, language), _memberKind: 'human', _directoryKey: `member:${profile.id}` }));
 
     const virtualMembers = aiMembers.map((profile) => ({
       ...profile,
@@ -164,7 +167,7 @@ export default function MemberListing() {
     return [...regularMembers, ...virtualMembers].sort((a, b) =>
       new Date(b.created_date || 0).getTime() - new Date(a.created_date || 0).getTime()
     );
-  }, [profiles, aiMembers]);
+  }, [profiles, aiMembers, language]);
 
   const sponsorsByMember = useMemo(() => {
     const map = new Map();

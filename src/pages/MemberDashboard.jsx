@@ -1,3 +1,5 @@
+import { getPlatformLanguage } from '@/lib/translationDictionary';
+import { publicProfile, useProfileLanguage } from '@/lib/memberProfileTranslations';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import React, { useState } from 'react';
 import { base44 } from '@/api/base44Client';
@@ -27,6 +29,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
 
 export default function MemberDashboard({ previewAsGuest, onTogglePreview }) {
+  const language = useProfileLanguage(getPlatformLanguage);
   const t = useStudioTranslation();
   const { user, isLoadingAuth } = useAuth();
   const [searchParams] = useSearchParams();
@@ -68,7 +71,7 @@ export default function MemberDashboard({ previewAsGuest, onTogglePreview }) {
     enabled: !!aiMemberId,
   });
 
-  const profile = isAIProfile ? aiProfile : regularProfile;
+  const profile = isAIProfile ? aiProfile : publicProfile(regularProfile, language);
   const profileLoading = isAIProfile ? aiProfileLoading : regularProfileLoading;
   const isMerchant = profile?.member_type === 'merchant';
 
@@ -284,7 +287,7 @@ export default function MemberDashboard({ previewAsGuest, onTogglePreview }) {
       </div>
 
       <AnimatePresence>
-        {showProfileEditor && isOwnProfile && <MemberProfileEditor profile={profile} user={user} onClose={() => setShowProfileEditor(false)} />}
+        {showProfileEditor && isOwnProfile && <MemberProfileEditor profile={regularProfile} user={user} onClose={() => setShowProfileEditor(false)} />}
       </AnimatePresence>
     </div>
   );
