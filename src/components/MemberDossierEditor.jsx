@@ -19,6 +19,9 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
   const t = useStudioTranslation();
   const [uploading, setUploading] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
+  const [confirmedForm, setConfirmedForm] = useState(null);
+  const [missingRights, setMissingRights] = useState(false);
+  const rightsInput = React.useRef(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [ratingReasonsInput, setRatingReasonsInput] = useState((dossier?.rating_reasons || []).join(', '));
   const [audioLanguagesInput, setAudioLanguagesInput] = useState((dossier?.audio_languages || []).join(', '));
@@ -93,8 +96,17 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
   const authorOnly = dossier?.id && dossier.updated_date && form.mobile_enabled && holder === null &&
     JSON.stringify(author) !== JSON.stringify(authorOptions(dossier.appearance?.mimAuthor)) &&
     JSON.stringify(original.current) === JSON.stringify({ form, ratingReasonsInput, audioLanguagesInput, subtitleLanguagesInput });
+  const needsConfirmation = form.mobile_enabled && form.status === 'published' && !authorOnly;
+  const rightsConfirmed = confirmedForm === form;
+  const rightsReminder = t('mim.rights.reminder',{fr:'Pour publier, confirmez que vous avez les autorisations nécessaires.',en:'To publish, confirm that you have the required permissions.'});
   const saveMutation = useMutation({
     mutationFn: async () => {
+      if (needsConfirmation && !rightsConfirmed) {
+        setMissingRights(true);
+        rightsInput.current?.focus();
+        rightsInput.current?.scrollIntoView({block:'center'});
+        return null;
+      }
       let appearance;
       try { appearance = withAuthor(form.appearance, author); }
       catch { throw Error(t('mim.author.invalid',{fr:'Vérifiez les liens de la publication (http ou https).',en:'Check publication links (http or https).'})); }
@@ -151,10 +163,10 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
 
       const publishMim=data.mobile_enabled && data.status==='published';
       if(publishMim) {
-        setShowAdvanced(true);
         const report=await review.mutateAsync(data);
+        if (report.review || report.checks.some(c=>c.state==='inactive')) setShowAdvanced(true);
         if(report.checks.some(c=>c.state==='inactive')) throw new Error(t('MIM inactive',{fr:'Licence inactive. Vérifiez les sources indiquées avant de publier.',en:'Inactive license. Review the listed sources before publishing.'}));
-        if(report.review && !window.confirm(report.review+' · '+t('MIM confirm',{fr:'Références à vérifier. Avez-vous vérifié les autorisations nécessaires pour cette diffusion et souhaitez-vous publier ?',en:'References requiring review. Have you checked permissions for this distribution and want to publish?'}))) return null;
+        if(report.review && !window.confirm(report.review+' · '+t('mim.rights.review',{fr:'ressource(s) à vérifier vous-même. Si vous avez les autorisations nécessaires, vous pouvez poursuivre la publication.',en:'resource(s) to review yourself. If you have the necessary permissions, you can continue publishing.'}))) return null;
       }
       await prepareContact();
       const saved=dossier?.id ? await base44.entities.Dossier.update(dossier.id,data) : await base44.entities.Dossier.create(data);
@@ -278,19 +290,35 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
                 </div>
               </div>}
               {form.mobile_enabled && <MimAuthorSettings value={author} onChange={setAuthor} userEmail={userEmail} />}
-              {!form.mobile_enabled && <button type="button" onClick={() => setShowAdvanced(value => !value)} className="mt-4 text-xs font-semibold text-teal-300 hover:text-teal-200" aria-expanded={showAdvanced}>
-                {showAdvanced ? '−' : '+'} {t('MIM Publication and provenance',{fr:'Publication et provenance',en:'Publication and provenance'})}
-              </button>}
-              {(showAdvanced || form.mobile_enabled) && (
+              {form.mobile_enabled && <section className="mt-4 space-y-3 rounded border border-white/15 bg-white/[0.025] p-4 text-sm leading-relaxed text-white/80">
+                <h3 className="text-base font-semibold text-white">{t('mim.rights.title',{fr:'Protection de votre création',en:'Protecting your work'})}</h3>
+                <p>{t('mim.rights.optional',{fr:'Vous pouvez publier votre création sans fournir de certificat officiel de droit d’auteur.',en:'You can publish your work without providing an official copyright certificate.'})}</p>
+                <p>{t('mim.rights.automatic',{fr:'À la publication, Le Plateau IA enregistre automatiquement la provenance de votre création et vous délivre gratuitement un certificat numérique MIM.',en:'When you publish, AISTAGE.ONE automatically records the provenance of your work and issues a free digital MIM certificate.'})}</p>
+                <p className="text-white/65">{t('mim.rights.scope',{fr:'Ce certificat documente votre publication. Il ne remplace pas un enregistrement gouvernemental du droit d’auteur.',en:'This certificate documents your publication. It does not replace government copyright registration.'})}</p>
+                {needsConfirmation ? <div>
+                  <label className="flex cursor-pointer items-start gap-3 text-white">
+                    <input ref={rightsInput} type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-teal-400" checked={rightsConfirmed}
+                      aria-required="true" aria-invalid={missingRights && !rightsConfirmed}
+                      onChange={e=>{setConfirmedForm(e.target.checked?form:null);setMissingRights(false);}}/>
+                    {t('mim.rights.confirm',{fr:'Je confirme disposer des droits et autorisations nécessaires à cette publication.',en:'I confirm that I have the rights and permissions needed to publish this work.'})}
+                  </label>
+                  {missingRights && !rightsConfirmed && <p className="mt-2 text-red-300" role="alert">{rightsReminder}</p>}
+                </div> : !isPublishing && <p>{t('mim.rights.draft',{fr:'Au moment de publier, vous devrez confirmer que vous avez les droits nécessaires pour les contenus utilisés.',en:'When you publish, you’ll need to confirm that you have the necessary rights to use the content.'})}</p>}
+                <MimHistory id={dossier?.id} query={registry}/>
+              </section>}
+              <button type="button" onClick={() => setShowAdvanced(value => !value)} className="mt-4 text-sm font-semibold text-teal-300 hover:text-teal-200" aria-expanded={showAdvanced}>
+                {showAdvanced ? '−' : '+'} {t('mim.rights.more',{fr:'Informations complémentaires (facultatif)',en:'Additional information (optional)'})}
+              </button>
+              {showAdvanced && (
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div><label className={fieldLabel} htmlFor="dossier-first-publication">{t('MIM Prior publication date, if applicable',{fr:'Première publication antérieure, si applicable',en:'Prior publication date, if applicable'})}</label><Input id="dossier-first-publication" type="date" value={form.first_publication_date ? String(form.first_publication_date).slice(0,10) : ''} onChange={e => set('first_publication_date', e.target.value || null)} className={fieldStyle} /></div>
-                  <div><label className={fieldLabel} htmlFor="dossier-registration">{t('MIM External registration reference',{fr:'Référence officielle externe',en:'External registration reference'})}</label><Input id="dossier-registration" value={form.official_registration_reference} onChange={e => set('official_registration_reference', e.target.value)} className={fieldStyle} /></div>
+                  <div><label className={fieldLabel} htmlFor="dossier-first-publication">{t('mim.rights.date',{fr:'Date de première publication, si déjà publiée',en:'First publication date, if previously published'})}</label><Input id="dossier-first-publication" type="date" value={form.first_publication_date ? String(form.first_publication_date).slice(0,10) : ''} onChange={e => set('first_publication_date', e.target.value || null)} className={fieldStyle} /></div>
+                  <div><label className={fieldLabel} htmlFor="dossier-registration">{t('mim.rights.reference',{fr:'Référence d’enregistrement officiel, si disponible',en:'Official registration reference, if available'})}</label><Input id="dossier-registration" value={form.official_registration_reference} onChange={e => set('official_registration_reference', e.target.value)} className={fieldStyle} /></div>
                   {(form.mobile_enabled || dossier?.mobile_public_id) && <div className="space-y-3 text-sm text-white/80 sm:col-span-2">
                     <label className="block">{t('MIM holder',{fr:'Titulaire des droits déclaré (privé)',en:'Declared rights holder (private)'})}
                       <Input className={fieldStyle} maxLength={200} value={holder??registry.data?.holder??''} onChange={e=>setHolder(e.target.value)}/>
                     </label>
                     <button type="button" className="text-teal-300 underline" disabled={review.isPending || saveMutation.isPending} onClick={()=>review.mutate(form)}>
-                      {review.isPending?'…':t('MIM check',{fr:'Contrôler les licences',en:'Check licenses'})}
+                      {review.isPending?'…':t('mim.rights.resources',{fr:'Vérifier mes ressources',en:'Check my resources'})}
                     </button>
                     {review.isError && <p role="alert">{review.error.message}</p>}
                     {audit && <div aria-live="polite">
@@ -298,7 +326,9 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
                       <p>{t('MIM pending',{fr:'Références à vérifier manuellement',en:'References for manual review'})} · {audit.review}</p>
                       <p>{t('MIM limits',{fr:'Contrôle limité aux sources reconnues. Vérifiez les droits de diffusion des autres contenus.',en:'Only recognized sources are checked. Review distribution rights for other content.'})}</p>
                     </div>}
-                    <MimHistory id={dossier?.id} query={registry}/>
+                    {!form.mobile_enabled && <MimHistory id={dossier?.id} query={registry}/>}
+                    {registry.data?.latest && <MimHistory id={dossier?.id} query={registry} privateFiles/>}
+                    <a href="/api/mim" target="_blank" rel="noopener noreferrer" className="inline-block text-teal-300 underline">{t('mim.rights.verify',{fr:'Vérifier l’authenticité d’un certificat',en:'Verify a certificate’s authenticity'})}</a>
                   </div>}
                 </div>
               )}
