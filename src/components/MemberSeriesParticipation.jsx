@@ -6,7 +6,7 @@ import { motion } from 'framer-motion';
 import { Film, User, CheckCircle2, Clock, Video } from 'lucide-react';
 
 const STATUS_CONFIG = {
-  pending: { label: 'Pending', icon: Clock, color: 'text-yellow-400 bg-yellow-400/10 border-yellow-400/30' },
+  pending: { label: 'Pending', icon: Clock, color: 'text-[color:var(--studio-accent)] bg-teal-400/10 border-teal-400/30' },
   uploaded: { label: 'Uploaded', icon: Video, color: 'text-blue-400 bg-blue-400/10 border-blue-400/30' },
   approved: { label: 'Approved', icon: CheckCircle2, color: 'text-green-400 bg-green-400/10 border-green-400/30' },
 };

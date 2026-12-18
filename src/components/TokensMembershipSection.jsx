@@ -14,7 +14,7 @@ const MEMBERSHIP_LABELS = {
 };
 
 const statusConfig = {
-  pending: { label: 'Pending Review', color: 'text-yellow-400', bg: 'bg-yellow-400/20', border: 'border-yellow-400/40' },
+  pending: { label: 'Pending Review', color: 'text-[color:var(--studio-accent)]', bg: 'bg-teal-400/20', border: 'border-teal-400/40' },
   approved: { label: 'Active', color: 'text-green-400', bg: 'bg-green-400/20', border: 'border-green-400/40' },
   rejected: { label: 'Rejected', color: 'text-red-400', bg: 'bg-red-400/20', border: 'border-red-400/40' },
 };
@@ -85,7 +85,7 @@ export default function TokensMembershipSection({ userEmail, variant = 'full', d
   const summary = (
     <>
       <div className="flex items-center gap-3 lg:gap-2">
-        <div className="w-10 h-10 bg-yellow-400 rounded-xl flex items-center justify-center lg:w-8 lg:h-8 lg:rounded-lg">
+        <div className="w-10 h-10 bg-[var(--studio-accent)] rounded-xl flex items-center justify-center lg:w-8 lg:h-8 lg:rounded-lg">
           <Coins size={20} className="text-black lg:w-4 lg:h-4" />
         </div>
         <div className="min-w-0">
@@ -96,9 +96,9 @@ export default function TokensMembershipSection({ userEmail, variant = 'full', d
 
       <div className={summaryGridClass}>
         <div className="bg-white/5 rounded-2xl p-5 border border-white/10 flex flex-col items-center justify-center lg:rounded-lg lg:p-3 lg:flex-row lg:justify-start lg:gap-3 min-w-0">
-          <Coins size={22} className="text-yellow-400 mb-2 lg:mb-0 lg:w-4 lg:h-4 flex-shrink-0" />
+          <Coins size={22} className="text-[color:var(--studio-accent)] mb-2 lg:mb-0 lg:w-4 lg:h-4 flex-shrink-0" />
           <div className="lg:flex lg:items-baseline lg:gap-2 min-w-0">
-            <p className="text-yellow-400 text-3xl font-bold lg:text-xl">{balance}</p>
+            <p className="text-[color:var(--studio-accent)] text-3xl font-bold lg:text-xl">{balance}</p>
             <p className="text-white/50 text-xs font-bold uppercase tracking-wide mt-1 lg:mt-0">{t("profile.tokens", "Tokens")}</p>
           </div>
         </div>
@@ -141,12 +141,12 @@ export default function TokensMembershipSection({ userEmail, variant = 'full', d
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="text-white text-sm font-bold">{pkg.name}</p>
-                      {pkg.bonus_percentage > 0 && <span className="text-xs px-1.5 py-0.5 bg-yellow-400/20 text-yellow-400 rounded-md font-bold">+{pkg.bonus_percentage}%</span>}
+                      {pkg.bonus_percentage > 0 && <span className="text-xs px-1.5 py-0.5 bg-teal-400/20 text-[color:var(--studio-accent)] rounded-md font-bold">+{pkg.bonus_percentage}%</span>}
                     </div>
                     <p className="text-white/50 text-xs mt-0.5">{totalTokens} {t('profile.tokensLower', 'tokens')}</p>
                   </div>
                   <p className="text-green-400 text-sm font-bold flex-shrink-0">${pkg.price}</p>
-                  <button onClick={() => handlePurchase(pkg)} disabled={isPurchasing} className="px-4 py-2 bg-yellow-400 text-black text-xs font-bold rounded-xl hover:bg-yellow-500 disabled:opacity-50 transition-colors flex items-center gap-1.5 flex-shrink-0 lg:rounded-lg">
+                  <button onClick={() => handlePurchase(pkg)} disabled={isPurchasing} className="px-4 py-2 bg-[var(--studio-accent)] text-black text-xs font-bold rounded-xl hover:bg-[var(--studio-accent-hover)] disabled:opacity-50 transition-colors flex items-center gap-1.5 flex-shrink-0 lg:rounded-lg">
                     {isPurchasing ? <Loader2 size={12} className="animate-spin" /> : <Coins size={12} />} {t("profile.buy", "Buy")}
                   </button>
                 </div>

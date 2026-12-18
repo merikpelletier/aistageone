@@ -104,7 +104,7 @@ export default function CampaignManager({ userEmail }) {
     <div className="bg-black border border-white/10 rounded-3xl p-6 space-y-5 shadow-2xl lg:rounded-[1vw] lg:p-[2%] lg:space-y-[1.5%]">
       <div className="flex items-center justify-between gap-3 lg:gap-[2%]">
         <div className="flex items-center gap-3 lg:gap-[2%]">
-          <div className="w-10 h-10 bg-yellow-400 rounded-xl flex items-center justify-center lg:w-[6%] lg:aspect-square lg:h-auto lg:rounded-[20%]">
+          <div className="w-10 h-10 bg-[var(--studio-accent)] rounded-xl flex items-center justify-center lg:w-[6%] lg:aspect-square lg:h-auto lg:rounded-[20%]">
             <Megaphone className="text-black w-1/2 h-1/2" />
           </div>
           <div>
@@ -113,7 +113,7 @@ export default function CampaignManager({ userEmail }) {
           </div>
         </div>
         {!showForm && (
-          <button onClick={() => { setForm(EMPTY_FORM); setEditingId(null); setShowForm(true); }} className="w-9 h-9 bg-yellow-400 text-black rounded-full flex items-center justify-center hover:bg-yellow-500 transition-colors lg:w-[5%] lg:aspect-square lg:h-auto">
+          <button onClick={() => { setForm(EMPTY_FORM); setEditingId(null); setShowForm(true); }} className="w-9 h-9 bg-[var(--studio-accent)] text-black rounded-full flex items-center justify-center hover:bg-[var(--studio-accent-hover)] transition-colors lg:w-[5%] lg:aspect-square lg:h-auto">
             <Plus className="w-1/2 h-1/2" />
           </button>
         )}
@@ -130,11 +130,11 @@ export default function CampaignManager({ userEmail }) {
             <div className="lg:grid lg:grid-cols-2 lg:gap-[2%]">
               <div>
                 <label className="text-white/50 text-xs font-bold uppercase tracking-wide mb-1 block lg:text-[0.62vw]">{t("Campaign Title", "Campaign Title")}</label>
-                <input type="text" value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder={t("e.g. Season 1 Pass", "e.g. Season 1 Pass")} className="w-full bg-black/40 text-white text-sm rounded-xl px-4 py-2.5 border border-white/10 focus:border-yellow-400/50 outline-none lg:text-[0.72vw] lg:px-[3%] lg:py-[2%] lg:rounded-[0.5vw]" required />
+                <input type="text" value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder={t("e.g. Season 1 Pass", "e.g. Season 1 Pass")} className="w-full bg-black/40 text-white text-sm rounded-xl px-4 py-2.5 border border-white/10 focus:border-teal-400/50 outline-none lg:text-[0.72vw] lg:px-[3%] lg:py-[2%] lg:rounded-[0.5vw]" required />
               </div>
               <div>
                 <label className="text-white/50 text-xs font-bold uppercase tracking-wide mb-1 block lg:text-[0.62vw]">{t("Linked Story", "Linked Story")}</label>
-                <select value={form.linked_story_id} onChange={e => setForm(f => ({ ...f, linked_story_id: e.target.value }))} className="w-full bg-black/40 text-white text-sm rounded-xl px-4 py-2.5 border border-white/10 focus:border-yellow-400/50 outline-none lg:text-[0.72vw] lg:px-[3%] lg:py-[2%] lg:rounded-[0.5vw]">
+                <select value={form.linked_story_id} onChange={e => setForm(f => ({ ...f, linked_story_id: e.target.value }))} className="w-full bg-black/40 text-white text-sm rounded-xl px-4 py-2.5 border border-white/10 focus:border-teal-400/50 outline-none lg:text-[0.72vw] lg:px-[3%] lg:py-[2%] lg:rounded-[0.5vw]">
                   <option value="">{t("Select a published story…", "Select a published story…")}</option>
                   {stories.map(s => <option key={s.id} value={s.id}>{s.production_name || s.episode_title || t('Untitled','Untitled')}</option>)}
                 </select>
@@ -143,21 +143,21 @@ export default function CampaignManager({ userEmail }) {
 
             <div>
               <label className="text-white/50 text-xs font-bold uppercase tracking-wide mb-1 block lg:text-[0.62vw]">{t("Description", "Description")}</label>
-              <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder={t("What are subscribers getting?", "What are subscribers getting?")} rows={2} className="w-full bg-black/40 text-white text-sm rounded-xl px-4 py-2.5 border border-white/10 focus:border-yellow-400/50 outline-none resize-none lg:text-[0.72vw] lg:px-[3%] lg:py-[2%] lg:rounded-[0.5vw]" />
+              <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder={t("What are subscribers getting?", "What are subscribers getting?")} rows={2} className="w-full bg-black/40 text-white text-sm rounded-xl px-4 py-2.5 border border-white/10 focus:border-teal-400/50 outline-none resize-none lg:text-[0.72vw] lg:px-[3%] lg:py-[2%] lg:rounded-[0.5vw]" />
             </div>
 
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-[2%]">
               <div>
                 <label className="text-white/50 text-xs font-bold uppercase tracking-wide mb-1 flex items-center gap-1 lg:text-[0.62vw]"><Calendar className="w-[0.7vw] h-[0.7vw]" /> Start</label>
-                <input type="date" value={form.start_date} onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))} className="w-full bg-black/40 text-white text-sm rounded-xl px-3 py-2.5 border border-white/10 focus:border-yellow-400/50 outline-none lg:text-[0.72vw] lg:px-[3%] lg:py-[2%] lg:rounded-[0.5vw]" />
+                <input type="date" value={form.start_date} onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))} className="w-full bg-black/40 text-white text-sm rounded-xl px-3 py-2.5 border border-white/10 focus:border-teal-400/50 outline-none lg:text-[0.72vw] lg:px-[3%] lg:py-[2%] lg:rounded-[0.5vw]" />
               </div>
               <div>
                 <label className="text-white/50 text-xs font-bold uppercase tracking-wide mb-1 flex items-center gap-1 lg:text-[0.62vw]"><Calendar className="w-[0.7vw] h-[0.7vw]" /> End</label>
-                <input type="date" value={form.end_date} onChange={e => setForm(f => ({ ...f, end_date: e.target.value }))} className="w-full bg-black/40 text-white text-sm rounded-xl px-3 py-2.5 border border-white/10 focus:border-yellow-400/50 outline-none lg:text-[0.72vw] lg:px-[3%] lg:py-[2%] lg:rounded-[0.5vw]" />
+                <input type="date" value={form.end_date} onChange={e => setForm(f => ({ ...f, end_date: e.target.value }))} className="w-full bg-black/40 text-white text-sm rounded-xl px-3 py-2.5 border border-white/10 focus:border-teal-400/50 outline-none lg:text-[0.72vw] lg:px-[3%] lg:py-[2%] lg:rounded-[0.5vw]" />
               </div>
               <div className="col-span-2 lg:col-span-1">
                 <label className="text-white/50 text-xs font-bold uppercase tracking-wide mb-1 block lg:text-[0.62vw]">{t("Subscription Fee ($)", "Subscription Fee ($)")}</label>
-                <input type="number" min="0" step="0.01" value={form.subscription_fee} onChange={e => setForm(f => ({ ...f, subscription_fee: e.target.value }))} placeholder={t("0 for free", "0 for free")} className="w-full bg-black/40 text-white text-sm rounded-xl px-4 py-2.5 border border-white/10 focus:border-yellow-400/50 outline-none lg:text-[0.72vw] lg:px-[3%] lg:py-[2%] lg:rounded-[0.5vw]" />
+                <input type="number" min="0" step="0.01" value={form.subscription_fee} onChange={e => setForm(f => ({ ...f, subscription_fee: e.target.value }))} placeholder={t("0 for free", "0 for free")} className="w-full bg-black/40 text-white text-sm rounded-xl px-4 py-2.5 border border-white/10 focus:border-teal-400/50 outline-none lg:text-[0.72vw] lg:px-[3%] lg:py-[2%] lg:rounded-[0.5vw]" />
               </div>
             </div>
 
@@ -169,8 +169,8 @@ export default function CampaignManager({ userEmail }) {
                   { key: 'notify_merch_releases', label: 'Merchandise Releases', icon: ShoppingBag },
                   { key: 'notify_upcoming_projects', label: 'Upcoming Projects', icon: Sparkles },
                 ].map(({ key, label, icon: Icon }) => (
-                  <button key={key} type="button" onClick={() => toggle(key)} className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border transition-colors lg:gap-[4%] lg:px-[4%] lg:py-[3%] lg:rounded-[0.5vw] ${form[key] ? 'bg-yellow-400/15 border-yellow-400/40' : 'bg-black/30 border-white/10'}`}>
-                    <Icon className={`${form[key] ? 'text-yellow-400' : 'text-white/30'} w-[0.8vw] h-[0.8vw]`} />
+                  <button key={key} type="button" onClick={() => toggle(key)} className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border transition-colors lg:gap-[4%] lg:px-[4%] lg:py-[3%] lg:rounded-[0.5vw] ${form[key] ? 'bg-teal-400/15 border-teal-400/40' : 'bg-black/30 border-white/10'}`}>
+                    <Icon className={`${form[key] ? 'text-[color:var(--studio-accent)]' : 'text-white/30'} w-[0.8vw] h-[0.8vw]`} />
                     <span className={`text-sm font-medium flex-1 text-left lg:text-[0.68vw] ${form[key] ? 'text-white' : 'text-white/40'}`}>{t(label,label)}</span>
                   </button>
                 ))}
@@ -188,9 +188,9 @@ export default function CampaignManager({ userEmail }) {
               </div>
               <div>
                 <label className="text-white/50 text-xs font-bold uppercase tracking-wide mb-1 block lg:text-[0.62vw]">{t("Status", "Status")}</label>
-                <select value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value }))} className="w-full bg-black/40 text-white text-sm rounded-xl px-4 py-2.5 border border-white/10 focus:border-yellow-400/50 outline-none lg:text-[0.72vw] lg:px-[3%] lg:py-[2%] lg:rounded-[0.5vw]"><option value="draft">{t("Draft (hidden)", "Draft (hidden)")}</option><option value="active">{t("Active (visible)", "Active (visible)")}</option><option value="ended">{t("Ended", "Ended")}</option></select>
+                <select value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value }))} className="w-full bg-black/40 text-white text-sm rounded-xl px-4 py-2.5 border border-white/10 focus:border-teal-400/50 outline-none lg:text-[0.72vw] lg:px-[3%] lg:py-[2%] lg:rounded-[0.5vw]"><option value="draft">{t("Draft (hidden)", "Draft (hidden)")}</option><option value="active">{t("Active (visible)", "Active (visible)")}</option><option value="ended">{t("Ended", "Ended")}</option></select>
               </div>
-              <button type="submit" disabled={saveMutation.isPending || !form.title.trim()} className="w-full py-3 bg-yellow-400 text-black rounded-xl font-bold text-sm uppercase tracking-wide hover:bg-yellow-500 disabled:opacity-50 transition-colors flex items-center justify-center gap-2 lg:py-[6%] lg:text-[0.7vw] lg:rounded-[0.5vw]">
+              <button type="submit" disabled={saveMutation.isPending || !form.title.trim()} className="w-full py-3 bg-[var(--studio-accent)] text-black rounded-xl font-bold text-sm uppercase tracking-wide hover:bg-[var(--studio-accent-hover)] disabled:opacity-50 transition-colors flex items-center justify-center gap-2 lg:py-[6%] lg:text-[0.7vw] lg:rounded-[0.5vw]">
                 {saveMutation.isPending ? <Loader2 className="w-[0.8vw] h-[0.8vw] animate-spin" /> : <Megaphone className="w-[0.8vw] h-[0.8vw]" />}{editingId ? t('Save Changes','Save Changes') : t('Create Campaign','Create Campaign')}
               </button>
             </div>
@@ -203,7 +203,7 @@ export default function CampaignManager({ userEmail }) {
       ) : campaigns.length === 0 && !showForm ? (
         <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-4 lg:gap-[2%] lg:pt-[1.5%]">
           <p className="text-white/40 text-sm lg:text-[0.72vw]">{t("No campaigns yet. Create one to engage your audience.", "No campaigns yet. Create one to engage your audience.")}</p>
-          <button onClick={() => { setForm(EMPTY_FORM); setEditingId(null); setShowForm(true); }} className="text-yellow-400 text-sm font-bold lg:text-[0.72vw]">{t("Create campaign", "Create campaign")}</button>
+          <button onClick={() => { setForm(EMPTY_FORM); setEditingId(null); setShowForm(true); }} className="text-[color:var(--studio-accent)] text-sm font-bold lg:text-[0.72vw]">{t("Create campaign", "Create campaign")}</button>
         </div>
       ) : (
         <div className="space-y-2 lg:space-y-[1%]">

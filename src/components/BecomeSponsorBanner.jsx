@@ -10,7 +10,7 @@ export default function BecomeSponsorBanner({ memberEmail }) {
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="w-full bg-yellow-400 px-4 py-8"
+      className="w-full bg-[var(--studio-accent)] px-4 py-8"
     >
       <div className="max-w-5xl mx-auto">
         <h2 className="text-black font-extrabold text-2xl uppercase tracking-wide mb-1">
@@ -89,13 +89,13 @@ export default function BecomeSponsorBanner({ memberEmail }) {
               </div>
               {/* Promo message highlighted */}
               <div className="flex gap-2">
-                <div className="w-6 h-6 rounded-full bg-yellow-300 flex items-center justify-center flex-shrink-0">
+                <div className="w-6 h-6 rounded-full bg-teal-300 flex items-center justify-center flex-shrink-0">
                   <MessageSquare size={12} className="text-black" />
                 </div>
                 <div className="max-w-[75%]">
-                  <div className="h-2 w-16 bg-yellow-300 rounded-full mb-1" />
-                  <div className="bg-yellow-100 border border-yellow-400 rounded-xl rounded-tl-sm px-3 py-2">
-                    <span className="text-[10px] font-bold text-yellow-700 uppercase tracking-wider">Promo</span>
+                  <div className="h-2 w-16 bg-teal-300 rounded-full mb-1" />
+                  <div className="bg-teal-100 border border-[var(--studio-accent)] rounded-xl rounded-tl-sm px-3 py-2">
+                    <span className="text-[10px] font-bold text-teal-700 uppercase tracking-wider">Promo</span>
                     <div className="h-2 w-40 bg-neutral-300 rounded-full mt-1" />
                   </div>
                 </div>

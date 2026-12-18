@@ -77,7 +77,7 @@ export default function MemberContactForm({ memberEmail, memberName, aiMemberId 
               placeholder={t("profile.public.YourName", { fr: "Votre nom", en: "Your Name" })}
               value={formData.name}
               onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-              className="col-span-1 bg-yellow-50 border-2 border-black/20 rounded p-3 text-black placeholder:text-black focus:outline-none focus:border-black"
+              className="col-span-1 bg-teal-50 border-2 border-black/20 rounded p-3 text-black placeholder:text-black focus:outline-none focus:border-black"
               required
             />
             <input
@@ -85,7 +85,7 @@ export default function MemberContactForm({ memberEmail, memberName, aiMemberId 
               placeholder={t("profile.public.YourEmail", { fr: "Votre courriel", en: "Your Email" })}
               value={formData.email}
               onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
-              className="col-span-1 bg-yellow-50 border-2 border-black/20 rounded p-3 text-black placeholder:text-black focus:outline-none focus:border-black"
+              className="col-span-1 bg-teal-50 border-2 border-black/20 rounded p-3 text-black placeholder:text-black focus:outline-none focus:border-black"
               required
             />
           </div>
@@ -95,7 +95,7 @@ export default function MemberContactForm({ memberEmail, memberName, aiMemberId 
             placeholder={t("profile.public.Subject", { fr: "Objet", en: "Subject" })}
             value={formData.subject}
             onChange={(e) => setFormData(prev => ({ ...prev, subject: e.target.value }))}
-            className="w-full bg-yellow-50 border-2 border-black/20 rounded p-3 text-black placeholder:text-black focus:outline-none focus:border-black"
+            className="w-full bg-teal-50 border-2 border-black/20 rounded p-3 text-black placeholder:text-black focus:outline-none focus:border-black"
             required
           />
 
@@ -104,7 +104,7 @@ export default function MemberContactForm({ memberEmail, memberName, aiMemberId 
             value={formData.message}
             onChange={(e) => setFormData(prev => ({ ...prev, message: e.target.value }))}
             rows={5}
-            className="w-full bg-yellow-50 border-2 border-black/20 rounded p-3 text-black placeholder:text-black focus:outline-none focus:border-black resize-none"
+            className="w-full bg-teal-50 border-2 border-black/20 rounded p-3 text-black placeholder:text-black focus:outline-none focus:border-black resize-none"
             required
           />
 

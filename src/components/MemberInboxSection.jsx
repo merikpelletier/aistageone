@@ -51,7 +51,7 @@ export default function MemberInboxSection({ userEmail }) {
     <div className="bg-black border border-white/10 rounded-3xl p-6 space-y-4 shadow-2xl lg:rounded-[1vw] lg:p-[2%] lg:space-y-[1.5%]">
       <div className="flex items-center justify-between gap-3 lg:gap-[2%]">
         <div className="flex items-center gap-3 lg:gap-[2%] min-w-0">
-          <div className="w-10 h-10 bg-yellow-400 rounded-xl flex items-center justify-center relative lg:w-[6%] lg:aspect-square lg:h-auto lg:rounded-[20%]">
+          <div className="w-10 h-10 bg-[var(--studio-accent)] rounded-xl flex items-center justify-center relative lg:w-[6%] lg:aspect-square lg:h-auto lg:rounded-[20%]">
             <Inbox className="text-black w-1/2 h-1/2" />
             {unreadCount > 0 && <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center lg:w-[45%] lg:aspect-square lg:h-auto lg:text-[0.55vw]">{unreadCount}</span>}
           </div>
@@ -88,7 +88,7 @@ export default function MemberInboxSection({ userEmail }) {
             const sourceLink = item.source_type === 'dossier' ? `/Magazine?dossier=${item.source_id}` : null;
 
             return (
-              <motion.div key={item.id || idx} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: idx * 0.03 }} className={`flex gap-3 p-3 rounded-xl border lg:grid lg:grid-cols-[5%_1fr_auto] lg:items-start lg:gap-[1.5%] lg:p-[1.2%] lg:rounded-[0.6vw] ${item.is_system_message ? 'bg-red-500/5 border-red-500/25' : isReceived && !item.read && item.status !== 'read' ? 'bg-yellow-400/5 border-yellow-400/20' : 'bg-white/5 border-white/10'}`}>
+              <motion.div key={item.id || idx} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: idx * 0.03 }} className={`flex gap-3 p-3 rounded-xl border lg:grid lg:grid-cols-[5%_1fr_auto] lg:items-start lg:gap-[1.5%] lg:p-[1.2%] lg:rounded-[0.6vw] ${item.is_system_message ? 'bg-red-500/5 border-red-500/25' : isReceived && !item.read && item.status !== 'read' ? 'bg-teal-400/5 border-teal-400/20' : 'bg-white/5 border-white/10'}`}>
                 <div className={`w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 lg:w-full lg:aspect-square lg:h-auto ${item.is_system_message ? 'bg-red-500/15' : 'bg-white/10'}`}>
                   {item.is_system_message ? <ShieldAlert className="text-red-300 w-2/5 h-2/5" /> : <span className="text-white/60 text-sm font-bold uppercase lg:text-[0.72vw]">{authorName.charAt(0)}</span>}
                 </div>
@@ -97,13 +97,13 @@ export default function MemberInboxSection({ userEmail }) {
                   <div className="flex items-center gap-2 flex-wrap lg:gap-[1%]">
                     <p className="text-white text-sm font-bold truncate lg:text-[0.74vw]">{authorName}</p>
                     {item.is_system_message && <span className="text-[10px] uppercase tracking-wider text-red-300 border border-red-500/30 px-1.5 py-0.5 lg:text-[0.5vw] lg:px-[1%]">{t("Administrative", "Administrative")}</span>}
-                    {isReceived && !item.read && item.status !== 'read' && <span className="w-2 h-2 bg-yellow-400 rounded-full flex-shrink-0 lg:w-[0.4vw] lg:h-[0.4vw]" />}
+                    {isReceived && !item.read && item.status !== 'read' && <span className="w-2 h-2 bg-[var(--studio-accent)] rounded-full flex-shrink-0 lg:w-[0.4vw] lg:h-[0.4vw]" />}
                   </div>
                   {authorEmail && authorEmail !== userEmail && <p className="text-white/30 text-xs truncate lg:text-[0.6vw]">{authorEmail}</p>}
                   <p className="text-white/70 text-sm mt-1 line-clamp-2 lg:text-[0.68vw] lg:mt-[0.5%]">{content}</p>
                   <div className="flex items-center gap-2 mt-1.5 lg:gap-[1%] lg:mt-[0.7%]">
                     {sourceLink ? (
-                      <Link to={sourceLink} className="flex items-center gap-1 text-yellow-400/80 text-xs hover:text-yellow-400 transition-colors lg:text-[0.58vw]"><FileText className="w-[0.6vw] h-[0.6vw]" /><span className="truncate max-w-[180px] lg:max-w-none">{item.source_title}</span></Link>
+                      <Link to={sourceLink} className="flex items-center gap-1 text-teal-400/80 text-xs hover:text-[color:var(--studio-accent)] transition-colors lg:text-[0.58vw]"><FileText className="w-[0.6vw] h-[0.6vw]" /><span className="truncate max-w-[180px] lg:max-w-none">{item.source_title}</span></Link>
                     ) : <span className="text-white/30 text-xs truncate max-w-[220px] lg:text-[0.58vw] lg:max-w-none">{item.source_title}</span>}
                   </div>
                 </div>

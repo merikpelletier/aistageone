@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 
 const ACCENTS = {
-  sponsor: 'bg-yellow-400',
+  sponsor: 'bg-[var(--studio-accent)]',
   contact: 'bg-red-600',
   links: 'bg-blue-600',
   series: 'bg-purple-600',

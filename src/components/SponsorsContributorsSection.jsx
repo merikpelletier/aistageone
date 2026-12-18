@@ -6,7 +6,7 @@ import { motion } from 'framer-motion';
 import { HandCoins, Users, TrendingUp, ChevronDown, ChevronRight, Mail, DollarSign } from 'lucide-react';
 
 const statusStyles = {
-  pending: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/40',
+  pending: 'bg-teal-400/20 text-[color:var(--studio-accent)] border-teal-400/40',
   approved: 'bg-green-500/20 text-green-400 border-green-500/40',
   active: 'bg-green-500/20 text-green-400 border-green-500/40',
   rejected: 'bg-red-500/20 text-red-400 border-red-500/40',
@@ -71,7 +71,7 @@ export default function SponsorsContributorsSection({ userEmail }) {
 
   const statItems = [
     { label: 'Earned', value: `$${totalMemberEarnings.toFixed(2)}`, icon: DollarSign, color: 'text-green-400' },
-    { label: 'Sponsors', value: activeSponsors.length, icon: HandCoins, color: 'text-yellow-400' },
+    { label: 'Sponsors', value: activeSponsors.length, icon: HandCoins, color: 'text-[color:var(--studio-accent)]' },
     { label: 'Fans', value: activeFans.length, icon: Users, color: 'text-blue-400' },
   ];
 
@@ -105,7 +105,7 @@ export default function SponsorsContributorsSection({ userEmail }) {
         <button onClick={() => toggleSection('sponsors')} className={rowClass}>
           <div className="flex items-center gap-3 lg:gap-[0.8vw]">
             {expandedSection === 'sponsors' ? <ChevronDown className="text-white/60 w-[1vw] h-[1vw]" /> : <ChevronRight className="text-white/60 w-[1vw] h-[1vw]" />}
-            <HandCoins className="text-yellow-400 w-[0.9vw] h-[0.9vw]" />
+            <HandCoins className="text-[color:var(--studio-accent)] w-[0.9vw] h-[0.9vw]" />
             <span className="text-white text-sm font-bold uppercase tracking-wide lg:text-[0.72vw]">{t('Sponsors','Sponsors')} ({sponsors.length})</span>
           </div>
           <span className="text-green-400 text-sm font-bold lg:text-[0.72vw]">${totalSalesAmount.toFixed(2)}</span>
@@ -118,8 +118,8 @@ export default function SponsorsContributorsSection({ userEmail }) {
             ) : (
               sponsors.map((sponsor) => (
                 <div key={sponsor.id} className="flex items-center gap-3 px-4 py-3 bg-white/5 rounded-2xl border border-white/10 lg:gap-[1%] lg:px-[2%] lg:py-[0.8%] lg:rounded-[0.5vw]">
-                  <div className="w-10 h-10 bg-yellow-400/20 rounded-xl flex items-center justify-center flex-shrink-0 lg:w-[5%] lg:aspect-square lg:h-auto lg:rounded-[15%]">
-                    <HandCoins className="text-yellow-400 w-2/5 h-2/5" />
+                  <div className="w-10 h-10 bg-teal-400/20 rounded-xl flex items-center justify-center flex-shrink-0 lg:w-[5%] lg:aspect-square lg:h-auto lg:rounded-[15%]">
+                    <HandCoins className="text-[color:var(--studio-accent)] w-2/5 h-2/5" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-white text-sm font-bold truncate lg:text-[0.72vw]">{sponsor.sponsor_name || t('Unknown Sponsor','Unknown Sponsor')}</p>
@@ -177,7 +177,7 @@ export default function SponsorsContributorsSection({ userEmail }) {
                 <div key={earning.id} className="flex items-center gap-3 px-4 py-3 bg-white/5 rounded-2xl border border-white/10 lg:gap-[1%] lg:px-[2%] lg:py-[0.8%] lg:rounded-[0.5vw]">
                   <div className="w-10 h-10 bg-green-400/20 rounded-xl flex items-center justify-center flex-shrink-0 lg:w-[5%] lg:aspect-square lg:h-auto lg:rounded-[15%]"><DollarSign className="text-green-400 w-2/5 h-2/5" /></div>
                   <div className="flex-1 min-w-0"><p className="text-white text-sm font-bold lg:text-[0.72vw]">{earning.payout_month}</p><p className="text-white/40 text-xs lg:text-[0.6vw]">{t('Sales:','Sales:')} ${earning.total_sales?.toFixed(2)} · {t('Platform:','Platform:')} ${earning.platform_total?.toFixed(2)}</p></div>
-                  <div className="text-right flex-shrink-0"><p className="text-green-400 text-sm font-bold lg:text-[0.7vw]">${earning.member_total?.toFixed(2)}</p><span className={`text-xs px-2 py-0.5 rounded-md font-bold uppercase lg:text-[0.58vw] ${earning.status === 'paid' ? 'text-green-400' : 'text-yellow-400'}`}>{earning.status}</span></div>
+                  <div className="text-right flex-shrink-0"><p className="text-green-400 text-sm font-bold lg:text-[0.7vw]">${earning.member_total?.toFixed(2)}</p><span className={`text-xs px-2 py-0.5 rounded-md font-bold uppercase lg:text-[0.58vw] ${earning.status === 'paid' ? 'text-green-400' : 'text-[color:var(--studio-accent)]'}`}>{earning.status}</span></div>
                 </div>
               ))}
             </motion.div>

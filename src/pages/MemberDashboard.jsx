@@ -186,7 +186,7 @@ export default function MemberDashboard({ previewAsGuest, onTogglePreview }) {
   return (
     <div className="relative min-h-screen w-full bg-black pb-20 lg:pb-8">
       {isOwnProfile && (
-        <div className="flex h-7 w-full items-center justify-between bg-yellow-400 px-3 text-black">
+        <div className="flex h-7 w-full items-center justify-between bg-[var(--studio-accent)] px-3 text-black">
           <button
             type="button"
             onClick={() => base44.auth.logout('/')}
