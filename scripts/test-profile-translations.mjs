@@ -56,3 +56,34 @@ test('translating only the title preserves a manually entered bio', async () => 
   const next = await translateProfile({functions:{invoke:async()=>({data:{title:fr.title}})}},draft,'en');
   assert.deepEqual(next.fr, fr);
 });
+
+test('an English bio opens as the original on the French platform', async () => {
+  const original = { title: 'Content Director', bio: 'I am a creator working in media.' };
+  const draft = profileDraft(original, 'fr');
+  assert.equal(draft.source, 'en');
+  assert.deepEqual(draft.en, original);
+  const client = {functions:{invoke:async (_, {body}) => {
+    assert.match(body.instructions, /English into natural Canadian French/);
+    return {data:'```json\n'+JSON.stringify(fr)+'\n```'};
+  }}};
+  const result = await translateProfile(client, draft, draft.source);
+  assert.deepEqual(result.en, original);
+  assert.deepEqual(result.fr, fr);
+  const record = profileFields(result);
+  assert.deepEqual(profileDraft(record,'fr'),result);
+  assert.deepEqual(profileDraft(record,'en'),result);
+});
+test('source language correction keeps both texts and works after a previous save', async () => {
+  const {relabelOriginal} = await import('../src/lib/memberProfileTranslations.js');
+  const wrong = profileDraft({...en,profile_translations:{source:'fr',en:fr}},'en');
+  const corrected = relabelOriginal(wrong,'en');
+  assert.deepEqual(corrected,{source:'en',en,fr});
+  assert.deepEqual(profileDraft(profileFields(corrected),'fr'),corrected);
+  assert.deepEqual(relabelOriginal(corrected,'fr'),wrong);
+});
+test('when only the second panel has text, reopening uses it as the source', () => {
+  const draft=profileDraft({profile_translations:{source:'fr',en}},'fr');
+  assert.equal(draft.source,'en');
+  assert.deepEqual(draft.en,en);
+  assert.equal(profileDraft({bio:'Je crée des films.'},'en').source,'fr');
+});

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
-import { otherLanguage, profileDraft, profileFields, translateProfile } from '@/lib/memberProfileTranslations';
+import { hasText, otherLanguage, profileDraft, profileFields, relabelOriginal, translateProfile } from '@/lib/memberProfileTranslations';
 import { base44, supabase } from '@/api/base44Client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { X, Plus, Trash2 } from 'lucide-react';
@@ -66,47 +66,38 @@ export default function MemberProfileEditor({ profile, user, onClose }) {
     base44.auth.me().then(u => { if (u?.role === 'admin') setIsAdmin(true); }).catch(() => {});
   }, []);
 
-  // Older profiles have no language tag. Let the author identify their text
-  // instead of guessing from the interface language.
   const [draft, setDraft] = useState(() => profileDraft(profile, getPlatformLanguage() === 'fr' ? 'fr' : 'en'));
-  const [assigned, setAssigned] = useState(() => Boolean(profile?.profile_translations || !(profile?.title || profile?.bio)));
-  const [active, setActive] = useState(() => {
-    const alternate = otherLanguage(draft.source);
-    const hasTranslation = draft[alternate].bio || draft[alternate].title;
-    return hasTranslation && getPlatformLanguage() === alternate ? alternate : draft.source;
-  });
-  const [translating, setTranslating] = useState(false);
-  const [translationError, setTranslationError] = useState(false);
-  const target = otherLanguage(active);
-  const current = draft[active];
+  const [translating, setTranslating] = useState(null);
+  const [translationError, setTranslationError] = useState('');
+  const original = draft.source;
+  const alternate = otherLanguage(original);
 
-  function assignLanguage(language) {
-    setDraft({ source: language, [language]: current, [otherLanguage(language)]: draft[target] });
-    setActive(language);
-    setAssigned(true);
+  function editField(lang, field, value) {
+    setDraft(prev => ({ ...prev, [lang]: { ...prev[lang], [field]: value } }));
+    setTranslationError('');
   }
 
-  function editField(field, value) {
-    setDraft(prev => ({ ...prev, [active]: { ...prev[active], [field]: value } }));
-    setTranslationError(false);
-  }
-
-  async function translate() {
-    if (translating) return;
-    const wouldReplace = ['title', 'bio'].some(key => current[key].trim() && draft[target][key].trim());
+  async function translate(from) {
+    if (translating || !hasText(draft[from])) return;
+    const target = otherLanguage(from);
+    const wouldReplace = ['title', 'bio'].some(key => draft[from][key].trim() && draft[target][key].trim());
     if (wouldReplace && !window.confirm(t('profile.replaceTranslation', {
       fr: 'Remplacer le texte déjà saisi dans l’autre langue par la nouvelle traduction ?',
       en: 'Replace the text already entered in the other language with this translation?',
     }))) return;
-    setTranslating(true);
-    setTranslationError(false);
+    setTranslating(from);
+    setTranslationError('');
     try {
-      setDraft(await translateProfile(supabase, draft, active));
-      setActive(target);
-    } catch {
-      setTranslationError(true);
+      setDraft(await translateProfile(supabase, draft, from));
+    } catch (error) {
+      const status = error?.context?.status;
+      setTranslationError(status === 402
+        ? t('profile.noCredits', { fr: 'Crédits insuffisants pour la traduction.', en: 'Insufficient credits for translation.' })
+        : status === 401
+          ? t('profile.signIn', { fr: 'Reconnectez-vous pour traduire votre profil.', en: 'Sign in again to translate your profile.' })
+          : t('profile.translationFailed', { fr: 'La traduction a échoué. Les deux versions sont intactes.', en: 'Translation failed. Both versions are unchanged.' }));
     } finally {
-      setTranslating(false);
+      setTranslating(null);
     }
   }
 
@@ -117,7 +108,7 @@ export default function MemberProfileEditor({ profile, user, onClose }) {
     mutationFn: async (data) => {
       const payload = {
         ...data,
-        ...(assigned || draft[target].title || draft[target].bio ? profileFields(draft) : current),
+        ...profileFields(draft),
         location_label: String(data.location_label || '').trim(),
         interests: Array.isArray(data.interests) ? data.interests : [],
       };
@@ -242,54 +233,53 @@ export default function MemberProfileEditor({ profile, user, onClose }) {
             </label>
           </div>
 
-          <fieldset disabled={translating || saveMutation.isPending} className="min-w-0 space-y-3 text-black">
-            <legend className="mb-2 text-sm font-semibold">
-              {assigned
-                ? t('profile.textLanguage', { fr: 'Version du profil', en: 'Profile language' })
-                : t('profile.originalLanguage', { fr: 'Dans quelle langue est le texte actuel ?', en: 'What language is the current text in?' })}
-            </legend>
-            <div className="flex gap-1 rounded-lg bg-gray-100 p-1">
-              {['fr', 'en'].map(lang => (
-                <button key={lang} type="button" aria-pressed={assigned && active === lang}
-                  onClick={() => { if (!assigned) assignLanguage(lang); else setActive(lang); setTranslationError(false); }}
-                  className={`flex-1 rounded-md py-2 text-sm font-semibold ${assigned && active === lang ? 'bg-black text-white' : 'bg-white text-black'}`}>
-                  {lang === 'fr' ? 'Français' : 'English'}
-                </button>
-              ))}
-            </div>
-            <label className="block text-sm font-semibold">
-              {t("Title/Role", { fr: 'Titre / Rôle', en: 'Title / Role' })}
-              <Input lang={assigned ? active : undefined} placeholder={t("e.g., Designer, Photographer", "e.g., Designer, Photographer")}
-                value={current.title} onChange={e => editField('title', e.target.value)}
-                className="mt-2 bg-gray-50 border-2 border-gray-300 text-black text-base py-3 font-normal" />
+          <fieldset disabled={Boolean(translating) || saveMutation.isPending} className="min-w-0 space-y-4 text-black">
+            <label className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
+              {t('profile.sourceLabel', { fr: 'Langue du texte original', en: 'Original language' })}
+              <select value={original} className="rounded border border-gray-400 bg-white px-3 py-2"
+                onChange={e => { setDraft(relabelOriginal(draft, e.target.value)); setTranslationError(''); }}>
+                <option value="en">English</option>
+                <option value="fr">Français</option>
+              </select>
             </label>
-            <label className="block text-sm font-semibold">
-              {t("Bio", { fr: 'Biographie', en: 'Bio' })}
-              <Textarea lang={assigned ? active : undefined} placeholder={t("Tell us about yourself...", "Tell us about yourself...")}
-                value={current.bio} onChange={e => editField('bio', e.target.value)}
-                className="mt-2 bg-gray-50 border-2 border-gray-300 text-black text-base py-3 font-normal" rows={5} />
-            </label>
-            {assigned && <>
-              <button type="button" onClick={translate} disabled={!current.title.trim() && !current.bio.trim()}
-                className="w-full rounded border border-gray-400 py-2 text-sm font-semibold disabled:opacity-50">
-                {translating ? t('profile.translating', { fr: 'Traduction en cours…', en: 'Translating…' })
-                  : target === 'fr' ? t('profile.intoFrench', { fr: 'Traduire en français', en: 'Translate into French' })
-                  : t('profile.intoEnglish', { fr: 'Traduire en anglais', en: 'Translate into English' })}
-              </button>
-              {!profile?.profile_translations && (profile?.title || profile?.bio) && (
-                <button type="button" className="text-xs underline" onClick={() => { setActive(draft.source); setAssigned(false); }}>
-                  {t('profile.changeSource', { fr: 'Corriger la langue du texte initial', en: 'Correct the original language' })}
-                </button>
-              )}
-              <p className="text-xs text-gray-600">{t('profile.reviewTranslation', {
-                fr: 'Vous pouvez modifier les deux versions avant de les enregistrer ensemble.',
-                en: 'You can edit both versions before saving them together.',
-              })}</p>
-              {translationError && <p role="alert" className="text-sm text-red-700">{t('profile.translationFailed', {
-                fr: 'La traduction a échoué. Les deux versions sont intactes.',
-                en: 'Translation failed. Both versions are unchanged.',
-              })}</p>}
-            </>}
+            {[original, alternate].map((lang, index) => {
+              const current = draft[lang];
+              const target = otherLanguage(lang);
+              return (
+                <section key={lang} className="space-y-2 border-t border-gray-200 pt-3">
+                  <h3 className="flex items-center justify-between text-base font-bold">
+                    {lang === 'fr' ? 'Français' : 'English'}
+                    <span className="text-xs font-normal text-gray-600">
+                      {index === 0 ? t('profile.original', { fr: 'Original', en: 'Original' })
+                        : t('profile.translation', { fr: 'Traduction', en: 'Translation' })}
+                    </span>
+                  </h3>
+                  <label className="block text-sm font-semibold">
+                    {t("Title/Role", { fr: 'Titre / Rôle', en: 'Title / Role' })}
+                    <Input lang={lang} value={current.title} onChange={e => editField(lang, 'title', e.target.value)}
+                      className="mt-1 bg-gray-50 border-2 border-gray-300 text-black text-base py-3 font-normal" />
+                  </label>
+                  <label className="block text-sm font-semibold">
+                    {t("Bio", { fr: 'Biographie', en: 'Bio' })}
+                    <Textarea lang={lang} value={current.bio} onChange={e => editField(lang, 'bio', e.target.value)}
+                      className="mt-1 bg-gray-50 border-2 border-gray-300 text-black text-base py-3 font-normal" rows={5} />
+                  </label>
+                  {(index === 0 || hasText(current)) && (
+                    <button type="button" onClick={() => translate(lang)} disabled={!hasText(current)}
+                      className="w-full rounded bg-black py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+                      {translating === lang ? t('profile.translating', { fr: 'Traduction en cours…', en: 'Translating…' })
+                        : target === 'fr' ? t('profile.intoFrench', { fr: 'Traduire en français', en: 'Translate into French' })
+                        : t('profile.intoEnglish', { fr: 'Traduire en anglais', en: 'Translate into English' })}
+                    </button>
+                  )}
+                  {index === 0 && translationError && <p role="alert" className="text-sm text-red-700">{translationError}</p>}
+                </section>
+              );
+            })}
+            <p className="text-xs text-gray-600">{t('profile.reviewTranslation', {
+              fr: 'Vous pouvez modifier les deux versions avant de les enregistrer ensemble.',
+              en: 'You can edit both versions before saving them together.',
+            })}</p>
           </fieldset>
 
           <div>
