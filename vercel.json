@@ -35,6 +35,10 @@
       "destination": "/api/mcp.js"
     },
     {
+      "source": "/api/mim",
+      "destination": "/api/mim.js"
+    },
+    {
       "source": "/api/mobile-manifest",
       "destination": "/api/mobile-manifest.js"
     },

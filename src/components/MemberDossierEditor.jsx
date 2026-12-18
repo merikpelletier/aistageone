@@ -1,3 +1,4 @@
+import {mim,MimHistory} from '@/components/MimRegistry';
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Upload, Loader2 } from 'lucide-react';
@@ -64,6 +65,27 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
 
   const classOptions = dossierClasses.length ? dossierClasses.map(item => item.name) : ['Videos', 'Story', 'Assets', 'Kits', 'Merchandise'];
 
+  const [holder,setHolder]=useState(null);
+  const [audit,setAudit]=useState(null);
+  const registry=useQuery({
+    queryKey:['mimRegistry',userEmail,dossier?.id],
+    enabled:Boolean(dossier?.id && (form.mobile_enabled || dossier.mobile_public_id || showAdvanced)),
+    queryFn:()=>mim('history',dossier.id),retry:1,
+  });
+  const review=useMutation({
+    mutationFn:async data=>{
+      const {cover_image,cover_image_landscape,cover_video,cover_video_landscape,description}=data;
+      try {
+        const report=await mim('check',dossier?.id,{form:{cover_image,cover_image_landscape,cover_video,cover_video_landscape,description}});
+        setAudit(report);
+        return report;
+      } catch {
+        setAudit(null);
+        throw new Error(t('MIM unavailable',{fr:'Contrôle indisponible. Réessayez ou enregistrez en brouillon.',en:'Check unavailable. Retry or save a draft.'}));
+      }
+    }
+  });
+
   const saveMutation = useMutation({
     mutationFn: async () => {
       const now = new Date();
@@ -102,14 +124,32 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
         if (data.access_model === 'paid') data.commercial_access_required = true;
       }
 
-      if (dossier?.id) return base44.entities.Dossier.update(dossier.id, data);
-      return base44.entities.Dossier.create(data);
+      const publishMim=data.mobile_enabled && data.status==='published';
+      if(publishMim) {
+        setShowAdvanced(true);
+        const report=await review.mutateAsync(data);
+        if(report.checks.some(c=>c.state==='inactive')) throw new Error(t('MIM inactive',{fr:'Licence inactive. Vérifiez les sources indiquées avant de publier.',en:'Inactive license. Review the listed sources before publishing.'}));
+        if(report.review && !window.confirm(report.review+' · '+t('MIM confirm',{fr:'Références à vérifier. Avez-vous vérifié les autorisations nécessaires pour cette diffusion et souhaitez-vous publier ?',en:'References requiring review. Have you checked permissions for this distribution and want to publish?'}))) return null;
+      }
+      const saved=dossier?.id ? await base44.entities.Dossier.update(dossier.id,data) : await base44.entities.Dossier.create(data);
+      if(publishMim || holder!==null) {
+        try {
+          await mim(publishMim?'issue':'declare',saved.id,{holder});
+          qc.invalidateQueries({queryKey:['mimRegistry',userEmail,saved.id]});
+        } catch {
+          toast.error(t('MIM incomplete',{fr:'Dossier enregistré. Échec du registre MIM. Rouvrez le dossier et vérifiez le titulaire et le certificat.',en:'Dossier saved. MIM registration failed. Reopen to check the rights holder and certificate.'}),{duration:15000});
+          return {saved,incomplete:true};
+        }
+      }
+      return {saved};
     },
-    onSuccess: (saved) => {
+    onSuccess: (result) => {
+      if(!result) return;
+      const {saved,incomplete}=result;
       qc.invalidateQueries({ queryKey: ['desktopMemberDirectDossiers', userEmail] });
       qc.invalidateQueries({ queryKey: ['desktopMemberDossiers', userEmail] });
       qc.invalidateQueries({ queryKey: ['memberDossiers'] });
-      toast.success(dossier?.id ? t('Dossier updated.','Dossier updated.') : t('Dossier created.','Dossier created.'));
+      if(!incomplete) toast.success(dossier?.id ? t('Dossier updated.','Dossier updated.') : t('Dossier created.','Dossier created.'));
       onSaved?.(saved);
       onClose?.();
     },
@@ -118,7 +158,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
     },
   });
 
-  const set = (key, value) => setForm(prev => ({ ...prev, [key]: value }));
+  const set = (key, value) => {setAudit(null);setForm(prev => ({ ...prev, [key]: value }));};
 
   const handleCoverUpload = async (e, field = 'cover_image') => {
     const file = e.target.files?.[0];
@@ -173,12 +213,69 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
     finally {setUploading(false);event.target.value='';}
   };
   const isPublishing = form.status === 'published';
-
   const fieldStyle = "h-10 border-white/15 bg-[#181a1e] text-white placeholder:text-white/35 focus-visible:ring-1 focus-visible:ring-teal-400";
   const selectStyle = "h-10 border-white/15 bg-[#181a1e] text-white";
   const sectionTitle = "mb-3 text-[11px] font-bold uppercase tracking-[0.13em] text-teal-300";
   const fieldLabel = "mb-1.5 block text-[11px] font-semibold text-white/65";
   const languageList = (text) => text.split(',').map(value => value.trim()).filter(Boolean);
+
+  const publicationFields=<>
+              <div className="mt-4 border-t border-white/10 pt-4">
+                <label className="flex cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.mobile_enabled)}
+                    onChange={event => set('mobile_enabled', event.target.checked)}
+                    className="mt-1 h-4 w-4 accent-teal-400"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-white">{t('MIM create',{fr:'Créer un MIM',en:'Create a MIM'})}</span>
+                    <span className="mt-1 block text-xs leading-relaxed text-white/50">{t('MIM introduction',{fr:'Multiple Interactions Media · Un lecteur pour ordinateur et mobile qui reprend le contenu de ce dossier.',en:'Multiple Interactions Media · A desktop and mobile player linked to this dossier.'})}</span>
+                    {form.mobile_public_id && (
+                      <span className="mt-2 block text-[11px] text-teal-300">{t('MIM ID',{fr:'Identifiant MIM',en:'MIM ID'})}: {form.mobile_public_id}{dossier?.mobile_enabled && dossier?.status === 'published' && form.mobile_enabled && form.status === 'published' && <a href={`/mobile/${encodeURIComponent(form.mobile_public_id)}`} target="_blank" rel="noopener noreferrer" className="ml-3 underline text-white">{t('MIM Open MIM',{fr:'Ouvrir le MIM',en:'Open MIM'})}</a>}</span>
+                    )}
+                  </span>
+                </label>
+              </div>
+              {form.mobile_enabled && <div className="mt-3 flex flex-wrap items-start gap-4 border border-white/10 p-3">
+                <div className="w-16 h-16 shrink-0 overflow-hidden rounded-xl border border-white/20 bg-black">
+                  {form.mobile_icon_512 && <img src={form.mobile_icon_512} alt="" className="w-full h-full object-cover"/>}
+                </div>
+                <div className="flex-1 min-w-[180px] space-y-2">
+                  <label className={fieldLabel}>{t('MIM name',{fr:'Nom du MIM',en:'MIM name'})}</label>
+                  <Input value={form.mobile_app_name} placeholder={form.title} onChange={event=>set('mobile_app_name',event.target.value)} className={fieldStyle}/>
+                  <label className="inline-flex cursor-pointer items-center gap-2 border border-white/25 px-3 py-2 text-xs">
+                    <Upload size={14}/>{t('Upload application icon','Upload application icon')}
+                    <input type="file" accept="image/*" onChange={handleIconUpload} disabled={uploading} className="hidden"/>
+                  </label>
+                  <p className="text-xs text-white/50">{t('Square icon recommended','Square 512 × 512 pixel image recommended.')}</p>
+                </div>
+              </div>}
+              {!form.mobile_enabled && <button type="button" onClick={() => setShowAdvanced(value => !value)} className="mt-4 text-xs font-semibold text-teal-300 hover:text-teal-200" aria-expanded={showAdvanced}>
+                {showAdvanced ? '−' : '+'} {t('MIM Publication and provenance',{fr:'Publication et provenance',en:'Publication and provenance'})}
+              </button>}
+              {(showAdvanced || form.mobile_enabled) && (
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div><label className={fieldLabel} htmlFor="dossier-first-publication">{t('MIM Prior publication date, if applicable',{fr:'Première publication antérieure, si applicable',en:'Prior publication date, if applicable'})}</label><Input id="dossier-first-publication" type="date" value={form.first_publication_date ? String(form.first_publication_date).slice(0,10) : ''} onChange={e => set('first_publication_date', e.target.value || null)} className={fieldStyle} /></div>
+                  <div><label className={fieldLabel} htmlFor="dossier-registration">{t('MIM External registration reference',{fr:'Référence officielle externe',en:'External registration reference'})}</label><Input id="dossier-registration" value={form.official_registration_reference} onChange={e => set('official_registration_reference', e.target.value)} className={fieldStyle} /></div>
+                  {(form.mobile_enabled || dossier?.mobile_public_id) && <div className="space-y-3 text-sm text-white/80 sm:col-span-2">
+                    <label className="block">{t('MIM holder',{fr:'Titulaire des droits déclaré (privé)',en:'Declared rights holder (private)'})}
+                      <Input className={fieldStyle} maxLength={200} value={holder??registry.data?.holder??''} onChange={e=>setHolder(e.target.value)}/>
+                    </label>
+                    <button type="button" className="text-teal-300 underline" disabled={review.isPending || saveMutation.isPending} onClick={()=>review.mutate(form)}>
+                      {review.isPending?'…':t('MIM check',{fr:'Contrôler les licences',en:'Check licenses'})}
+                    </button>
+                    {review.isError && <p role="alert">{review.error.message}</p>}
+                    {audit && <div aria-live="polite">
+                      {audit.checks.map(c=><div className="break-all" key={c.id}>{c.id} · {t('MIM '+c.state,{fr:({active:'Licence active',inactive:'Licence inactive',unknown:'À vérifier',owner:'Propriétaire'})[c.state],en:c.state})}</div>)}
+                      <p>{t('MIM pending',{fr:'Références à vérifier manuellement',en:'References for manual review'})} · {audit.review}</p>
+                      <p>{t('MIM limits',{fr:'Contrôle limité aux sources reconnues. Vérifiez les droits de diffusion des autres contenus.',en:'Only recognized sources are checked. Review distribution rights for other content.'})}</p>
+                    </div>}
+                    <MimHistory id={dossier?.id} query={registry}/>
+                  </div>}
+                </div>
+              )}
+  </>;
 
   return (
     <>
@@ -310,46 +407,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
                   </Select>
                 </div>
               </div>
-              <div className="mt-4 border-t border-white/10 pt-4">
-                <label className="flex cursor-pointer items-start gap-3">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(form.mobile_enabled)}
-                    onChange={event => set('mobile_enabled', event.target.checked)}
-                    className="mt-1 h-4 w-4 accent-teal-400"
-                  />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-white">{t('Créer une version mobile','Create a mobile version')}</span>
-                    <span className="mt-1 block text-xs leading-relaxed text-white/50">{t('Préparer ce dossier pour le player mobile externe AISTAGE.ONE. La version mobile reste liée à ce dossier et réutilise son contenu existant.','Prepare this dossier for the external AISTAGE.ONE mobile player. The mobile version remains linked to this dossier and reuses its existing content.')}</span>
-                    {form.mobile_public_id && (
-                      <span className="mt-2 block text-[11px] text-teal-300">{t('Identifiant de publication mobile','Mobile publication ID')}: {form.mobile_public_id}{dossier?.mobile_enabled && dossier?.status === 'published' && form.mobile_enabled && form.status === 'published' && <a href={`/mobile/${encodeURIComponent(form.mobile_public_id)}`} target="_blank" rel="noopener noreferrer" className="ml-3 underline text-white">{t('Ouvrir le player mobile','Open mobile player')}</a>}</span>
-                    )}
-                  </span>
-                </label>
-              </div>
-              {form.mobile_enabled && <div className="mt-3 flex flex-wrap items-start gap-4 border border-white/10 p-3">
-                <div className="w-16 h-16 shrink-0 overflow-hidden rounded-xl border border-white/20 bg-black">
-                  {form.mobile_icon_512 && <img src={form.mobile_icon_512} alt="" className="w-full h-full object-cover"/>}
-                </div>
-                <div className="flex-1 min-w-[180px] space-y-2">
-                  <label className={fieldLabel}>{t('Mobile application name','Mobile application name')}</label>
-                  <Input value={form.mobile_app_name} placeholder={form.title} onChange={event=>set('mobile_app_name',event.target.value)} className={fieldStyle}/>
-                  <label className="inline-flex cursor-pointer items-center gap-2 border border-white/25 px-3 py-2 text-xs">
-                    <Upload size={14}/>{t('Upload application icon','Upload application icon')}
-                    <input type="file" accept="image/*" onChange={handleIconUpload} disabled={uploading} className="hidden"/>
-                  </label>
-                  <p className="text-xs text-white/50">{t('Square icon recommended','Square 512 × 512 pixel image recommended.')}</p>
-                </div>
-              </div>}
-              <button type="button" onClick={() => setShowAdvanced(value => !value)} className="mt-4 text-xs font-semibold text-teal-300 hover:text-teal-200" aria-expanded={showAdvanced}>
-                {showAdvanced ? '−' : '+'} {t('Publication details','Additional publication details')}
-              </button>
-              {showAdvanced && (
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div><label className={fieldLabel} htmlFor="dossier-first-publication">{t('First publication date','First publication date')}</label><Input id="dossier-first-publication" type="date" value={form.first_publication_date ? String(form.first_publication_date).slice(0,10) : ''} onChange={e => set('first_publication_date', e.target.value || null)} className={fieldStyle} /></div>
-                  <div><label className={fieldLabel} htmlFor="dossier-registration">{t('Official registration reference','Official registration reference')}</label><Input id="dossier-registration" value={form.official_registration_reference} onChange={e => set('official_registration_reference', e.target.value)} className={fieldStyle} /></div>
-                </div>
-              )}
+              {publicationFields}
             </section>
           </div>
 
@@ -491,46 +549,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
                   </Select>
                 </div>
               </div>
-              <div className="mt-4 border-t border-white/10 pt-4">
-                <label className="flex cursor-pointer items-start gap-3">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(form.mobile_enabled)}
-                    onChange={event => set('mobile_enabled', event.target.checked)}
-                    className="mt-1 h-4 w-4 accent-teal-400"
-                  />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-white">{t('Créer une version mobile','Create a mobile version')}</span>
-                    <span className="mt-1 block text-xs leading-relaxed text-white/50">{t('Préparer ce dossier pour le player mobile externe AISTAGE.ONE. La version mobile reste liée à ce dossier et réutilise son contenu existant.','Prepare this dossier for the external AISTAGE.ONE mobile player. The mobile version remains linked to this dossier and reuses its existing content.')}</span>
-                    {form.mobile_public_id && (
-                      <span className="mt-2 block text-[11px] text-teal-300">{t('Identifiant de publication mobile','Mobile publication ID')}: {form.mobile_public_id}{dossier?.mobile_enabled && dossier?.status === 'published' && form.mobile_enabled && form.status === 'published' && <a href={`/mobile/${encodeURIComponent(form.mobile_public_id)}`} target="_blank" rel="noopener noreferrer" className="ml-3 underline text-white">{t('Ouvrir le player mobile','Open mobile player')}</a>}</span>
-                    )}
-                  </span>
-                </label>
-              </div>
-              {form.mobile_enabled && <div className="mt-3 flex flex-wrap items-start gap-4 border border-white/10 p-3">
-                <div className="w-16 h-16 shrink-0 overflow-hidden rounded-xl border border-white/20 bg-black">
-                  {form.mobile_icon_512 && <img src={form.mobile_icon_512} alt="" className="w-full h-full object-cover"/>}
-                </div>
-                <div className="flex-1 min-w-[180px] space-y-2">
-                  <label className={fieldLabel}>{t('Mobile application name','Mobile application name')}</label>
-                  <Input value={form.mobile_app_name} placeholder={form.title} onChange={event=>set('mobile_app_name',event.target.value)} className={fieldStyle}/>
-                  <label className="inline-flex cursor-pointer items-center gap-2 border border-white/25 px-3 py-2 text-xs">
-                    <Upload size={14}/>{t('Upload application icon','Upload application icon')}
-                    <input type="file" accept="image/*" onChange={handleIconUpload} disabled={uploading} className="hidden"/>
-                  </label>
-                  <p className="text-xs text-white/50">{t('Square icon recommended','Square 512 × 512 pixel image recommended.')}</p>
-                </div>
-              </div>}
-              <button type="button" onClick={() => setShowAdvanced(value => !value)} className="mt-4 text-xs font-semibold text-teal-300 hover:text-teal-200" aria-expanded={showAdvanced}>
-                {showAdvanced ? '−' : '+'} {t('Publication details','Additional publication details')}
-              </button>
-              {showAdvanced && (
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div><label className={fieldLabel} htmlFor="dossier-first-publication">{t('First publication date','First publication date')}</label><Input id="dossier-first-publication" type="date" value={form.first_publication_date ? String(form.first_publication_date).slice(0,10) : ''} onChange={e => set('first_publication_date', e.target.value || null)} className={fieldStyle} /></div>
-                  <div><label className={fieldLabel} htmlFor="dossier-registration">{t('Official registration reference','Official registration reference')}</label><Input id="dossier-registration" value={form.official_registration_reference} onChange={e => set('official_registration_reference', e.target.value)} className={fieldStyle} /></div>
-                </div>
-              )}
+              {publicationFields}
             </section>
           </div>
 

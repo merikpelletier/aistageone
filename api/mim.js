@@ -1,0 +1,112 @@
+import {createClient} from '@supabase/supabase-js';
+import {registryKeys,hash,inspect,checked} from '../server/mim.js';
+
+export const config={maxDuration:120};
+
+export async function registry(db,user,body,keys) {
+  const {action,id,edition}=body;
+  let holder=String(body.holder||'').trim().slice(0,200);
+  if(id && !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) throw Error('Invalid id');
+  const dossier=id ? await checked(db.from('dossier').select('*').eq('created_by_id',user).eq('id',id).single()) : {};
+  if(action==='check') {
+    const fields=['cover_image','cover_image_landscape','cover_video','cover_video_landscape','description'];
+    for(const field of fields) if(typeof body.form?.[field]==='string') dossier[field]=body.form[field];
+    const {checks,review}=await inspect(db,user,dossier,holder);
+    return {checks,review};
+  }
+  if(!dossier.id || dossier.created_by_id!==user) throw Error('Not owner');
+  const bucket=db.storage.from('media');
+  const dir=user+'/mim-v1/'+hash(id);
+  const path=n=>dir+'/'+String(n).padStart(9,'0')+'.bin';
+  async function read(n) {
+    const file=await checked(bucket.download(path(n)));
+    return keys.open(path(n),Buffer.from(await file.arrayBuffer()));
+  }
+  if(action==='download') {
+    if(!Number.isSafeInteger(edition)||edition<1) throw Error('Bad edition');
+    return read(edition);
+  }
+  const declaration=user+'/mim-declarations/'+hash(id)+'.bin';
+  if(action==='declare') {
+    await checked(bucket.upload(declaration,keys.seal(declaration,{holder}),{upsert:true,contentType:'application/octet-stream',cacheControl:'0'}));
+    return {saved:true};
+  }
+  const files=await checked(bucket.list(dir,{limit:1,sortBy:{column:'name',order:'desc'}}));
+  const last=files.length?Number(files[0].name.split('.')[0]):0;
+  if(!Number.isSafeInteger(last)||last<0) throw Error('Corrupt index');
+  const previous=last?await read(last):null;
+  if(action==='history'||body.holder==null) {
+    const declarations=await checked(bucket.list(user+'/mim-declarations',{search:hash(id)}));
+    const entry=declarations.find(row=>row.name===hash(id)+'.bin');
+    holder=previous?.provenance.holder||'';
+    if(entry && (!previous || Date.parse(entry.updated_at)>Date.parse(previous.certificate.record.recordedAt))) {
+      const file=await checked(bucket.download(declaration));
+      holder=keys.open(declaration,Buffer.from(await file.arrayBuffer())).holder;
+    }
+  }
+  if(action==='history') {
+    const history=[];
+    for(let n=last;n>0;n-=100) {
+      const batch=await checked(bucket.list(dir,{limit:100,offset:last-n,sortBy:{column:'name',order:'desc'}}));
+      for(const row of batch) history.push({edition:Number(row.name.split('.')[0]),date:row.created_at});
+    }
+    return {holder,history,latest:previous?.certificate};
+  }
+  if(action!=='issue'||dossier.status!=='published'||!dossier.mobile_enabled||!dossier.mobile_public_id||
+    (dossier.publish_until && Date.parse(dossier.publish_until)<=Date.now())) throw Error('Not published');
+  const provenance=await inspect(db,user,dossier,holder);
+  if(provenance.checks.some(row=>row.state==='inactive')) throw Error('Inactive license');
+  const digest=hash(provenance);
+  if(previous?.certificate.record.sha256===digest) return previous.certificate;
+  const record={issuer:'AISTAGE.ONE',schema:'MIM/1',mim:dossier.mobile_public_id,
+    title:dossier.title,author:dossier.author_name||'',edition:last+1,recordedAt:new Date().toISOString(),
+    scope:'Publication metadata, page records and asset references. Rights not certified.',
+    sha256:digest,previous:last?hash(previous.certificate.proof):null};
+  const certificate={record,algorithm:'Ed25519',proof:keys.issue(record),publicKey:keys.publicKey};
+  await checked(bucket.upload(path(last+1),keys.seal(path(last+1),{certificate,provenance}),
+    {contentType:'application/octet-stream',upsert:false,cacheControl:'0'}));
+  return certificate;
+}
+
+export default async function handler(req,res) {
+  res.setHeader('Cache-Control','private, no-store');
+  if(req.method==='GET') {
+    res.setHeader('Content-Type','text/html; charset=utf-8');
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+    return res.end(`<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MIM · AISTAGE.ONE</title>
+      <style>body{margin:10vh auto;padding:1rem;max-width:42rem;font:18px/1.6 system-ui;color:white;background:#111517}h1{color:#8aeddf}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
+      <h1>MIM · AISTAGE.ONE</h1><label>Vérifier un certificat public / Verify a public certificate<br><input type="file" accept=".json"></label>
+      <pre aria-live="polite"></pre><script>
+      const out=document.querySelector('pre');
+      document.querySelector('input').onchange=async e=>{
+        out.textContent='…';
+        try {
+          const file=e.target.files[0];
+          if(file.size>100000)throw Error();
+          const {record,proof}=JSON.parse(await file.text());
+          const res=await fetch('/api/mim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'verify',record,proof})});
+          if(res.status===503){out.textContent='Service indisponible / Unavailable';return}
+          const data=await res.json();
+          if(!data.valid)throw Error();
+          out.textContent='Signature valide / Valid signature '+JSON.stringify(data.record,null,2);
+        }catch{out.textContent='Certificat non vérifié / Unverified certificate'}
+      }</script></html>`);
+  }
+  if(req.method!=='POST') return res.status(405).end();
+  try {
+    const keys=registryKeys(process.env.MIM_REGISTRY_KEY);
+    if(req.body?.action==='verify') {
+      try {
+        const record=keys.check(req.body.proof);
+        return res.json({valid:hash(record)===hash(req.body.record),record,publicKey:keys.publicKey});
+      } catch { return res.status(400).json({valid:false}); }
+    }
+    const auth=req.headers.authorization||'';
+    if(!auth.startsWith('Bearer ')) return res.status(401).end();
+    const db=createClient(process.env.VITE_SUPABASE_URL,process.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+      {global:{headers:{Authorization:auth}},auth:{persistSession:false,autoRefreshToken:false}});
+    const {data:{user}}=await db.auth.getUser(auth.slice(7));
+    if(!user) return res.status(401).end();
+    return res.json(await registry(db,user.id,req.body,keys));
+  } catch {return res.status(503).json({error:'MIM_REGISTRY_UNAVAILABLE'});}
+}
