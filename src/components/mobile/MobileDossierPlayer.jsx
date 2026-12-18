@@ -100,7 +100,7 @@ export default function MobileDossierPlayer() {
   const openDossier=()=>{if(data.pages.length&&!reading){setReading(true);recordDossierView(currentDossier.id);}};
   return <main className={`fixed inset-0 bg-black text-white ${appearance ? 'dossier-themed' : ''}`} style={appearanceStyle(appearance)}>
     {hasAuthor && !reading && <AuthorTrigger cover onClick={()=>setAuthorOpen(true)} />}
-    {hasAuthor && authorOpen && <MimAuthorPanel key={currentDossier.id} id={currentDossier.id} user={user} onClose={()=>setAuthorOpen(false)}/>}
+    {hasAuthor && authorOpen && <MimAuthorPanel key={`author-${currentDossier.id}`} id={currentDossier.id} user={user} onClose={()=>setAuthorOpen(false)}/>}
     {!reading && !installed && <div className="absolute top-3 left-3 z-[70] max-w-[min(320px,85vw)]">
       <button type="button" onClick={install} className="rounded-md bg-black/80 border border-white/30 px-3 py-2 text-xs">{t('Install application','Install application')}</button>
       {installHelp&&<p className="mt-2 rounded-md bg-black/90 p-3 text-sm">{t('Install application instructions','In your browser menu, choose Add to Home Screen or Install app.')}</p>}
