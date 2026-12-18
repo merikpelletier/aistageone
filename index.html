@@ -6,13 +6,15 @@
     <link rel="icon" type="image/png" sizes="48x48" href="/icons/favicon-48x48.png?v=6" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=6" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <link rel="manifest" href="/manifest.json?v=11" />
     <script>
       (() => {
         const match = location.pathname.match(/^\/mobile\/(MOB-[A-F0-9]+)\/?$/);
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = match ? '/api/mobile-manifest?id=' + encodeURIComponent(match[1]) : '/manifest.json?v=11';
+        document.head.appendChild(link);
         if (!match) return;
-        const href = '/api/mobile-manifest?id=' + encodeURIComponent(match[1]);
-        document.querySelector('link[rel="manifest"]').href = href;
+        const href = link.href;
         document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]').forEach(el=>el.remove());
         window.addEventListener('beforeinstallprompt',event=>{
           event.preventDefault();

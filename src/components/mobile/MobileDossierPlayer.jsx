@@ -1,3 +1,4 @@
+import MimDistribution from './MimDistribution';
 import MimAuthorPanel, { AuthorTrigger } from '../MimAuthorPanel';
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
@@ -43,7 +44,7 @@ function addPageAudioToViewer(pages = [], dossier) {
 
 async function loadDossier(id) {
   const { data: dossier, error } = await supabase.from('dossier')
-    .select('id,category,class,title,subtitle,description,author_name,cover_image,cover_image_landscape,cover_video,cover_video_landscape,hide_text_on_cover,content_rating,access_level,access_model,default_language,original_language,product_placements,appearance')
+    .select('id,category,class,title,mobile_app_name,subtitle,description,author_name,cover_image,cover_image_landscape,cover_video,cover_video_landscape,hide_text_on_cover,content_rating,access_level,access_model,default_language,original_language,product_placements,appearance')
     .eq('mobile_public_id', id).eq('mobile_enabled', true).eq('status', 'published')
     .or('publish_until.is.null,publish_until.gt.' + new Date().toISOString()).maybeSingle();
   if (error) throw error;
@@ -66,20 +67,6 @@ export default function MobileDossierPlayer() {
   const [authorOpen,setAuthorOpen] = useState(false);
   const [editorialOpen,setEditorialOpen] = useState(false);
   const [reading,setReading] = useState(false);
-  const [installed,setInstalled] = useState(()=>window.matchMedia('(display-mode: standalone)').matches || navigator.standalone===true);
-  const [installHelp,setInstallHelp] = useState(false);
-  useEffect(()=>{
-    const done=()=>{setInstalled(true);setInstallHelp(false);window.dossierInstallPrompt=null;};
-    window.addEventListener('appinstalled',done);
-    return()=>window.removeEventListener('appinstalled',done);
-  },[]);
-  const install=async event=>{
-    event.stopPropagation();
-    const prompt=window.dossierInstallPrompt;
-    if(!prompt){setInstallHelp(v=>!v);return;}
-    window.dossierInstallPrompt=null;
-    try { await prompt.prompt(); const choice=await prompt.userChoice;if(choice.outcome==='accepted')setInstallHelp(false); } catch {setInstallHelp(true);}
-  };
   const [isLandscape,setIsLandscape] = useState(() => window.innerWidth / window.innerHeight > 1.2);
   const { data, isLoading, error } = useQuery({
     queryKey:['mobile-dossier-original',mobileId,user?.id,isAuthenticated],
@@ -94,7 +81,7 @@ export default function MobileDossierPlayer() {
     window.addEventListener('orientationchange',resize);
     return()=>{window.removeEventListener('resize',resize);window.removeEventListener('orientationchange',resize);};
   },[]);
-  useEffect(()=>{if(data?.dossier?.title)document.title=data.dossier.title+' | AISTAGE.ONE';},[data?.dossier?.title]);
+  useEffect(()=>{if(data?.dossier?.title)document.title=data.dossier.mobile_app_name?.trim() || data.dossier.title;},[data?.dossier]);
   if(isLoadingAuth||isLoading)return <main className="min-h-[100dvh] bg-black text-white grid place-items-center"><Loader2 className="animate-spin" /></main>;
   if(error||!data?.dossier)return <main className="min-h-[100dvh] bg-black text-white grid place-items-center p-6 text-center"><div><h1 className="text-xl font-bold">{t('Dossier mobile indisponible','Mobile dossier unavailable')}</h1>{!isAuthenticated&&<Link className="mt-5 inline-block underline" to={'/Login?returnTo='+encodeURIComponent(window.location.pathname+window.location.search)}>{t('Sign in','Sign in')}</Link>}</div></main>;
   const currentDossier=data.dossier;
@@ -107,10 +94,7 @@ export default function MobileDossierPlayer() {
     {hasAuthor && !reading && <AuthorTrigger cover onClick={()=>setAuthorOpen(true)} />}
     {hasAuthor && authorOpen && <MimAuthorPanel key={`author-${currentDossier.id}`} id={currentDossier.id} mobileId={mobileId} initialGroup={authorOpen==='group'} user={user} onClose={()=>setAuthorOpen(false)}/>}
     {data.editorial && editorialOpen && <DossierEditorialPresentation open onOpenChange={setEditorialOpen} dossier={currentDossier} page={data.editorial} />}
-    {!reading && !installed && <div className="absolute top-3 left-3 z-[70] max-w-[min(320px,85vw)]">
-      <button type="button" onClick={install} className="rounded-md bg-black/80 border border-white/30 px-3 py-2 text-xs">{t('Install application','Install application')}</button>
-      {installHelp&&<p className="mt-2 rounded-md bg-black/90 p-3 text-sm">{t('Install application instructions','In your browser menu, choose Add to Home Screen or Install app.')}</p>}
-    </div>}
+    {!reading && <MimDistribution key={mobileId} id={mobileId}/>}
     {!reading && <motion.div key={currentDossier.id} initial={{opacity:0}} animate={{opacity:1}} className="absolute inset-0 bg-black" style={appearanceStyle(appearance)} onClick={openDossier}>
       {activeCoverVideo?<video src={activeCoverVideo} autoPlay loop muted playsInline className="absolute inset-0 w-full h-full object-contain"/>:activeCoverImage?<img src={activeCoverImage} alt="" className="absolute inset-0 w-full h-full object-contain"/>:null}
       {(currentDossier.content_rating||currentDossier.default_language||currentDossier.original_language)&&<div className="absolute top-[60px] right-4 z-[60] flex items-center gap-2 lg:top-5 lg:right-[calc(50%-330px)] lg:gap-1.5">

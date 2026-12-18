@@ -1,3 +1,4 @@
+import { MimLink } from './mobile/MimDistribution';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
 import { rightsContent } from '@/lib/mimRights';
 import { MimCommunityTools } from './MimAuthorPanel';
@@ -292,6 +293,11 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
                   </span>
                 </label>
               </div>
+              {dossier?.mobile_enabled && dossier.status === 'published' && form.mobile_enabled && form.status === 'published' &&
+                dossier.mobile_public_id && (!dossier.publish_until || Date.parse(dossier.publish_until)>Date.now()) &&
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <MimLink key={dossier.mobile_public_id} id={dossier.mobile_public_id}/>
+                </div>}
               {form.mobile_enabled && <div className="mt-3 flex flex-wrap items-start gap-4 border border-white/10 p-3">
                 <div className="w-16 h-16 shrink-0 overflow-hidden rounded-xl border border-white/20 bg-black">
                   {form.mobile_icon_512 && <img src={form.mobile_icon_512} alt="" className="w-full h-full object-cover"/>}
