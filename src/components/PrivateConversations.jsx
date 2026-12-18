@@ -57,6 +57,11 @@ export default function PrivateConversations({ currentUser }) {
   );
 
   const handleOpenChat = async (conversation) => {
+    // Registered members can reply to an existing thread while its peer is offline.
+    if (currentUser.session_id?.startsWith('member_') && conversation.session_id?.startsWith('member_')) {
+      setSelectedConversation({session_id:conversation.session_id,identifier:conversation.identifier});
+      return;
+    }
     try {
       const users = await base44.entities.TemporaryUser.filter({ 
         session_id: conversation.session_id,

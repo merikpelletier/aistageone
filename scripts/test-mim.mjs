@@ -29,7 +29,7 @@ test('serialized character references, owner and license expiry',()=>{
   assert.equal(licenseState('asset','user',[{id:'asset',owner_id:'user'}],[]),'owner');
 });
 test('owner-only, draft, issuance, replay, chained revision and withdrawal',async()=>{
-  const dossier={id:'abc',created_by_id:'owner',status:'draft',mobile_enabled:true,mobile_public_id:'MOB-123',title:'Test'};
+  const dossier={id:'abc',created_by_id:'owner',status:'draft',mobile_enabled:true,mobile_public_id:'MOB-123',title:'Test',appearance:null};
   const files=new Map();
   const db={
     from(table) {
@@ -51,6 +51,8 @@ test('owner-only, draft, issuance, replay, chained revision and withdrawal',asyn
   const cert=await run('issue');
   assert.deepEqual(keys.check(cert.proof),cert.record);
   assert(!JSON.stringify(cert).includes('Private name'));
+  assert.equal((await run('issue')).record.edition,1);
+  dossier.appearance={mimAuthor:{enabled:true,publicationLinks:[{url:'https://example.org'}]}};
   assert.equal((await run('issue')).record.edition,1);
   dossier.title='New title';
   const next=await run('issue');

@@ -1,0 +1,48 @@
+// Only display preferences live in the dossier. Identity comes from its owner.
+export const authorDefaults = {
+  enabled: false, bio: true, works: true, message: false, salon: false,
+  follow: true, links: true, publicationLinks: [],
+};
+
+export function authorOptions(raw) {
+  const options = { ...authorDefaults };
+  for (const key of Object.keys(options)) {
+    if (typeof options[key] === 'boolean' && typeof raw?.[key] === 'boolean') options[key] = raw[key];
+  }
+  options.publicationLinks = Array.isArray(raw?.publicationLinks)
+    ? raw.publicationLinks.map(item => ({ label: String(item?.label || ''), url: String(item?.url || '') })) : [];
+  return options;
+}
+
+export function webUrl(input) {
+  if (typeof input !== 'string' || !input.trim()) return '';
+  try {
+    const url = new URL(input.trim());
+    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : '';
+  } catch { return ''; }
+}
+
+export function publicLinks(items) {
+  if (!Array.isArray(items)) return [];
+  return items.flatMap(item => {
+    const url = webUrl(item?.url);
+    return url ? [{ url, label: String(item.label || '').trim() || new URL(url).hostname }] : [];
+  });
+}
+
+export function withoutAuthor(value) {
+  if (!value || !Object.hasOwn(value, 'mimAuthor')) return value;
+  const rest = { ...value };
+  delete rest.mimAuthor;
+  return Object.keys(rest).length ? rest : null;
+}
+
+export function withAuthor(value, raw) {
+  const options = authorOptions(raw);
+  const theme = withoutAuthor(value);
+  if (!options.enabled) return theme;
+  const entries = options.publicationLinks.filter(item => item.label.trim() || item.url.trim());
+  options.publicationLinks = publicLinks(entries);
+  if (options.publicationLinks.length !== entries.length) throw Error('INVALID_LINK');
+  return { ...theme, mimAuthor: options };
+}

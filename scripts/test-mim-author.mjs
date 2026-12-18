@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { authorOptions, withAuthor, withoutAuthor, publicLinks } from '../src/lib/mimAuthor.js';
+import { authorAction } from '../server/mimAuthor.js';
+
+const profile={display_name:'Plume',user_email:'private@example.invalid',avatar_url:'https://example.invalid/photo',
+  bio:'Français',profile_translations:{source:'fr',en:{bio:'English'}},links:[{url:'https://example.invalid/site'}]};
+const user={id:'reader',email:'reader@example.invalid'};
+function fixture(options,allowed=true) {
+  const dossier={id:'book',created_by_id:'owner',appearance:withAuthor(null,options)};
+  const writes=[];
+  const db={
+    rpc:()=>({data:allowed}),
+    from(table) {
+      const row=table==='dossier'?dossier:table==='member_profile'?profile:null;
+      const q={select:()=>q,eq:(key,v)=>{
+        if(key==='auth_user_id')assert.ok(['owner','reader'].includes(v));
+        return q;
+      },neq:()=>q,or:()=>q,order:()=>q,limit:()=>q,maybeSingle:()=>({data:row}),single:()=>({data:{id:'record'}}),
+      upsert:value=>{writes.push(value);return {data:null};},insert:value=>{writes.push(value);return q;},then:resolve=>resolve({data:[]})};
+      return q;
+    }
+  };
+  return {run:(fields={},caller=null)=>authorAction(db,caller,{id:'book',...fields}),writes};
+}
+
+test('association is opt-in, preserves the selected theme and stores no profile copy',()=>{
+  const theme={preset:'novel_paper',background:'#000000'};
+  assert.equal(authorOptions(null).enabled,false);
+  assert.equal(authorOptions({enabled:'true'}).enabled,false);
+  const value=withAuthor(theme,{enabled:true,user_email:'private',holder:'private'});
+  assert.deepEqual(withoutAuthor(value),theme);
+  assert.deepEqual(withAuthor(value,{enabled:false}),theme);
+  assert.equal(withoutAuthor(withAuthor(null,{enabled:true})),null);
+  assert.equal(JSON.stringify(value).includes('private'),false);
+  assert.equal(value.mimAuthor.message,false);
+  assert.equal(value.mimAuthor.salon,false);
+});
+test('unsafe links are rejected on save and omitted on read',()=>{
+  for(const url of ['javascript:alert(1)','data:text/html,hi','https://name:pass@example.org','//invalid','']){
+    const publicationLinks=[{url,label:'link'}];
+    assert.throws(()=>withAuthor(null,{enabled:true,publicationLinks}));
+    assert.deepEqual(publicLinks(publicationLinks),[]);
+  }
+});
+test('disabled association or denied access prevents all reads',async()=>{
+  assert.equal(await fixture({enabled:false}).run(),null);
+  assert.equal(await fixture({enabled:true},false).run(),null);
+});
+test('read filters private fields, uses current translation and keeps links independent',async()=>{
+  const a=fixture({enabled:true,links:false,bio:false,works:false,publicationLinks:[{url:'https://example.org/news'}]});
+  const output=JSON.stringify(await a.run());
+  assert.doesNotMatch(output,/private@|Français|English|example.invalid\/site|works/);
+  assert.match(output,/example.org\/news/);
+  const b=fixture({enabled:true});
+  assert.equal((await b.run({language:'en'})).bio,'English');
+  assert.equal((await b.run({language:'fr'})).bio,'Français');
+  assert.equal((await b.run()).links.length,1);
+  assert.equal((await b.run()).publicationLinks.length,0);
+});
+test('disabled actions, anonymous writes and self-follow are refused',async()=>{
+  const a=fixture({enabled:true,message:false,salon:false,follow:false});
+  for(const operation of ['message','chat','thread','follow']) assert.equal(await a.run({operation,content:'hi',active:true},user),null);
+  const b=fixture({enabled:true,message:true,salon:true,follow:true});
+  assert.equal(await b.run({operation:'message',content:'hi'}),null);
+  assert.equal(await b.run({operation:'follow',active:true},{...user,id:'owner'}),null);
+  assert.deepEqual(b.writes,[]);
+});
+test('following uses the viewer and verified dossier owner, ignoring supplied targets',async()=>{
+  const a=fixture({enabled:true});
+  assert.deepEqual(await a.run({operation:'follow',active:true,target:'other'},user),{following:true});
+  assert.equal(a.writes[0].target_profile_id,profile.user_email);
+  assert.equal(a.writes[0].email,user.email);
+});
+test('mailboxes are tied to the signed-in participant and do not announce presence',async()=>{
+  const a=fixture({enabled:true,message:true,salon:false});
+  assert.equal(await a.run({operation:'prepare'}),null);
+  assert.equal(await a.run({operation:'chat',content:'hello'},user),null);
+  assert.deepEqual(await a.run({operation:'message',content:'hello',recipient:'override'},user),{sent:true});
+  const [mailbox,message]=a.writes;
+  assert.equal(mailbox.is_active,false);
+  assert.equal(mailbox.created_by_id,user.id);
+  assert.equal(message.from_session_id,'member_'+user.email);
+  assert.equal(message.to_session_id,'member_'+profile.user_email);
+  assert.equal(message.content,'hello');
+});
+test('chat opt-in is independent of direct messages',async()=>{
+  const a=fixture({enabled:true,message:false,salon:true});
+  assert.equal(await a.run({operation:'message',content:'hello'},user),null);
+  assert.deepEqual(await a.run({operation:'thread'},user),{messages:[]});
+  assert.deepEqual(await a.run({operation:'chat',content:'hello'},user),{sent:true});
+});

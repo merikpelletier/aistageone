@@ -33,7 +33,7 @@ export default function MemberDashboard({ previewAsGuest, onTogglePreview }) {
   const t = useStudioTranslation();
   const { user, isLoadingAuth } = useAuth();
   const [searchParams] = useSearchParams();
-  const [showProfileEditor, setShowProfileEditor] = useState(false);
+  const [showProfileEditor, setShowProfileEditor] = useState(() => searchParams.get('editProfile') === '1' && !searchParams.has('email') && !searchParams.has('aiMemberId'));
 
   const memberEmail = searchParams.get('email');
   const aiMemberId = searchParams.get('aiMemberId');

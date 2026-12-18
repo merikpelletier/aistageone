@@ -1,3 +1,4 @@
+import { AuthorTrigger } from './MimAuthorPanel';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShoppingCart, Bookmark, Menu, ArrowLeft, X } from 'lucide-react';
@@ -141,7 +142,7 @@ function BlockPlayerLoader({ episodePageId, dossierId, onPlay, blockIds }) {
   return null;
 }
 
-export default function DossierViewer({ pages, onClose, dossier, external = false }) {
+export default function DossierViewer({ pages, onClose, onAuthor, dossier, external = false }) {
   const { userEmail, savedUrls, saveToVault } = useVault();
   const { setAppContext } = useAppContext();
   const t = useStudioTranslation();
@@ -1041,6 +1042,7 @@ export default function DossierViewer({ pages, onClose, dossier, external = fals
                 <span className="text-sm font-semibold">{t('Retour au Content Library', 'Back to Content Library')}</span>
               </Link>
             )}
+            {external && onAuthor && <AuthorTrigger onClick={()=>{setShowIndex(false);onAuthor();}} />}
             <button
               type="button"
               onClick={() => { setFullscreenImage(null); setBlockPlayerData(null); setPublishedReadingMode('classic'); setShowIndex(false); onClose?.(); }}

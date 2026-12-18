@@ -1,8 +1,10 @@
+import MimAuthorSettings from './MimAuthorSettings';
+import { authorOptions, withAuthor } from '@/lib/mimAuthor';
 import {mim,MimHistory} from '@/components/MimRegistry';
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Upload, Loader2 } from 'lucide-react';
-import { base44 } from '@/api/base44Client';
+import { base44, supabase } from '@/api/base44Client';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -53,6 +55,8 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
     mobile_icon_512: dossier?.mobile_icon_512 || '',
   }));
 
+  const [author, setAuthor] = useState(() => authorOptions(dossier?.appearance?.mimAuthor));
+  const original = React.useRef({ form, ratingReasonsInput, audioLanguagesInput, subtitleLanguagesInput });
   const { data: categories = [] } = useQuery({
     queryKey: ['dossierCategories'],
     queryFn: () => base44.entities.DossierCategory.list('name'),
@@ -86,11 +90,32 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
     }
   });
 
+  const authorOnly = dossier?.id && dossier.updated_date && form.mobile_enabled && holder === null &&
+    JSON.stringify(author) !== JSON.stringify(authorOptions(dossier.appearance?.mimAuthor)) &&
+    JSON.stringify(original.current) === JSON.stringify({ form, ratingReasonsInput, audioLanguagesInput, subtitleLanguagesInput });
   const saveMutation = useMutation({
     mutationFn: async () => {
+      let appearance;
+      try { appearance = withAuthor(form.appearance, author); }
+      catch { throw Error(t('mim.author.invalid',{fr:'Vérifiez les liens de la publication (http ou https).',en:'Check publication links (http or https).'})); }
+      const prepareContact = async () => {
+        if (form.mobile_enabled && author.enabled && (author.message || author.salon)) {
+          try { await mim('author',dossier?.id,{operation:'prepare'}); }
+          catch { throw Error(t('mim.author.contactError',{fr:'Impossible de connecter la messagerie privée. Réessayez.',en:'Could not connect private messaging. Please retry.'})); }
+        }
+      };
+      // A profile-only edit must not publish, issue a certificate or replace a newer theme.
+      if (authorOnly) {
+        await prepareContact();
+        const { data: saved, error } = await supabase.from('dossier').update({ appearance })
+          .eq('id', dossier.id).eq('updated_date', dossier.updated_date).select('*').maybeSingle();
+        if (error || !saved) throw Error(t('mim.author.reload',{fr:'Enregistrement impossible. Rouvrez le dossier et réessayez.',en:'Unable to save. Reopen the dossier and try again.'}));
+        return { saved };
+      }
       const now = new Date();
       const data = {
         ...form,
+        appearance,
         rating_reasons: languageList(ratingReasonsInput),
         audio_languages: languageList(audioLanguagesInput),
         subtitle_languages: languageList(subtitleLanguagesInput),
@@ -131,6 +156,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
         if(report.checks.some(c=>c.state==='inactive')) throw new Error(t('MIM inactive',{fr:'Licence inactive. Vérifiez les sources indiquées avant de publier.',en:'Inactive license. Review the listed sources before publishing.'}));
         if(report.review && !window.confirm(report.review+' · '+t('MIM confirm',{fr:'Références à vérifier. Avez-vous vérifié les autorisations nécessaires pour cette diffusion et souhaitez-vous publier ?',en:'References requiring review. Have you checked permissions for this distribution and want to publish?'}))) return null;
       }
+      await prepareContact();
       const saved=dossier?.id ? await base44.entities.Dossier.update(dossier.id,data) : await base44.entities.Dossier.create(data);
       if(publishMim || holder!==null) {
         try {
@@ -251,6 +277,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
                   <p className="text-xs text-white/50">{t('Square icon recommended','Square 512 × 512 pixel image recommended.')}</p>
                 </div>
               </div>}
+              {form.mobile_enabled && <MimAuthorSettings value={author} onChange={setAuthor} userEmail={userEmail} />}
               {!form.mobile_enabled && <button type="button" onClick={() => setShowAdvanced(value => !value)} className="mt-4 text-xs font-semibold text-teal-300 hover:text-teal-200" aria-expanded={showAdvanced}>
                 {showAdvanced ? '−' : '+'} {t('MIM Publication and provenance',{fr:'Publication et provenance',en:'Publication and provenance'})}
               </button>}
@@ -415,7 +442,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
             <Button type="button" variant="ghost" onClick={onClose} className="text-white hover:bg-white/10">{t('Cancel','Cancel')}</Button>
             <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || uploading} className="bg-white px-5 text-black hover:bg-white/90">
               {saveMutation.isPending && <Loader2 size={14} className="mr-2 animate-spin" />}
-              {isPublishing ? t('Save & publish','Save & publish') : t('Save','Save')}
+              {authorOnly ? t('mim.author.save',{fr:'Enregistrer les options de l’auteur',en:'Save author settings'}) : isPublishing ? t('Save & publish','Save & publish') : t('Save','Save')}
             </Button>
           </div>
 
@@ -557,7 +584,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
             <Button type="button" variant="ghost" onClick={onClose} className="text-white hover:bg-white/10">{t('Cancel','Cancel')}</Button>
             <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || uploading} className="bg-white px-5 text-black hover:bg-white/90">
               {saveMutation.isPending && <Loader2 size={14} className="mr-2 animate-spin" />}
-              {isPublishing ? t('Save & publish','Save & publish') : t('Save','Save')}
+              {authorOnly ? t('mim.author.save',{fr:'Enregistrer les options de l’auteur',en:'Save author settings'}) : isPublishing ? t('Save & publish','Save & publish') : t('Save','Save')}
             </Button>
           </div>
 

@@ -15,7 +15,7 @@ export default function MemberDashboardResponsive() {
   const { user, isLoadingAuth } = useAuth();
   const [searchParams] = useSearchParams();
   const [isDesktop, setIsDesktop] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1024);
-  const [showProfileEditor, setShowProfileEditor] = useState(false);
+  const [showProfileEditor, setShowProfileEditor] = useState(() => searchParams.get('editProfile') === '1' && !searchParams.has('email') && !searchParams.has('aiMemberId'));
   const [previewAsGuest, setPreviewAsGuest] = useState(false);
 
   useEffect(() => {

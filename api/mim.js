@@ -1,3 +1,5 @@
+import {withoutAuthor} from '../src/lib/mimAuthor.js';
+import {authorAction} from '../server/mimAuthor.js';
 import {register,listing} from '../server/mediaRegistry.js';
 import {createClient} from '@supabase/supabase-js';
 import {registryKeys,hash,inspect,checked} from '../server/mim.js';
@@ -9,6 +11,8 @@ export async function registry(db,user,body,keys) {
   let holder=String(body.holder||'').trim().slice(0,200);
   if(id && !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) throw Error('Invalid id');
   const dossier=id ? await checked(db.from('dossier').select('*').eq('created_by_id',user).eq('id',id).single()) : {};
+  // Reader preferences are outside the signed edition and its media references.
+  if (dossier.appearance?.mimAuthor) dossier.appearance = withoutAuthor(dossier.appearance);
   if(action==='check') {
     const fields=['cover_image','cover_image_landscape','cover_video','cover_video_landscape','description'];
     for(const field of fields) if(typeof body.form?.[field]==='string') dossier[field]=body.form[field];
@@ -125,6 +129,18 @@ export default async function handler(req,res) {
   }
   if(req.method!=='POST') return res.status(405).end();
   try {
+    if (req.body?.action === 'author') {
+      res.setHeader('Cache-Control','private, no-store');
+      const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+      const db = createClient(process.env.VITE_SUPABASE_URL,process.env.VITE_SUPABASE_PUBLISHABLE_KEY,{
+        global:{headers:token ? {Authorization:'Bearer '+token} : {}},
+        auth:{persistSession:false,autoRefreshToken:false},
+      });
+      const user = token ? (await db.auth.getUser(token)).data.user : null;
+      if (token && !user) return res.status(401).end();
+      const result = await authorAction(db,user,req.body);
+      return result ? res.json(result) : res.status(403).json({error:'Unavailable'});
+    }
     const keys=registryKeys(process.env.MIM_REGISTRY_KEY);
     if(req.body?.action==='verifyActor') {
       try {
