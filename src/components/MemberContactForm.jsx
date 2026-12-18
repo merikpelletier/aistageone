@@ -5,18 +5,21 @@ import { useMutation } from '@tanstack/react-query';
 import { Send } from 'lucide-react';
 import { motion } from 'framer-motion';
 
-export default function MemberContactForm({ memberEmail, memberName, aiMemberId = null }) {
+export default function MemberContactForm({ memberEmail, memberName, aiMemberId = null, privateContact = null }) {
   const t = useStudioTranslation();
-  const [formData, setFormData] = useState({
+  const [localForm, setLocalForm] = useState({
     name: '',
     email: '',
     subject: '',
     message: '',
   });
+  const formData = privateContact?.fields || localForm;
+  const setFormData = privateContact?.onChange || setLocalForm;
   const [submitted, setSubmitted] = useState(false);
 
   const sendMutation = useMutation({
     mutationFn: async (data) => {
+      if (privateContact) return privateContact.send(data);
       if (aiMemberId) {
         return base44.entities.AIMemberMessage.create({
           ai_member_id: aiMemberId,
@@ -51,6 +54,10 @@ export default function MemberContactForm({ memberEmail, memberName, aiMemberId 
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (privateContact) {
+      if (formData.message.trim() && !sendMutation.isPending) sendMutation.mutate(formData);
+      return;
+    }
     if (formData.name && formData.email && formData.subject && formData.message) {
       sendMutation.mutate(formData);
     }
@@ -60,7 +67,7 @@ export default function MemberContactForm({ memberEmail, memberName, aiMemberId 
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-white border-2 border-black rounded-lg p-6"
+      className={'bg-white border-2 border-black rounded-lg '+(privateContact ? 'p-4 text-sm' : 'p-6')}
     >
       <h3 className="text-black text-2xl font-semibold mb-1">{t("profile.public.GetInTouch", { fr: "Prendre contact", en: "Get in Touch" })}</h3>
       <p className="text-black text-sm mb-6">{t("profile.public.SendAMessageTo", { fr: "Envoyer un message à", en: "Send a message to" })} {memberName}</p>
@@ -71,22 +78,23 @@ export default function MemberContactForm({ memberEmail, memberName, aiMemberId 
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
+          {privateContact && <p className="text-xs leading-relaxed text-neutral-700">{t('mim.contact.private',{fr:'Message privé. Si vous indiquez un nom ou un courriel, l’auteur les recevra aussi.',en:'Private message. Any name or email you enter will also be shared with the author.'})}</p>}
           <div className="grid grid-cols-2 gap-4">
             <input
               type="text"
               placeholder={t("profile.public.YourName", { fr: "Votre nom", en: "Your Name" })}
               value={formData.name}
               onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-              className="col-span-1 bg-teal-50 border-2 border-black/20 rounded p-3 text-black placeholder:text-black focus:outline-none focus:border-black"
-              required
+              className="min-w-0 col-span-1 bg-teal-50 border-2 border-black/20 rounded p-3 text-black placeholder:text-black focus:outline-none focus:border-black"
+              maxLength={privateContact ? 150 : undefined} required={!privateContact}
             />
             <input
               type="email"
               placeholder={t("profile.public.YourEmail", { fr: "Votre courriel", en: "Your Email" })}
               value={formData.email}
               onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
-              className="col-span-1 bg-teal-50 border-2 border-black/20 rounded p-3 text-black placeholder:text-black focus:outline-none focus:border-black"
-              required
+              className="min-w-0 col-span-1 bg-teal-50 border-2 border-black/20 rounded p-3 text-black placeholder:text-black focus:outline-none focus:border-black"
+              maxLength={privateContact ? 150 : undefined} required={!privateContact}
             />
           </div>
 
@@ -96,14 +104,15 @@ export default function MemberContactForm({ memberEmail, memberName, aiMemberId 
             value={formData.subject}
             onChange={(e) => setFormData(prev => ({ ...prev, subject: e.target.value }))}
             className="w-full bg-teal-50 border-2 border-black/20 rounded p-3 text-black placeholder:text-black focus:outline-none focus:border-black"
-            required
+            maxLength={privateContact ? 150 : undefined} required={!privateContact}
           />
 
           <textarea
             placeholder={t("profile.public.YourMessage", { fr: "Votre message…", en: "Your message..." })}
             value={formData.message}
             onChange={(e) => setFormData(prev => ({ ...prev, message: e.target.value }))}
-            rows={5}
+            maxLength={privateContact ? 3500 : undefined}
+            rows={privateContact ? 4 : 5}
             className="w-full bg-teal-50 border-2 border-black/20 rounded p-3 text-black placeholder:text-black focus:outline-none focus:border-black resize-none"
             required
           />

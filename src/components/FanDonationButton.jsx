@@ -4,11 +4,12 @@ import { base44 } from '@/api/base44Client';
 import { HeartHandshake, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 
-export default function FanDonationButton({ creatorEmail, onCheckout, preview = false }) {
+export default function FanDonationButton({ creatorEmail, onCheckout }) {
   const t = useStudioTranslation();
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState('10');
   const [settings, setSettings] = useState(null);
+  const [checkoutError,setCheckoutError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -31,7 +32,7 @@ export default function FanDonationButton({ creatorEmail, onCheckout, preview = 
   }, []);
 
   const donate = async () => {
-    if (preview) return;
+    setCheckoutError('');
     const value = Number(amount);
     if (!Number.isFinite(value) || value <= 0) {
       toast.error(t("profile.public.EnterAValidDonationAmount", { fr: "Saisissez un montant valide.", en: "Enter a valid donation amount." }));
@@ -47,7 +48,8 @@ export default function FanDonationButton({ creatorEmail, onCheckout, preview = 
       if (res.data?.url) window.location.assign(res.data.url);
       else toast.error(res.data?.error || t("profile.public.UnableToStartDonation", { fr: "Impossible de lancer le don.", en: "Unable to start donation." }));
     } catch (error) {
-      toast.error(error.message || t("profile.public.UnableToStartDonation", { fr: "Impossible de lancer le don.", en: "Unable to start donation." }));
+      if (onCheckout) setCheckoutError(error.message);
+      else toast.error(error.message || t("profile.public.UnableToStartDonation", { fr: "Impossible de lancer le don.", en: "Unable to start donation." }));
     } finally {
       setBusy(false);
     }
@@ -113,10 +115,11 @@ export default function FanDonationButton({ creatorEmail, onCheckout, preview = 
         </div>
       </label>
 
+      {checkoutError && <p role="alert" className="mt-2 text-sm text-white">{checkoutError}</p>}
       <button
         type="button"
         onClick={donate}
-        disabled={busy || preview}
+        disabled={busy}
         className="mt-3 flex w-full items-center justify-center gap-2 bg-white px-4 py-2.5 text-sm font-semibold text-black disabled:opacity-50"
       >
         {busy ? <Loader2 size={15} className="animate-spin" /> : <HeartHandshake size={15} />}

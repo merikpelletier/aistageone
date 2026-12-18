@@ -1,5 +1,6 @@
 import { getPlatformLanguage } from '@/lib/translationDictionary';
 import { rightsContent } from '@/lib/mimRights';
+import { MimCommunityTools } from './MimAuthorPanel';
 import MimAuthorSettings from './MimAuthorSettings';
 import { authorOptions, withAuthor } from '@/lib/mimAuthor';
 import {mim,MimHistory} from '@/components/MimRegistry';
@@ -304,6 +305,8 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
                   <p className="text-xs text-white/50">{t('Square icon recommended','Square 512 × 512 pixel image recommended.')}</p>
                 </div>
               </div>}
+              {form.mobile_enabled && dossier?.mobile_enabled && dossier.status==='published' && dossier.appearance?.mimAuthor?.enabled &&
+                <MimCommunityTools dossier={dossier}/>}
               {form.mobile_enabled && <MimAuthorSettings value={author} onChange={setAuthor} userEmail={userEmail} />}
               {form.mobile_enabled && <section className="mt-4 space-y-3 rounded border border-white/15 bg-white/[0.025] p-4 text-sm leading-relaxed text-white/80">
                 <h3 className="text-base font-semibold text-white">{t('mim.rights.title',{fr:'Protection de votre création',en:'Protecting your work'})}</h3>

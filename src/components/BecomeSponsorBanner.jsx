@@ -4,19 +4,19 @@ import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { Image, MessageSquare, User } from 'lucide-react';
 
-export default function BecomeSponsorBanner({ memberEmail, profileId, dossierId, preview = false }) {
+export default function BecomeSponsorBanner({ memberEmail, profileId, dossierId, onRestricted, compact = false }) {
   const recipient = profileId ? 'profile='+encodeURIComponent(profileId)+'&dossier='+encodeURIComponent(dossierId || '') : 'email='+encodeURIComponent(memberEmail || '');
   const t = useStudioTranslation();
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="w-full bg-[var(--studio-accent)] px-4 py-8"
+      className={'w-full bg-[var(--studio-accent)] '+(compact ? 'rounded-xl p-3 [&_h3]:text-sm [&_p]:text-xs [&_a]:p-3 [&_a]:overflow-hidden' : 'px-4 py-8')}
     >
       <div className="max-w-5xl mx-auto">
-        <h2 className="text-black font-extrabold text-2xl uppercase tracking-wide mb-1">
+        {!compact && <h2 className="text-black font-extrabold text-2xl uppercase tracking-wide mb-1">
           {t("profile.public.BecomeASponsor", { fr: "Devenir commanditaire", en: "Become a Sponsor" })}
-        </h2>
+        </h2>}
         <p className="text-black text-sm font-medium mb-6">
           {t("profile.public.ChooseHowYouDLikeToReachOurCommunity", { fr: "Choisissez comment rejoindre notre communauté.", en: "Choose how you'd like to reach our community." })}
         </p>
@@ -24,8 +24,7 @@ export default function BecomeSponsorBanner({ memberEmail, profileId, dossierId,
         <div className="flex flex-col gap-4">
           {/* Profile Banner card with mockup */}
           <Link
-            aria-disabled={preview}
-            onClick={preview ? event=>event.preventDefault() : undefined}
+            onClick={onRestricted ? event=>{event.preventDefault();onRestricted();} : undefined}
             target={profileId ? '_blank' : undefined} rel="noopener noreferrer"
             to={`/SponsorRequest?${recipient}&type=banner`}
             className="bg-white rounded-2xl p-4 hover:bg-black/5 transition-colors shadow-lg"
@@ -61,8 +60,7 @@ export default function BecomeSponsorBanner({ memberEmail, profileId, dossierId,
 
           {/* Promo Message card with mockup */}
           <Link
-            aria-disabled={preview}
-            onClick={preview ? event=>event.preventDefault() : undefined}
+            onClick={onRestricted ? event=>{event.preventDefault();onRestricted();} : undefined}
             target={profileId ? '_blank' : undefined} rel="noopener noreferrer"
             to={`/SponsorRequest?${recipient}&type=promo`}
             className="bg-white rounded-2xl p-4 hover:bg-black/5 transition-colors shadow-lg"

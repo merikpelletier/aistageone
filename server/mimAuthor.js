@@ -80,6 +80,11 @@ export async function authorAction(db,user,{id,operation='read',language,content
     result.message = !!target && options.message;
     result.salon = !!target && options.salon;
     result.follow = !!target && options.follow;
+    if (result.follow && user?.email) {
+      const {count,error} = await db.from('profile_fan_subscription').select('id',{count:'exact',head:true})
+        .eq('target_profile_id',target).eq('status','active');
+      if (!error && Number.isInteger(count)) result.fanCount=count;
+    }
     if (interactive && result.follow && user?.email) result.following = (await subscription())?.status === 'active';
     return result;
   }

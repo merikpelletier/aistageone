@@ -19,12 +19,16 @@ function fixture(options,allowed=true,catalogue=[]) {
     from(table) {
       const row=table==='dossier'?dossier:table==='member_profile'?profile:null;
       let rows=table==='dossier'?catalogue:[];
-      const q={select:()=>q,eq:(key,v)=>{
+      let count;
+      const q={select:(fields,options)=>{
+        if (table==='profile_fan_subscription' && options?.head && options.count==='exact') count=7;
+        return q;
+      },eq:(key,v)=>{
         rows=rows.filter(record=>record[key]===v);
         if(key==='auth_user_id')assert.ok(['owner','reader'].includes(v));
         return q;
       },neq:(k,v)=>{rows=rows.filter(record=>record[k]!==v);return q;},or:()=>q,order:()=>q,limit:()=>q,maybeSingle:()=>({data:row}),single:()=>({data:{id:'record'}}),
-      upsert:value=>{writes.push(value);return {data:null};},insert:value=>{writes.push(value);return q;},then:resolve=>resolve({data:rows})};
+      upsert:value=>{writes.push(value);return {data:null};},insert:value=>{writes.push(value);return q;},then:resolve=>resolve({data:rows,count})};
       return q;
     }
   };
@@ -103,6 +107,10 @@ test('owner previews exactly the enabled reader actions without self-messaging o
   const preview=await a.run({},owner);
   const visitor=await a.run();
   assert.equal(preview.ownerPreview,true);
+  assert.equal(preview.fanCount,7);
+  assert.equal(preview.supportProfileId,profile.id);
+  assert.equal(preview.supportProfileId,visitor.supportProfileId);
+  assert.equal(JSON.stringify(preview).includes(profile.user_email),false);
   assert.equal(visitor.ownerPreview,false);
   for (const key of ['message','salon','follow']) {
     assert.equal(preview[key],true);
