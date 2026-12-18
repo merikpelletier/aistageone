@@ -68,3 +68,11 @@ test('a registry error never replays a paid operation',async()=>{
     assert.deepEqual(calls,[url,'/api/mim']);
   }finally{globalThis.fetch=old;}
 });
+test('previously registered entry remains verifiable without a live catalog result',async()=>{
+  const {listing}=await import('../server/mediaRegistry.js');
+  const offline={from:()=>{throw Error('offline')}};
+  const item=await listing(offline,'1e1a4831-425e-4c5a-bf72-5bd09293af63');
+  assert.equal(item.unchanged,null);
+  assert.equal(item.scope,'Historical listing only');
+  await assert.rejects(listing(offline,'not-registered'));
+});

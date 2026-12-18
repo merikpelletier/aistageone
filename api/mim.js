@@ -1,3 +1,4 @@
+import {register,listing} from '../server/mediaRegistry.js';
 import {createClient} from '@supabase/supabase-js';
 import {registryKeys,hash,inspect,checked} from '../server/mim.js';
 
@@ -139,10 +140,9 @@ export default async function handler(req,res) {
       } catch { return res.status(400).json({valid:false}); }
     }
     if(req.body?.action==='catalog') {
-      const {listing}=await import('../server/mediaRegistry.js');
       const db=createClient(process.env.VITE_SUPABASE_URL,process.env.VITE_SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:false}});
       const details=await listing(db,req.body.id);
-      const record={issuer:'AISTAGE.ONE',schema:'MIM/Listing/1',...details,checkedAt:new Date().toISOString(),scope:'Catalog metadata only'};
+      const record={issuer:'AISTAGE.ONE',schema:'MIM/Listing/1',scope:'Catalog metadata only',...details,checkedAt:new Date().toISOString()};
       return res.json({record,proof:keys.issue(record),algorithm:'Ed25519',publicKey:keys.publicKey});
     }
     const auth=req.headers.authorization||'';
@@ -152,7 +152,6 @@ export default async function handler(req,res) {
     const {data:{user}}=await db.auth.getUser(auth.slice(7));
     if(!user) return res.status(401).end();
     if(req.body?.action==='register') {
-      const {register}=await import('../server/mediaRegistry.js');
       return res.json(await register(db,user.id,req.body.event,keys));
     }
     if(req.body?.action==='markActor'||req.body?.action==='actorReceipt') {
@@ -161,5 +160,8 @@ export default async function handler(req,res) {
       return res.json((await actorReceipt(db,user.id,req.body.id,keys)).certificate);
     }
     return res.json(await registry(db,user.id,req.body,keys));
-  } catch {return res.status(503).json({error:'MIM_REGISTRY_UNAVAILABLE'});}
+  } catch(error) {
+    console.warn('MIM registry unavailable',String(error?.code||error?.name||'unknown').slice(0,48));
+    return res.status(503).json({error:'MIM_REGISTRY_UNAVAILABLE'});
+  }
 }

@@ -1,4 +1,4 @@
-{
+export default {
   "record": {
     "schema": "MIM/Catalog/1",
     "registeredAt": "2026-12-18T17:28:41.358Z",
@@ -1684,4 +1684,4 @@
   },
   "signature": "rISUNc_sMggVVi5Mf7Xm4sKH2-tOj2grzpPi33HloHuvZ9aHNOgikC9SbwGSLTC70dyz8zBRPZSDSsZqXgK6BQ",
   "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA23agHkG3gfZLAXDLgEa3BF73NX16yOywfo/lLDeySv4=\n-----END PUBLIC KEY-----\n"
-}
+};

@@ -1,6 +1,6 @@
 import {createHash,randomBytes,verify} from 'node:crypto';
 import {checked,hash,references} from './mim.js';
-import catalog from './catalog-register.json' with {type:'json'};
+import catalog from './catalog-register.js';
 import {prepareXmp,readXmp} from '../public/mim-xmp.js';
 import {mediaInfo} from '../public/mim-media.js';
 
@@ -43,8 +43,18 @@ const columns=catalog.record.fields.join(',');
 const snapshot=r=>key(Object.fromEntries(catalog.record.fields.map(k=>[k,r[k]])));
 export async function listing(db,id){
   if(!safe(id))throw Error('Invalid listing');
-  const row=await checked(db.from('catalog_asset').select(columns).eq('status','published').eq('id',id).single());
   const original=baseline(id);
+  // A dated snapshot remains independently verifiable even if the item was withdrawn.
+  let row;
+  try {
+    row=await checked(db.from('catalog_asset').select(columns).eq('status','published').eq('id',id).maybeSingle());
+  } catch(error) {
+    if(!original)throw error;
+  }
+  if(!row){
+    if(!original)throw Error('No public or registered listing');
+    return {id,createdAt:original.createdAt,original,unchanged:null,scope:'Historical listing only'};
+  }
   return {id,createdAt:row.created_at,snapshot:snapshot(row),original,unchanged:original?original.snapshot===snapshot(row):null};
 }
 
