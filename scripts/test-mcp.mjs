@@ -365,3 +365,72 @@ test('large FotoPlay reads and save receipts retain revision and selectable text
   assert.ok(fotoPlayResult(row).text_omitted);
   assert.equal(fotoPlayResult(row,{chapter_id:'c',segment_id:'s'}).chapters[0].segments.length,1);
 });
+
+const modelOwner={id:'fd3ceec1-0d99-4d7e-9793-284e342efe90',app_metadata:{role:'admin'}};
+const replacement={model_key:'openai/gpt-4.1-mini',expected_model:'anthropic/claude-opus-4.6',expected_revision:2,confirmed:true};
+function textFixture(){
+ const calls=[];
+ const route={route_key:'invoke-llm|aistage/text-service',service:'invoke-llm',kind:'text',model_key:replacement.expected_model,revision:2,enabled:true};
+ const models=[];
+ const schema={components:{schemas:{Input:{properties:{prompt:{},image_input:{},system_prompt:{}}}}}};
+ const db={functions:{invoke:async(name,{body})=>{
+   assert.equal(name,'admin-models');
+   calls.push(body.action);
+   if(body.action==='overview')return {data:{assignments:[{...route}],route_options:[],models,audit:['private']}};
+   if(body.action==='import_model')return {data:{model_key:body.model_key,schema,name:'gpt-4.1-mini'}};
+   if(body.action==='save_model'){
+     assert.equal(body.model.capabilities.pricing.quantity,1000000);
+     assert.equal(body.model.output_unit_price_usd,1.6);
+     assert.equal(body.model.unit_price_usd,0.4);
+     models.push(body.model);
+     return {data:body.model};
+   }
+   if(body.action==='save_assignment'){
+     assert.equal(body.assignment.route_key,route.route_key);
+     assert.equal(body.assignment.revision,route.revision);
+     route.model_key=body.assignment.model_key;
+     route.revision++;
+     return {data:route};
+   }
+   throw Error('Unexpected admin operation');
+ }}};
+ return {ctx:{db,user:modelOwner},calls};
+}
+test('text model controls require the owner, exact inputs and current revision',async()=>{
+ const {ctx,calls}=textFixture();
+ for(const user of [{id:'someone',app_metadata:{role:'admin'}},{id:modelOwner.id}]){
+   await assert.rejects(callTool('get_text_vision_model',{},{...ctx,user}),/owner/);
+   await assert.rejects(callTool('set_text_vision_model',replacement,{...ctx,user}),/owner/);
+ }
+ for(const change of [{confirmed:false},{service:'studio-ai-assistant'},{unit_price_usd:0},{defaults:{}},{model_key:'https://invalid'}])
+   await assert.rejects(callTool('set_text_vision_model',{...replacement,...change},ctx));
+ assert.deepEqual(calls,[]);
+ const overview=await callTool('get_text_vision_model',{},ctx);
+ assert.equal(overview.revision,2);
+ assert(!('audit' in overview));
+ await assert.rejects(callTool('set_text_vision_model',{...replacement,expected_revision:1},ctx),/revision/);
+ await assert.rejects(callTool('set_text_vision_model',{...replacement,model_key:'other/unknown'},ctx),/enabled/);
+ assert(calls.every(action=>action==='overview'));
+});
+test('text model replacement checks rates and reads back the assignment without billing or generation',async()=>{
+ const {ctx,calls}=textFixture();
+ const original=globalThis.fetch;
+ try{
+   let rate='2.40';
+   globalThis.fetch=async url=>{
+     assert.equal(url,'https://replicate.com/openai/gpt-4.1-mini');
+     const prices=['input','output'].map((k,i)=>({metric:'token_'+k+'_count',title:'per million '+k+' tokens',price:'$'+(i?'1.60':rate)}));
+     const data={model:{owner:'openai',name:'gpt-4.1-mini'},billingConfig:{current_tiers:[{prices}]}};
+     return new Response('<script type="application/json">'+JSON.stringify(data)+'</script>');
+   };
+   await assert.rejects(callTool('set_text_vision_model',replacement,ctx),/rates changed/);
+   assert(!calls.includes('save_model'));
+   rate='0.40';
+   const result=await callTool('set_text_vision_model',replacement,ctx);
+   assert.equal(result.model_key,replacement.model_key);
+   assert.equal(result.revision,3);
+   assert.deepEqual(calls.slice(-6),['overview','import_model','save_model','overview','save_assignment','overview']);
+   await assert.rejects(callTool('set_text_vision_model',replacement,ctx),/revision/);
+   assert.equal(calls.filter(action=>action==='save_assignment').length,1);
+ }finally{globalThis.fetch=original;}
+});
