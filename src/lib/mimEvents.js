@@ -59,3 +59,13 @@ export function registryFetch(origin){
     return response;
   };
 }
+
+// Compare the six public fields of the listing already shown to the reader.
+// This comparison is local and never submitted as a claim for server signing.
+export async function matchesListing(row,snapshot){
+  if(!snapshot)return null;
+  const {id,created_at,title,creator_name,featured_image,preview_images}=row;
+  const bytes=new TextEncoder().encode(JSON.stringify({id,created_at,title,creator_name,featured_image,preview_images}));
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  return btoa(String.fromCharCode(...new Uint8Array(digest))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')===snapshot;
+}

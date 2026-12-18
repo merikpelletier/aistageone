@@ -76,3 +76,11 @@ test('previously registered entry remains verifiable without a live catalog resu
   assert.equal(item.scope,'Historical listing only');
   await assert.rejects(listing(offline,'not-registered'));
 });
+test('the open listing is compared independently of server access',async()=>{
+  const {matchesListing}=await import('../src/lib/mimEvents.js');
+  const row={id:'test',created_at:'date',title:'Original',creator_name:'Artist',featured_image:'url',preview_images:[]};
+  const snapshot=createHash('sha256').update(JSON.stringify(row)).digest('base64url');
+  assert.equal(await matchesListing({...row,views:5},snapshot),true);
+  assert.equal(await matchesListing({...row,title:'Updated'},snapshot),false);
+  assert.equal(await matchesListing(row,null),null);
+});

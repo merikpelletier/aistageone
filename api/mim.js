@@ -140,7 +140,10 @@ export default async function handler(req,res) {
       } catch { return res.status(400).json({valid:false}); }
     }
     if(req.body?.action==='catalog') {
-      const db=createClient(process.env.VITE_SUPABASE_URL,process.env.VITE_SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:false}});
+      const auth=req.headers?.authorization||'';
+      const headers=auth.startsWith('Bearer ')?{Authorization:auth}:{};
+      const db=createClient(process.env.VITE_SUPABASE_URL,process.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+        {global:{headers},auth:{persistSession:false,autoRefreshToken:false}});
       const details=await listing(db,req.body.id);
       const record={issuer:'AISTAGE.ONE',schema:'MIM/Listing/1',scope:'Catalog metadata only',...details,checkedAt:new Date().toISOString()};
       return res.json({record,proof:keys.issue(record),algorithm:'Ed25519',publicKey:keys.publicKey});

@@ -3,6 +3,8 @@ import {useQuery} from '@tanstack/react-query';
 import {toast} from 'sonner';
 import {useStudioTranslation} from '@/lib/useStudioTranslation';
 import {mim} from './MimRegistry';
+import {supabase} from '@/api/supabaseClient';
+import {matchesListing} from '@/lib/mimEvents';
 
 function download(data,filename){
   const link=document.createElement('a');
@@ -39,9 +41,13 @@ export function TextReceipt({row,section=false}){
 
 export function ShopMim({asset,license}){
   const t=useStudioTranslation();
+  const [comparison,setComparison]=useState(null);
   const entry=useQuery({queryKey:['mim-listing',asset.id,asset.updated_at],enabled:asset.status==='published',retry:1,
     queryFn:async()=>{
-      const res=await fetch('/api/mim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'catalog',id:asset.id})});
+      const {data:{session}}=await supabase.auth.getSession();
+      const headers={'Content-Type':'application/json'};
+      if(session)headers.Authorization='Bearer '+session.access_token;
+      const res=await fetch('/api/mim',{method:'POST',headers,body:JSON.stringify({action:'catalog',id:asset.id})});
       if(!res.ok)throw Error('MIM');
       return res.json();
     }});
@@ -51,13 +57,22 @@ export function ShopMim({asset,license}){
       download({...data.certificate,details:data.details},'MIM-'+asset.id+'-private.json');
     }catch{window.dispatchEvent(new Event('mim-registration-error'));}
   }
-  if(asset.status!=='published')return null;
   const initial=entry.data?.record?.original;
+  useEffect(()=>{
+    let active=true;
+    setComparison(null);
+    matchesListing(asset,initial?.snapshot).then(value=>{if(active)setComparison(value);}).catch(()=>{});
+    return ()=>{active=false;};
+  },[asset,initial?.snapshot]);
+  if(asset.status!=='published')return null;
   return <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-teal-200">
     {entry.data&&<button type="button" className="underline" onClick={()=>download(entry.data,'MIM-'+asset.id+'.json')}>
       {t('mim.listing',{fr:'Reçu MIM de la fiche',en:'MIM listing receipt'})}
     </button>}
     {initial&&<span>{t('mim.firstEntry',{fr:'Inscription initiale',en:'First registered'})} · {new Date(initial.registeredAt).toLocaleDateString()}</span>}
+    {comparison!==null&&<span className="text-white/70">{comparison
+      ?t('mim.sameListing',{fr:'Fiche conforme à l’inscription',en:'Listing matches the registered snapshot'})
+      :t('mim.changedListing',{fr:'Fiche modifiée depuis l’inscription',en:'Listing changed since registration'})}</span>}
     {entry.isError&&<button type="button" className="underline" onClick={()=>entry.refetch()}>{t('mim.retry',{fr:'Registre MIM indisponible · Réessayer',en:'MIM unavailable · Retry'})}</button>}
     {license?.id&&<button type="button" className="underline" onClick={acquisition}>{t('mim.license',{fr:'Reçu privé de licence',en:'Private license receipt'})}</button>}
   </div>;
