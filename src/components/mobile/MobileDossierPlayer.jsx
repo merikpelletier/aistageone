@@ -82,8 +82,52 @@ export default function MobileDossierPlayer() {
     return()=>{window.removeEventListener('resize',resize);window.removeEventListener('orientationchange',resize);};
   },[]);
   useEffect(()=>{if(data?.dossier?.title)document.title=data.dossier.mobile_app_name?.trim() || data.dossier.title;},[data?.dossier]);
+  useEffect(()=>{
+    if (!data?.dossier) return;
+    const controller = new AbortController();
+    const href = '/api/mobile-manifest?id=' + encodeURIComponent(mobileId);
+    const link = document.createElement('link');
+    const icons = [];
+    async function prepare() {
+      const { data: { session } } = await supabase.auth.getSession();
+      const headers = session ? { Authorization: 'Bearer ' + session.access_token } : {};
+      const response = await fetch(href, { headers, signal:controller.signal, cache:'no-store' });
+      if (!response.ok) throw Error('Manifest unavailable');
+      const manifest = await response.json();
+      if (controller.signal.aborted || manifest.start_url !== '/mobile/'+mobileId) return;
+      link.rel = 'manifest';
+      link.crossOrigin = 'use-credentials';
+      link.href = href;
+      document.head.appendChild(link);
+      document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content',manifest.name);
+      const icon = manifest.icons.find(i=>i.sizes==='192x192') || manifest.icons[0];
+      if (icon) for (const rel of ['icon','apple-touch-icon']) {
+        const item = document.createElement('link');
+        item.rel=rel;
+        item.href=icon.src;
+        document.head.appendChild(item);
+        icons.push(item);
+      }
+    }
+    prepare().catch(error=>{if (!controller.signal.aborted) console.warn('MIM installation',error.message);});
+    return ()=>{
+      controller.abort();
+      link.remove();
+      icons.forEach(item=>item.remove());
+      window.dossierInstallPrompt=null;
+    };
+  },[mobileId,data?.dossier?.id,user?.id]);
   if(isLoadingAuth||isLoading)return <main className="min-h-[100dvh] bg-black text-white grid place-items-center"><Loader2 className="animate-spin" /></main>;
-  if(error||!data?.dossier)return <main className="min-h-[100dvh] bg-black text-white grid place-items-center p-6 text-center"><div><h1 className="text-xl font-bold">{t('Dossier mobile indisponible','Mobile dossier unavailable')}</h1>{!isAuthenticated&&<Link className="mt-5 inline-block underline" to={'/Login?returnTo='+encodeURIComponent(window.location.pathname+window.location.search)}>{t('Sign in','Sign in')}</Link>}</div></main>;
+  if(error||!data?.dossier)return <main className="min-h-[100dvh] bg-black text-white grid place-items-center p-6 text-center">
+    <div className="max-w-md">
+      <h1 className="text-xl font-bold">{isAuthenticated || error
+        ? t('mim.install.unavailable',{fr:'Ce MIM est indisponible.',en:'This MIM is unavailable.'})
+        : t('mim.install.login',{fr:'Connecte-toi pour ouvrir ce MIM',en:'Sign in to open this MIM'})}</h1>
+      {!isAuthenticated && <Link className="mt-5 inline-block rounded-full bg-teal-300 px-5 py-3 font-semibold text-black" to={'/Login?returnTo='+encodeURIComponent(window.location.pathname+window.location.search)}>
+        {t('mim.install.signin',{fr:'Se connecter',en:'Sign in'})}
+      </Link>}
+    </div>
+  </main>;
   const currentDossier=data.dossier;
   const hasAuthor=currentDossier.appearance?.mimAuthor?.enabled===true;
   const appearance=resolveAppearance(currentDossier.appearance);

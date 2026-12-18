@@ -9,27 +9,19 @@
     <script>
       (() => {
         const match = location.pathname.match(/^\/mobile\/(MOB-[A-F0-9]+)\/?$/);
-        const link = document.createElement('link');
-        link.rel = 'manifest';
-        link.href = match ? '/api/mobile-manifest?id=' + encodeURIComponent(match[1]) : '/manifest.json?v=11';
-        document.head.appendChild(link);
-        if (!match) return;
-        const href = link.href;
+        if (!match) {
+          const link = document.createElement('link');
+          link.rel = 'manifest';
+          link.href = '/manifest.json?v=11';
+          document.head.appendChild(link);
+          return;
+        }
         document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]').forEach(el=>el.remove());
         window.addEventListener('beforeinstallprompt',event=>{
           event.preventDefault();
           window.dossierInstallPrompt=event;
           window.dispatchEvent(new Event('dossier-install-ready'));
         });
-        fetch(href).then(r=>r.ok?r.json():null).then(manifest=>{
-          if(!manifest)return;
-          document.title=manifest.name;
-          document.querySelector('meta[name="apple-mobile-web-app-title"]').content=manifest.name;
-          const icon=manifest.icons.find(i=>i.sizes==='192x192')||manifest.icons[0];
-          if(icon)for(const rel of ['icon','apple-touch-icon']){
-            const link=document.createElement('link');link.rel=rel;link.href=icon.src;document.head.appendChild(link);
-          }
-        }).catch(()=>{});
       })();
     </script>
     <link rel="stylesheet" href="/shoot-desktop.css?v=1" />
