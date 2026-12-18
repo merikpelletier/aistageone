@@ -4,7 +4,8 @@ import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { Image, MessageSquare, User } from 'lucide-react';
 
-export default function BecomeSponsorBanner({ memberEmail }) {
+export default function BecomeSponsorBanner({ memberEmail, profileId, dossierId, preview = false }) {
+  const recipient = profileId ? 'profile='+encodeURIComponent(profileId)+'&dossier='+encodeURIComponent(dossierId || '') : 'email='+encodeURIComponent(memberEmail || '');
   const t = useStudioTranslation();
   return (
     <motion.div
@@ -23,7 +24,10 @@ export default function BecomeSponsorBanner({ memberEmail }) {
         <div className="flex flex-col gap-4">
           {/* Profile Banner card with mockup */}
           <Link
-            to={`/SponsorRequest?email=${encodeURIComponent(memberEmail || '')}&type=banner`}
+            aria-disabled={preview}
+            onClick={preview ? event=>event.preventDefault() : undefined}
+            target={profileId ? '_blank' : undefined} rel="noopener noreferrer"
+            to={`/SponsorRequest?${recipient}&type=banner`}
             className="bg-white rounded-2xl p-4 hover:bg-black/5 transition-colors shadow-lg"
           >
             <div className="flex items-center gap-4 mb-4">
@@ -57,7 +61,10 @@ export default function BecomeSponsorBanner({ memberEmail }) {
 
           {/* Promo Message card with mockup */}
           <Link
-            to={`/SponsorRequest?email=${encodeURIComponent(memberEmail || '')}&type=promo`}
+            aria-disabled={preview}
+            onClick={preview ? event=>event.preventDefault() : undefined}
+            target={profileId ? '_blank' : undefined} rel="noopener noreferrer"
+            to={`/SponsorRequest?${recipient}&type=promo`}
             className="bg-white rounded-2xl p-4 hover:bg-black/5 transition-colors shadow-lg"
           >
             <div className="flex items-center gap-4 mb-4">

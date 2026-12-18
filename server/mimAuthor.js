@@ -9,6 +9,8 @@ export function readerProfile(row, options, language) {
   const profile = publicProfile(row, language === 'fr' ? 'fr' : 'en');
   return {
     name: profile.display_name || '', avatar: webUrl(profile.avatar_url),
+    title: options.bio ? profile.title : undefined,
+    images: options.gallery && Array.isArray(profile.images) ? profile.images.map(webUrl).filter(Boolean).slice(0,6) : [],
     bio: options.bio ? profile.bio : undefined,
     links: options.links ? publicLinks(profile.links) : [],
     publicationLinks: publicLinks(options.publicationLinks),
@@ -31,7 +33,7 @@ async function ensureMailbox(db,user) {
 
 // Use the caller's existing permissions. Never accept an author ID, recipient or
 // profile fields from the reader, and never return a member session or email.
-export async function authorAction(db,user,{id,operation='read',language,content,active,postId}) {
+export async function authorAction(db,user,{id,operation='read',language,content,active,postId,amountCents}) {
   if (operation === 'prepare' && user?.email) {
     await ensureMailbox(db,user);
     return {ready:true};
@@ -44,7 +46,7 @@ export async function authorAction(db,user,{id,operation='read',language,content
       !await checked(db.rpc('can_access_dossier',{target_dossier_id:id}))) return null;
 
   const profile = await checked(db.from('member_profile')
-    .select('display_name,avatar_url,user_email,bio,profile_translations,links')
+    .select('id,display_name,avatar_url,user_email,title,images,bio,profile_translations,links')
     .eq('auth_user_id',dossier.created_by_id).maybeSingle());
   if (!profile) return null;
   const self = user?.id === dossier.created_by_id;
@@ -71,6 +73,7 @@ export async function authorAction(db,user,{id,operation='read',language,content
     }
     // Readers and the owner see the same enabled actions. The owner may
     // preview them, but the write and thread checks below remain in force.
+    if (options.support && target && profile.id) result.supportProfileId = profile.id;
     result.group = options.group;
     result.ownerPreview = self;
     result.showProfileLinks = options.links;
@@ -82,6 +85,13 @@ export async function authorAction(db,user,{id,operation='read',language,content
   }
 
   if (!user?.email) return null;
+  if (operation==='donate' && interactive && options.support && Number.isSafeInteger(amountCents) && amountCents>0) {
+    const checkout = await checked(db.functions.invoke('fan-donations',{body:{
+      action:'checkout',creator_email:target,amount_cents:amountCents,
+    }}));
+    const url = webUrl(checkout?.url);
+    return url.startsWith('https://') ? {url} : null;
+  }
   const room = 'mim_'+dossier.id;
   if (operation === 'group' || operation === 'groupPost') {
     if (!options.group) return null;

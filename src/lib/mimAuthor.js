@@ -1,7 +1,7 @@
 // Only display preferences live in the dossier. Identity comes from its owner.
 export const authorDefaults = {
   enabled: false, bio: true, works: true, message: false, salon: false, group: false,
-  follow: true, links: true, publicationLinks: [],
+  gallery: true, support: true, follow: true, links: true, publicationLinks: [],
 };
 
 export function authorOptions(raw) {

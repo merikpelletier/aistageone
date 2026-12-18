@@ -7,6 +7,8 @@ import { webUrl } from '@/lib/mimAuthor';
 
 const fields = [
   ['bio', 'Afficher ma biographie', 'Show my biography'],
+  ['gallery', 'Afficher ma galerie publique', 'Show my public gallery'],
+  ['support', 'Afficher les dons et les commandites', 'Show donations and sponsorships'],
   ['works', 'Afficher mes autres publications', 'Show my other publications'],
   ['message', 'Permettre de m’écrire', 'Allow private messages'],
   ['group', 'Activer le chat de groupe de cette publication', 'Enable group chat for this publication'],

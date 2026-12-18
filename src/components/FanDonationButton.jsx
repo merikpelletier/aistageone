@@ -4,7 +4,7 @@ import { base44 } from '@/api/base44Client';
 import { HeartHandshake, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 
-export default function FanDonationButton({ creatorEmail }) {
+export default function FanDonationButton({ creatorEmail, onCheckout, preview = false }) {
   const t = useStudioTranslation();
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState('10');
@@ -19,6 +19,7 @@ export default function FanDonationButton({ creatorEmail }) {
   }, [open]);
 
   useEffect(() => {
+    if (onCheckout) return;
     const params = new URLSearchParams(window.location.search);
     const sessionId = params.get('session_id');
     if (params.get('donation') !== 'success' || !sessionId) return;
@@ -30,6 +31,7 @@ export default function FanDonationButton({ creatorEmail }) {
   }, []);
 
   const donate = async () => {
+    if (preview) return;
     const value = Number(amount);
     if (!Number.isFinite(value) || value <= 0) {
       toast.error(t("profile.public.EnterAValidDonationAmount", { fr: "Saisissez un montant valide.", en: "Enter a valid donation amount." }));
@@ -37,7 +39,7 @@ export default function FanDonationButton({ creatorEmail }) {
     }
     setBusy(true);
     try {
-      const res = await base44.functions.invoke('fan-donations', {
+      const res = onCheckout ? {data:await onCheckout(Math.round(value * 100))} : await base44.functions.invoke('fan-donations', {
         action: 'checkout',
         creator_email: creatorEmail,
         amount_cents: Math.round(value * 100),
@@ -51,7 +53,7 @@ export default function FanDonationButton({ creatorEmail }) {
     }
   };
 
-  if (!creatorEmail) return null;
+  if (!creatorEmail && !onCheckout) return null;
 
   if (!open) {
     return (
@@ -114,7 +116,7 @@ export default function FanDonationButton({ creatorEmail }) {
       <button
         type="button"
         onClick={donate}
-        disabled={busy}
+        disabled={busy || preview}
         className="mt-3 flex w-full items-center justify-center gap-2 bg-white px-4 py-2.5 text-sm font-semibold text-black disabled:opacity-50"
       >
         {busy ? <Loader2 size={15} className="animate-spin" /> : <HeartHandshake size={15} />}

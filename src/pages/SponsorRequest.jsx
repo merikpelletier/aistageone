@@ -20,6 +20,7 @@ function StepTitle({ number, title, subtitle }) {
 
 export default function SponsorRequest() {
   const [searchParams] = useSearchParams();
+  const profileId = searchParams.get('profile');
   const preselectedEmail = searchParams.get('member') || '';
   const [profiles, setProfiles] = useState([]);
   const [brackets, setBrackets] = useState([]);
@@ -53,6 +54,11 @@ export default function SponsorRequest() {
       base44.entities.SponsorBracket.filter({ is_active: true }, 'name'),
     ]).then(([p, b]) => {
       setProfiles(p || []);
+      const selected = profileId && p?.find(row=>row.id===profileId);
+      if (selected?.user_email) setForm(current=>current.member_email ? current : {...current,
+        member_email:selected.user_email,placement_promo:searchParams.get('type')==='promo',
+        placement_logo:searchParams.get('type')!=='promo',
+      });
       setBrackets(b || []);
     });
   }, []);
@@ -65,7 +71,13 @@ export default function SponsorRequest() {
     let cancelled = false;
     setLoadingContents(true);
     base44.functions.invoke('getMemberDossiers', { memberEmail: form.member_email })
-      .then(res => { if (!cancelled) setContents(res.data?.dossiers || []); })
+      .then(res => {
+        if (cancelled) return;
+        const rows = res.data?.dossiers || [];
+        setContents(rows);
+        const selected = rows.find(row=>row.id===searchParams.get('dossier'));
+        if (profileId && selected) setForm(current=>({...current,target_content_id:selected.id}));
+      })
       .catch(() => { if (!cancelled) setContents([]); })
       .finally(() => { if (!cancelled) setLoadingContents(false); });
     return () => { cancelled = true; };

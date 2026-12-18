@@ -87,7 +87,7 @@ export default function MobileDossierPlayer() {
     enabled:!isLoadingAuth && /^MOB-[A-F0-9]+$/.test(mobileId || ''),
     retry:false, staleTime:0,
   });
-  useEffect(()=>{setReading(false);setAuthorOpen(false);setEditorialOpen(false);},[mobileId,user?.id]);
+  useEffect(()=>{setReading(false);setAuthorOpen(new URLSearchParams(location.search).get('chat')==='group' ? 'group' : false);setEditorialOpen(false);},[mobileId,user?.id]);
   useEffect(()=>{
     const resize=()=>setIsLandscape(window.innerWidth / window.innerHeight > 1.2);
     window.addEventListener('resize',resize);
@@ -105,7 +105,7 @@ export default function MobileDossierPlayer() {
   const openDossier=()=>{if(data.pages.length&&!reading){setReading(true);recordDossierView(currentDossier.id);}};
   return <main className={`fixed inset-0 bg-black text-white ${appearance ? 'dossier-themed' : ''}`} style={appearanceStyle(appearance)}>
     {hasAuthor && !reading && <AuthorTrigger cover onClick={()=>setAuthorOpen(true)} />}
-    {hasAuthor && authorOpen && <MimAuthorPanel key={`author-${currentDossier.id}`} id={currentDossier.id} user={user} onClose={()=>setAuthorOpen(false)}/>}
+    {hasAuthor && authorOpen && <MimAuthorPanel key={`author-${currentDossier.id}`} id={currentDossier.id} mobileId={mobileId} initialGroup={authorOpen==='group'} user={user} onClose={()=>setAuthorOpen(false)}/>}
     {data.editorial && editorialOpen && <DossierEditorialPresentation open onOpenChange={setEditorialOpen} dossier={currentDossier} page={data.editorial} />}
     {!reading && !installed && <div className="absolute top-3 left-3 z-[70] max-w-[min(320px,85vw)]">
       <button type="button" onClick={install} className="rounded-md bg-black/80 border border-white/30 px-3 py-2 text-xs">{t('Install application','Install application')}</button>

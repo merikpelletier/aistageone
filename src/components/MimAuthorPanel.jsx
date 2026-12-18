@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { Users, UserRound, ExternalLink, X, ArrowLeft, Mail, MessageCircle, UserPlus, UserCheck, Send, Link2, Eye, CheckCircle2 } from 'lucide-react';
+import { Heart, HeartHandshake, Handshake, Users, UserRound, ExternalLink, X, ArrowLeft, Mail, MessageCircle, UserCheck, Send, Link2, Eye, CheckCircle2 } from 'lucide-react';
 import { Content as DialogContent } from '@radix-ui/react-dialog';
 import { Dialog, DialogPortal, DialogOverlay, DialogTitle } from '@/components/ui/dialog';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
@@ -10,6 +10,9 @@ import { supabase } from '@/api/supabaseClient';
 
 import PrivateConversations from './PrivateConversations';
 import { normalizeLocale } from '@/lib/translationDictionary';
+import ProfileGallery from './ProfileGallery';
+import BecomeSponsorBanner from './BecomeSponsorBanner';
+import FanDonationButton from './FanDonationButton';
 import ProfilePresentation from './ProfilePresentation';
 import CollapsibleSection from './CollapsibleSection';
 import { Input } from './ui/input';
@@ -28,10 +31,19 @@ export function AuthorTrigger({onClick,cover=false}) {
   </button>;
 }
 
-export default function MimAuthorPanel({id,user,onClose}) {
+export default function MimAuthorPanel({id,user,onClose,mobileId,initialGroup=false}) {
   const t = useStudioTranslation();
   const language = useProfileLanguage(getPlatformLanguage);
-  const [mode,setMode] = useState('');
+  const [mode,setMode] = useState(initialGroup?'group':'');
+  const [invite,setInvite] = useState('');
+  const copyInvite = async () => {
+    const url = new URL('/mobile/'+encodeURIComponent(mobileId),location.origin);
+    url.searchParams.set('chat','group');
+    try {
+      await navigator.clipboard.writeText(url.href);
+      setInvite('copied');
+    } catch { setInvite(url.href); }
+  };
   const [drafts,setDrafts] = useState({message:'',chat:''});
   const [peer,setPeer] = useState(null);
   const draftKey = peer && mode==='chat' ? 'peer:'+peer.id : mode;
@@ -99,6 +111,8 @@ export default function MimAuthorPanel({id,user,onClose}) {
   const writing = mode==='message' && data?.message;
   const contact = !!user && (chat || writing || group);
   const disabled = preview || (owner && !reply && !group) || action.isPending;
+  const sponsor = !!user && !!data?.supportProfileId && mode==='sponsor';
+  const sponsorTitle = t('profile.public.Sponsor',{fr:'Commanditer',en:'Sponsor'});
   const groupTitle = t('mim.author.group',{fr:'Chat de groupe',en:'Group chat'});
   const groupHint = t('mim.author.groupHint',{fr:'Visible par les participants de cette publication',en:'Visible to participants in this publication'});
   const submit = event => {
@@ -117,7 +131,7 @@ export default function MimAuthorPanel({id,user,onClose}) {
     <DialogPortal>
       <DialogOverlay className="z-[2000]" />
       <DialogContent aria-describedby={undefined}
-        className="fixed left-1/2 z-[2001] flex w-[min(94vw,36rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-white/15 bg-black font-normal text-white shadow-2xl"
+        className={`fixed left-1/2 z-[2001] flex ${contact || inbox || sponsor ? "w-[min(94vw,36rem)]":"w-[min(94vw,64rem)]"} -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-white/15 bg-black font-normal text-white shadow-2xl`}
         style={{
           '--author-top':'max(env(safe-area-inset-top, 0px), calc(env(titlebar-area-y, 0px) + env(titlebar-area-height, 0px)))',
           top:'calc((100dvh + var(--author-top) - env(safe-area-inset-bottom, 0px)) / 2)',
@@ -126,8 +140,8 @@ export default function MimAuthorPanel({id,user,onClose}) {
         }}
         onKeyDown={e=>e.stopPropagation()}>
         <div className="flex shrink-0 items-center gap-2 border-b border-white/10 px-3 py-2">
-          {(contact || inbox) && <button type="button" aria-label={reply ? groupTitle : back} className={iconButton} onClick={()=>toggle(reply?'group':'')} disabled={action.isPending}><ArrowLeft size={20}/></button>}
-          <DialogTitle className="flex-1 pl-1 text-sm font-semibold tracking-wide">{inbox ? conversations : group ? groupTitle : contact ? (chat ? salon : write) : about}</DialogTitle>
+          {(contact || inbox || sponsor) && <button type="button" aria-label={reply ? groupTitle : back} className={iconButton} onClick={()=>toggle(reply?'group':'')} disabled={action.isPending}><ArrowLeft size={20}/></button>}
+          <DialogTitle className="flex-1 pl-1 text-sm font-semibold tracking-wide">{sponsor ? sponsorTitle : inbox ? conversations : group ? groupTitle : contact ? (chat ? salon : write) : about}</DialogTitle>
           {preview && <span className="flex items-center gap-1 rounded-full bg-teal-400/10 px-2 py-1 text-xs text-teal-300">
             <Eye size={14}/>{t('mim.author.previewBadge',{fr:'Aperçu',en:'Preview'})}
           </span>}
@@ -136,33 +150,57 @@ export default function MimAuthorPanel({id,user,onClose}) {
             <X size={22} className="pointer-events-none" aria-hidden="true"/>
           </button>
         </div>
-        {profile.isError ? <p className="p-5" role="alert">{unavailable}</p> : !data ? <p className="p-5">…</p> : inbox ? (
+        {profile.isError ? <p className="p-5" role="alert">{unavailable}</p> : !data ? <p className="p-5">…</p> : sponsor ? (
+          <div className="min-h-0 overflow-y-auto overscroll-contain">
+            <BecomeSponsorBanner profileId={data.supportProfileId} dossierId={id} preview={owner}/>
+          </div>
+        ) : inbox ? (
           <div key="inbox" className="relative isolate h-[min(65dvh,32rem)] min-h-0 overflow-hidden">
             {mailbox.isError ? <p role="alert" className="p-4">{unavailable}</p> : !mailbox.data ? <p className="p-4">…</p> :
               <PrivateConversations key={user.id} embedded onOpenGroup={data.group && data.salon ? ()=>toggle('group') : undefined} currentUser={{session_id:'member_'+user.email,identifier:data.name || 'MIM'}}/>}
           </div>
         ) : !contact ? (
           <div key="profile" className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-4 pt-2 [scrollbar-width:thin] [color-scheme:dark] sm:px-6">
-            <div className="[overflow-wrap:anywhere] [&_p]:whitespace-pre-wrap">
-              <ProfilePresentation profile={{display_name:data.name,avatar_url:data.avatar,bio:data.bio}}/>
+            <div className="flex items-center gap-3 pt-2 md:hidden">
+              {data.avatar && <img src={data.avatar} alt="" className="h-12 w-12 rounded-full object-cover"/>}
+              <h2 className="text-xl font-light">{data.name}</h2>
             </div>
+            <div className="grid gap-x-6 md:grid-cols-2">
+            <div className="min-w-0 md:col-start-2 md:row-start-1">
+            {(data.group || data.message || data.salon || owner) && <CollapsibleSection label={t('mim.author.talk',{fr:'Discuter',en:'Conversations'})} accent="sponsor" defaultOpen>
             <div className="flex flex-wrap items-center gap-2 py-3">
               {data.group && <button className={pill} disabled={action.isPending} onClick={()=>toggle('group')}>
                 <Users size={17} className="text-teal-300"/>{groupTitle}
               </button>}
+              {managing && mobileId && data.group && <button className={pill} onClick={copyInvite}>
+                <Link2 size={17} className="text-teal-300"/>
+                {invite==='copied' ? t('mim.author.copied',{fr:'Lien du groupe copié',en:'Group link copied'}) : t('mim.author.invite',{fr:'Copier le lien pour inviter mes fans',en:'Copy link to invite my fans'})}
+              </button>}
+              {managing && invite && invite!=='copied' && <input readOnly className="w-full rounded bg-white/10 p-2 text-sm" onFocus={e=>e.target.select()} value={invite}/>}
               {managing && (data.message || data.salon) && <button className={pill} onClick={()=>toggle('inbox')}>
                 <MessageCircle size={17} className="text-teal-300"/>{conversations}
               </button>}
               {!managing && data.message && <button className={pill} disabled={action.isPending} onClick={()=>toggle('message')}><Mail size={17} className="text-teal-300"/>{write}</button>}
               {!managing && data.salon && <button className={pill} disabled={action.isPending} onClick={()=>toggle('chat')}><MessageCircle size={17} className="text-teal-300"/>{salon}</button>}
-              {!managing && data.follow && <button className={pill} disabled={action.isPending} onClick={()=>user && !preview?action.mutate('follow'):toggle('follow')}>
-                {data.following?<UserCheck size={17} className="text-teal-300"/>:<UserPlus size={17} className="text-teal-300"/>}
-                {data.following?t('mim.author.unfollow',{fr:'Ne plus suivre',en:'Unfollow'}):t('mim.author.follow',{fr:'Suivre l’auteur',en:'Follow the author'})}
-              </button>}
               {owner && <button className={pill} onClick={()=>{toggle('');setReaderView(value=>!value);}}>
                 <Eye size={16}/>{preview ? t('mim.author.ownerView',{fr:'Vue auteur',en:'Author view'}) : t('mim.author.readerView',{fr:'Vue lecteur',en:'Reader view'})}
               </button>}
             </div>
+            </CollapsibleSection>}
+            {!managing && (data.follow || data.supportProfileId) && <CollapsibleSection label={t('profile.public.FansSponsors',{fr:'Admirateurs et commanditaires',en:'Fans & Sponsors'})} accent="fans" defaultOpen>
+              <div className="flex flex-wrap items-center gap-2 py-2">
+              {!managing && data.follow && <button className={pill} disabled={action.isPending} onClick={()=>user && !preview?action.mutate('follow'):toggle('follow')}>
+                {data.following?<UserCheck size={17} className="text-teal-300"/>:<Heart size={17} className="text-teal-300"/>}
+                {data.following?t('mim.author.unfollow',{fr:'Ne plus suivre',en:'Unfollow'}):t('mim.author.becomeFan',{fr:'Devenir fan',en:'Become a fan'})}
+              </button>}
+              {data.supportProfileId && (user ?
+                <FanDonationButton preview={owner} onCheckout={amountCents=>request('donate',{amountCents})}/> :
+                <button className={pill} onClick={()=>toggle('donation')}>
+                  <HeartHandshake size={17}/>{t('profile.public.Donate',{fr:'Faire un don',en:'Donate'})}
+                </button>)}
+              {data.supportProfileId && <button className={pill} onClick={()=>toggle('sponsor')}><Handshake size={17}/>{sponsorTitle}</button>}
+              </div>
+            </CollapsibleSection>}
             {mode==='follow' && preview && <p role="status" className="pb-2 text-sm text-white/70">{t('mim.author.previewFollow',{fr:'Un lecteur connecté peut suivre votre profil ici.',en:'Signed-in readers can follow your profile here.'})}</p>}
             {mode && !user && <a className="text-teal-300 underline" target="_blank" rel="noopener noreferrer" href={'/Login?returnTo='+encodeURIComponent(location.pathname+location.search)}>{t('mim.author.login',{fr:'Se connecter pour continuer',en:'Sign in to continue'})}</a>}
             {section(t('mim.author.links',{fr:'Liens de l’auteur',en:'Author links'}),data.links)}
@@ -170,8 +208,22 @@ export default function MimAuthorPanel({id,user,onClose}) {
               <Link2 size={16}/>{t('mim.author.manageLinks',{fr:'Gérer mes liens',en:'Manage my links'})}<ExternalLink size={14}/>
             </a>}
             {section(t('mim.author.extra',{fr:'Liens propres à cette publication',en:'Links for this publication'}),data.publicationLinks)}
+            </div>
+            <div className="min-w-0 md:col-start-1 md:row-start-1">
+            <div className="hidden md:block [overflow-wrap:anywhere] [&_p]:whitespace-pre-wrap">
+              <ProfilePresentation profile={{display_name:data.name,avatar_url:data.avatar,bio:data.bio,title:data.title}}/>
+            </div>
+            <div className="md:hidden">
+              {data.title && <p className="mb-2 text-xs font-bold uppercase tracking-widest text-red-500">{data.title}</p>}
+              {data.bio && <p className="mb-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-white/80">{data.bio}</p>}
+            </div>
+            {!!data.images?.length && <CollapsibleSection label={t('profile.public.Gallery',{fr:'Galerie',en:'Gallery'})} accent="gallery" defaultOpen>
+              <ProfileGallery profile={{images:data.images}}/>
+            </CollapsibleSection>}
+            </div>
+            </div>
             {!!data.works?.length && <CollapsibleSection label={t('mim.author.works',{fr:'Autres publications',en:'Other publications'})} accent="work" defaultOpen>
-              <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+              <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
                 {data.works.map(row=>{
                   const lang = normalizeLocale(row.language || language);
                   const href = row.mobile_public_id ? '/mobile/'+row.mobile_public_id :

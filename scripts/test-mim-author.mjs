@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { authorOptions, withAuthor, withoutAuthor, publicLinks } from '../src/lib/mimAuthor.js';
 import { authorAction } from '../server/mimAuthor.js';
 
-const profile={display_name:'Plume',user_email:'private@example.invalid',avatar_url:'https://example.invalid/photo',
+const profile={id:'profile-id',images:['https://example.org/photo','data:test'],display_name:'Plume',user_email:'private@example.invalid',avatar_url:'https://example.invalid/photo',
   bio:'Français',profile_translations:{source:'fr',en:{bio:'English'}},links:[{url:'https://example.invalid/site'}]};
 const user={id:'reader',email:'reader@example.invalid'};
 function fixture(options,allowed=true,catalogue=[]) {
@@ -11,6 +11,11 @@ function fixture(options,allowed=true,catalogue=[]) {
   const writes=[];
   const db={
     rpc:()=>({data:allowed}),
+    functions:{invoke:async(name,{body})=>{
+      assert.equal(name,'fan-donations');
+      writes.push(body);
+      return {data:{url:'https://checkout.example.org/session'}};
+    }},
     from(table) {
       const row=table==='dossier'?dossier:table==='member_profile'?profile:null;
       let rows=table==='dossier'?catalogue:[];
@@ -171,4 +176,25 @@ test('each MIM has a separate group, with private replies scoped to a participan
   assert.equal((await run(user,'read')).group,false);
   assert.equal(await run(user,'group',{id:'two'}),null);
   assert.equal((await run(user,'thread')).messages.length,1);
+});
+
+test('gallery and fan support respect the author settings and keep the recipient private',async()=>{
+  const a=fixture({enabled:true,works:false});
+  const data=await a.run();
+  assert.deepEqual(data.images,['https://example.org/photo']);
+  assert.equal(data.supportProfileId,'profile-id');
+  assert.ok(!JSON.stringify(data).includes(profile.user_email));
+  const checkout={operation:'donate',amountCents:1000,creator_email:'wrong@example.invalid'};
+  assert.equal(await a.run(checkout,null),null);
+  assert.equal(await a.run(checkout,{id:'owner',email:profile.user_email}),null);
+  assert.equal(await a.run({...checkout,amountCents:0},user),null);
+  assert.deepEqual(a.writes,[]);
+  assert.deepEqual(await a.run(checkout,user),{url:'https://checkout.example.org/session'});
+  assert.deepEqual(a.writes,[{action:'checkout',creator_email:profile.user_email,amount_cents:1000}]);
+  const b=fixture({enabled:true,gallery:false,support:false});
+  const hidden=await b.run();
+  assert.deepEqual(hidden.images,[]);
+  assert.equal(hidden.supportProfileId,undefined);
+  assert.equal(await b.run(checkout,user),null);
+  assert.deepEqual(b.writes,[]);
 });
