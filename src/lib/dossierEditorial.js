@@ -24,3 +24,12 @@ export function buildDossierEditorialContent(value = {}) {
     enAudioUrl: String(value.enAudioUrl || ''),
   });
 }
+
+// The editorial sheet has its own bilingual presentation, never a reading position.
+export function splitDossierPages(pages = []) {
+  const visible = pages.filter(page => !page.is_hidden_from_public);
+  return {
+    editorial: visible.find(page => page.page_type === 'editorial_presentation'),
+    pages: visible.filter(page => page.page_type !== 'editorial_presentation'),
+  };
+}

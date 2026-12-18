@@ -9,6 +9,8 @@ import { useAuth } from '@/lib/AuthContext';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { resolveAppearance,appearanceStyle } from '@/lib/dossierAppearance';
 import { usesNovelReader } from '@/lib/novelBookContent';
+import DossierEditorialPresentation from '@/components/DossierEditorialPresentation';
+import { splitDossierPages } from '@/lib/dossierEditorial';
 import DossierViewer from '@/components/DossierViewer';
 import DossierLikeButton from '@/components/DossierLikeButton';
 import { recordDossierView } from '@/lib/dossierEngagement';
@@ -54,7 +56,7 @@ async function loadDossier(id) {
     .eq('dossier_id', dossier.id).or('is_hidden_from_public.is.null,is_hidden_from_public.eq.false')
     .order('order').order('id');
   if (pageError) throw pageError;
-  return { dossier, pages: pages || [] };
+  return { dossier, ...splitDossierPages(pages || []) };
 }
 
 export default function MobileDossierPlayer() {
@@ -62,6 +64,7 @@ export default function MobileDossierPlayer() {
   const { user, isAuthenticated, isLoadingAuth } = useAuth();
   const t = useStudioTranslation();
   const [authorOpen,setAuthorOpen] = useState(false);
+  const [editorialOpen,setEditorialOpen] = useState(false);
   const [reading,setReading] = useState(false);
   const [installed,setInstalled] = useState(()=>window.matchMedia('(display-mode: standalone)').matches || navigator.standalone===true);
   const [installHelp,setInstallHelp] = useState(false);
@@ -84,7 +87,7 @@ export default function MobileDossierPlayer() {
     enabled:!isLoadingAuth && /^MOB-[A-F0-9]+$/.test(mobileId || ''),
     retry:false, staleTime:0,
   });
-  useEffect(()=>{setReading(false);setAuthorOpen(false);},[mobileId,user?.id]);
+  useEffect(()=>{setReading(false);setAuthorOpen(false);setEditorialOpen(false);},[mobileId,user?.id]);
   useEffect(()=>{
     const resize=()=>setIsLandscape(window.innerWidth / window.innerHeight > 1.2);
     window.addEventListener('resize',resize);
@@ -103,6 +106,7 @@ export default function MobileDossierPlayer() {
   return <main className={`fixed inset-0 bg-black text-white ${appearance ? 'dossier-themed' : ''}`} style={appearanceStyle(appearance)}>
     {hasAuthor && !reading && <AuthorTrigger cover onClick={()=>setAuthorOpen(true)} />}
     {hasAuthor && authorOpen && <MimAuthorPanel key={`author-${currentDossier.id}`} id={currentDossier.id} user={user} onClose={()=>setAuthorOpen(false)}/>}
+    {data.editorial && editorialOpen && <DossierEditorialPresentation open onOpenChange={setEditorialOpen} dossier={currentDossier} page={data.editorial} />}
     {!reading && !installed && <div className="absolute top-3 left-3 z-[70] max-w-[min(320px,85vw)]">
       <button type="button" onClick={install} className="rounded-md bg-black/80 border border-white/30 px-3 py-2 text-xs">{t('Install application','Install application')}</button>
       {installHelp&&<p className="mt-2 rounded-md bg-black/90 p-3 text-sm">{t('Install application instructions','In your browser menu, choose Add to Home Screen or Install app.')}</p>}
@@ -119,7 +123,12 @@ export default function MobileDossierPlayer() {
         {currentDossier.author_name&&<motion.p initial={{y:20,opacity:0}} animate={{y:0,opacity:1}} transition={{delay:0.4}} className="text-white text-sm mt-4 tracking-wide lg:text-xs lg:mt-2">{currentDossier.author_name}</motion.p>}
       </div>}
       <div className="absolute left-3 top-1/2 -translate-y-1/2 z-40 lg:left-[calc(50%-300px)]" onClick={e=>e.stopPropagation()}><DossierLikeButton dossierId={currentDossier.id}/></div>
-      {data.pages.length>0&&<div className="absolute bottom-8 left-1/2 -translate-x-1/2 lg:bottom-5"><motion.button initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} transition={{delay:0.5}} onClick={e=>{e.stopPropagation();openDossier();}} className="group flex items-center gap-3 rounded-full px-7 py-3.5 transition-all lg:gap-2 lg:px-5 lg:py-2.5" style={{background:appearance?.accent||'rgba(255,255,255,0.90)',color:appearance?'var(--dossier-accent-text)':'#111',border:'1px solid rgba(0,0,0,0.18)',boxShadow:'0 4px 18px rgba(0,0,0,0.30)',backdropFilter:'blur(10px)',fontWeight:700}}><span className="text-sm tracking-[0.2em] uppercase lg:text-xs">{t('Ouvrir le dossier','Open dossier')}</span><span>→</span></motion.button></div>}
+      <div className="absolute bottom-8 left-1/2 -translate-x-1/2 lg:bottom-5 flex flex-col items-center gap-2 w-max max-w-full">
+        {data.editorial && <button type="button" aria-haspopup="dialog" className="min-h-11 rounded-full border border-white/30 bg-black/85 px-5 text-sm font-medium text-white" onClick={event=>{event.stopPropagation();setEditorialOpen(true);}}>
+          {t('mim.editorial.presentation',{fr:'Présentation',en:'Presentation'})}
+        </button>}
+        {data.pages.length>0&&<motion.button initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} transition={{delay:0.5}} onClick={e=>{e.stopPropagation();openDossier();}} className="group flex items-center gap-3 rounded-full px-7 py-3.5 transition-all lg:gap-2 lg:px-5 lg:py-2.5" style={{background:appearance?.accent||'rgba(255,255,255,0.90)',color:appearance?'var(--dossier-accent-text)':'#111',border:'1px solid rgba(0,0,0,0.18)',boxShadow:'0 4px 18px rgba(0,0,0,0.30)',backdropFilter:'blur(10px)',fontWeight:700}}><span className="text-sm tracking-[0.2em] uppercase lg:text-xs">{t('Ouvrir le dossier','Open dossier')}</span><span>→</span></motion.button>}
+      </div>
     </motion.div>}
     {reading&&data.pages.length>0&&<DossierViewer external onAuthor={hasAuthor ? ()=>setAuthorOpen(true) : undefined} key={currentDossier.id} pages={addPageAudioToViewer(data.pages, currentDossier)} dossier={currentDossier} onClose={()=>setReading(false)}/>}
   </main>;
