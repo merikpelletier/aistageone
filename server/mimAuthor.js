@@ -1,3 +1,4 @@
+import { publicRoom } from '../supabase/functions/public-mim/options.js';
 import { checked } from './mim.js';
 import { authorOptions, webUrl } from '../src/lib/mimAuthor.js';
 import { readerProfile } from '../supabase/functions/public-mim/profile.js';
@@ -22,15 +23,15 @@ async function ensureMailbox(db,user) {
 
 // Use the caller's existing permissions. Never accept an author ID, recipient or
 // profile fields from the reader, and never return a member session or email.
-export async function authorAction(db,user,{id,operation='read',language,content,active,postId,amountCents}) {
+export async function authorAction(db,user,{id,operation='read',language,content,active,postId,publicReply,amountCents}) {
   if (operation === 'prepare' && user?.email) {
     await ensureMailbox(db,user);
     return {ready:true};
   }
   if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) return null;
-  const dossier = await checked(published(db.from('dossier').select('id,created_by_id,appearance'))
+  const dossier = await checked(published(db.from('dossier').select('id,created_by_id,appearance,mobile_public_id,access_level,access_model,content_rating,commercial_access_required,adult_age_gate_required,adult_warning_page_required'))
     .eq('mobile_enabled',true).eq('id',id).maybeSingle());
-  const options = authorOptions(dossier?.appearance?.mimAuthor);
+  const options = authorOptions(dossier?.appearance?.mimAuthor,dossier?.mobile_public_id);
   if (!options.enabled || !dossier?.created_by_id ||
       !await checked(db.rpc('can_access_dossier',{target_dossier_id:id}))) return null;
 
@@ -63,6 +64,9 @@ export async function authorAction(db,user,{id,operation='read',language,content
     // preview them, but the write and thread checks below remain in force.
     if (options.support && target && profile.id) result.supportProfileId = profile.id;
     result.group = options.group;
+    result.guestGroup = options.group && options.guestGroup && dossier.access_level==='public' &&
+      dossier.access_model==='free' && dossier.content_rating!=='18+' && !dossier.commercial_access_required &&
+      !dossier.adult_age_gate_required && !dossier.adult_warning_page_required;
     result.ownerPreview = self;
     result.showProfileLinks = options.links;
     result.message = !!target && options.message;
@@ -114,8 +118,8 @@ export async function authorAction(db,user,{id,operation='read',language,content
   let recipientName = profile.display_name;
   if (self && options.group && options.salon && ['thread','chat'].includes(operation)
       && typeof postId==='string' && /^[a-zA-Z0-9_-]{1,128}$/.test(postId)) {
-    const post = await checked(db.from('chat_message').select('created_by_id')
-      .eq('salon',room).eq('id',postId).maybeSingle());
+    const post = await checked(db.from(options.guestGroup && publicReply ? 'mim_public_message' : 'chat_message').select('created_by_id')
+      .eq('salon',options.guestGroup && publicReply ? publicRoom(dossier.id) : room).eq('id',postId).maybeSingle());
     if (!post?.created_by_id || post.created_by_id===user.id) return null;
     const recipient = await checked(db.from('member_profile').select('display_name,user_email')
       .eq('auth_user_id',post.created_by_id).maybeSingle());

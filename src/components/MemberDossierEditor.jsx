@@ -64,7 +64,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
     mobile_icon_512: dossier?.mobile_icon_512 || '',
   }));
 
-  const [author, setAuthor] = useState(() => authorOptions(dossier?.appearance?.mimAuthor));
+  const [author, setAuthor] = useState(() => authorOptions(dossier?.appearance?.mimAuthor,dossier?.mobile_public_id));
   const original = React.useRef({ form, ratingReasonsInput, audioLanguagesInput, subtitleLanguagesInput });
   const { data: categories = [] } = useQuery({
     queryKey: ['dossierCategories'],
@@ -100,7 +100,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
   });
 
   const authorOnly = dossier?.id && dossier.updated_date && form.mobile_enabled && holder === null && !decision?.checked &&
-    JSON.stringify(author) !== JSON.stringify(authorOptions(dossier.appearance?.mimAuthor)) &&
+    JSON.stringify(author) !== JSON.stringify(authorOptions(dossier.appearance?.mimAuthor,dossier.mobile_public_id)) &&
     JSON.stringify(original.current) === JSON.stringify({ form, ratingReasonsInput, audioLanguagesInput, subtitleLanguagesInput });
   const needsConfirmation = form.mobile_enabled && form.status === 'published' && !authorOnly;
   const contentKey = JSON.stringify(rightsContent(form));

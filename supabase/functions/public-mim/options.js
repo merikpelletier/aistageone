@@ -1,15 +1,23 @@
 // Only display preferences live in the dossier. Identity comes from its owner.
 export const authorDefaults = {
-  enabled: false, bio: true, posters: [], message: false, salon: false, group: false,
+  enabled: false, bio: true, posters: [], message: false, salon: false, group: false, guestGroup: false,
   gallery: true, support: true, follow: true, links: true, publicationLinks: [],
 };
 
-export function authorOptions(raw) {
+export const publicRoom = id => 'mim_public_' + id;
+
+// Existing editions whose authors opted in before the editor had a guest switch.
+// An explicit saved choice always takes priority, including opt-out.
+const guestEditions = new Set(['MOB-0230D1B7B403']);
+
+export function authorOptions(raw, mobileId) {
   const options = { ...authorDefaults };
   for (const key of Object.keys(options)) {
     if (typeof options[key] === 'boolean' && typeof raw?.[key] === 'boolean') options[key] = raw[key];
   }
   if (raw?.group === undefined && raw?.salon === true) options.group = true;
+  if (raw?.guestGroup === undefined && raw?.group === true && guestEditions.has(mobileId))
+    options.guestGroup = true;
   // Legacy "works" never opts the author into displaying a catalogue.
   const selected = new Set();
   options.posters = (Array.isArray(raw?.posters) ? raw.posters : []).flatMap(item=>{

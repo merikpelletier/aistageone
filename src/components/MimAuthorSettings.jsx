@@ -40,6 +40,7 @@ export default function MimAuthorSettings({ value, onChange, userEmail, dossierI
         <a href="/MemberDashboard?editProfile=1" target="_blank" rel="noopener noreferrer" className="text-teal-300 underline">{t('mim.author.edit',{fr:'Modifier mon profil',en:'Edit my profile'})}</a>
       </div>
       <div className="grid gap-x-4 sm:grid-cols-2">{fields.map(([key,fr,en]) => toggle(key,t('mim.author.setting.'+key,{fr,en})))}</div>
+      {value.group && toggle('guestGroup',t('mim.author.setting.guestGroup',{fr:'MIM public gratuit — ouvrir un groupe aux lecteurs avec pseudonyme. Les échanges précédents restent réservés aux membres.',en:'Free public MIM — open a group to readers with nicknames. Earlier conversations remain members-only.'}))}
       <PosterSelection dossierId={dossierId} userEmail={userEmail} posters={value.posters} saving={saving} onUploading={onUploading}
         update={transform=>onChange(current=>({...current,posters:transform(current.posters)}))}/>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">

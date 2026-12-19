@@ -1,3 +1,4 @@
+import { guestName } from '../../supabase/functions/public-mim/nickname.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { Heart, HeartHandshake, Handshake, Users, UserRound, ExternalLink, X, ArrowLeft, Mail, MessageCircle, UserCheck, Send, Link2 } from 'lucide-react';
@@ -50,6 +51,22 @@ export default function MimAuthorPanel({id,user,onClose,mobileId,initialGroup=fa
   const t = useStudioTranslation();
   const language = useProfileLanguage(getPlatformLanguage);
   const [mode,setMode] = useState(initialGroup?'group':'');
+  const [nickname,setNickname] = useState('');
+  const [guest,setGuest] = useState(null);
+  const [invalidName,setInvalidName] = useState(false);
+  const join = event => {
+    event.preventDefault();
+    const name = guestName(nickname);
+    if (!name) return setInvalidName(true);
+    const key='mim-guest-'+mobileId;
+    let token;
+    try { token=sessionStorage.getItem(key); } catch {}
+    if (!/^[a-f0-9]{64}$/.test(token||'')) {
+      token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+      try { sessionStorage.setItem(key,token); } catch {}
+    }
+    setGuest({name,token});
+  };
   const [invite,setInvite] = useState('');
   const copyInvite = async () => {
     const url = new URL('/mobile/'+encodeURIComponent(mobileId),location.origin);
@@ -72,6 +89,16 @@ export default function MimAuthorPanel({id,user,onClose,mobileId,initialGroup=fa
 
   async function request(operation,fields={}) {
     const {data:{session}} = await supabase.auth.getSession();
+    if ((operation==='group' || operation==='groupPost') && publicGroup) {
+      if (user && !session) throw Error('Unavailable');
+      const url = new URL('/functions/v1/public-mim',import.meta.env.VITE_SUPABASE_URL);
+      url.searchParams.set('id',mobileId);
+      const response = await fetch(url,{method:'POST',credentials:'omit',cache:'no-store',
+        headers:{'Content-Type':'application/json',...(user && session ? {Authorization:'Bearer '+session.access_token} : {})},
+        body:JSON.stringify({operation,content:fields.content,...(!user && guest)})});
+      if (!response.ok) throw Error(response.status===429?'slowDown':'Unavailable');
+      return response.json();
+    }
     if (!session && !management && mobileId && operation==='read') {
       const url = new URL('/functions/v1/public-mim',import.meta.env.VITE_SUPABASE_URL);
       url.searchParams.set('id',mobileId);
@@ -97,16 +124,18 @@ export default function MimAuthorPanel({id,user,onClose,mobileId,initialGroup=fa
   const inbox = managing && mode==='inbox' && !!user?.email && (data.message || data.salon);
   const mailbox = useQuery({queryKey:['mimMailbox',user?.id],queryFn:()=>request('prepare'),
     enabled:!!inbox,retry:false,staleTime:Infinity,gcTime:0});
-  const group = mode==='group' && !!data?.group && !!user;
+  const publicGroup = !!mobileId && !!data?.group && !!data?.guestGroup;
+  const group = mode==='group' && !!data?.group && (!!user || publicGroup);
+  const joining = group && !user && !guest;
   const reply = managing && mode==='chat' && data.group && peer;
-  const thread = useQuery({queryKey:[...key,group?'group':'chat',reply?.id],
-    queryFn:()=>group ? request('group') : request('thread',{postId:reply?.id}),
-    enabled:group || (!!user && !!data?.salon && mode==='chat' && (!owner || !!reply)),refetchInterval:3000,retry:false,gcTime:0});
+  const thread = useQuery({queryKey:[...key,group?(publicGroup?'publicGroup':'group'):'chat',reply?.id,publicGroup],
+    queryFn:()=>group ? request('group') : request('thread',{postId:reply?.id,publicReply:!!reply && publicGroup}),
+    enabled:(group && !joining) || (!!user && !!data?.salon && mode==='chat' && (!owner || !!reply)),refetchInterval:3000,retry:false,gcTime:0});
   useEffect(()=>{
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   },[thread.data,mode]);
   const action = useMutation({
-    mutationFn:op=>request(op==='group'?'groupPost':op,op==='follow'?{active:!data.following}:{content:draft,postId:reply?.id}),
+    mutationFn:op=>request(op==='group'?'groupPost':op,op==='follow'?{active:!data.following}:{content:draft,postId:reply?.id,publicReply:!!reply && publicGroup}),
     retry:false,
     onSuccess:(_,op)=>{
       if (op==='follow') return profile.refetch();
@@ -132,12 +161,12 @@ export default function MimAuthorPanel({id,user,onClose,mobileId,initialGroup=fa
   ) : null;
   const chat = mode==='chat' && data?.salon && (!managing || reply);
   const writing = mode==='message' && data?.message;
-  const contact = !!user && (chat || writing || group);
+  const contact = group || (!!user && (chat || writing));
   const disabled = action.isPending;
   const sponsor = !!user && !!data?.supportProfileId && mode==='sponsor';
   const sponsorTitle = t('profile.public.Sponsor',{fr:'Commanditer',en:'Sponsor'});
   const groupTitle = t('mim.author.group',{fr:'Chat de groupe',en:'Group chat'});
-  const groupHint = t('mim.author.groupHint',{fr:'Visible par les participants de cette publication',en:'Visible to participants in this publication'});
+  const groupHint = publicGroup ? t('mim.author.publicHint',{fr:'Groupe public · Tous les lecteurs peuvent voir les messages.',en:'Public group · All readers can see these messages.'}) : t('mim.author.groupHint',{fr:'Visible par les participants de cette publication',en:'Visible to participants in this publication'});
   const submit = event => {
     event.preventDefault();
     if (owner && !group && !reply) return setSelfAction(true);
@@ -279,6 +308,19 @@ export default function MimAuthorPanel({id,user,onClose,mobileId,initialGroup=fa
               </div>
             </CollapsibleSection>}
           </div>
+        ) : joining ? (
+          <form onSubmit={join} className="space-y-4 p-5">
+            <p className="text-sm text-white/75">{groupHint}</p>
+            <label className="block space-y-2">
+              <span>{t('mim.author.nickname',{fr:'Votre pseudonyme',en:'Your nickname'})}</span>
+              <Input autoFocus required autoComplete="nickname" maxLength={30} value={nickname} onChange={e=>{setNickname(e.target.value);setInvalidName(false);}}
+                className="h-11 border-white/20 bg-neutral-900 text-white"/>
+            </label>
+            {invalidName && <p role="alert">{t('mim.author.invalidName',{fr:'Commencez par une lettre ou un chiffre. Utilisez des lettres, chiffres, espaces, points, apostrophes ou tirets.',en:'Start with a letter or number. Use letters, numbers, spaces, dots, apostrophes or dashes.'})}</p>}
+            <Button type="submit" disabled={!nickname.trim()} className="h-11 w-full bg-teal-300 text-black hover:bg-teal-200">
+              {t('mim.author.join',{fr:'Rejoindre le groupe',en:'Join group'})}
+            </Button>
+          </form>
         ) : chat || group ? (
           <div key={group?"group":"chat"} className="flex h-[min(62dvh,30rem)] min-h-0 flex-col">
             <div className="flex shrink-0 items-center gap-3 border-b border-white/10 px-4 py-3">
@@ -289,9 +331,9 @@ export default function MimAuthorPanel({id,user,onClose,mobileId,initialGroup=fa
               {thread.isError ? <p role="alert">{unavailable}</p> : thread.isLoading ? '…' : thread.data?.messages?.length ?
                 thread.data.messages.map((item,i)=><div key={i} className={'flex '+(item.mine?'justify-end':'justify-start')}>
                   <div className={'max-w-[80%] rounded-lg px-4 py-2 text-sm [overflow-wrap:anywhere] '+(item.mine?'bg-teal-950 text-white':'bg-neutral-900 text-white/90')}>
-                    {group && <strong className="block text-xs text-teal-300">{item.name}{item.author && (language==='fr'?' · Auteur':' · Author')}</strong>}
+                    {group && <strong className="block text-xs text-teal-300">{item.name}{item.guest && t('mim.author.guestLabel',{fr:' · Invité',en:' · Guest'})}{item.author && (language==='fr'?' · Auteur':' · Author')}</strong>}
                     <p className="whitespace-pre-wrap">{item.content}</p>
-                    {group && managing && data.salon && !item.mine && <button type="button" disabled={action.isPending} className="flex min-h-10 items-center gap-2 text-xs text-teal-300" onClick={()=>toggle('chat',item)}>
+                    {group && managing && data.salon && !item.mine && !item.guest && <button type="button" disabled={action.isPending} className="flex min-h-10 items-center gap-2 text-xs text-teal-300" onClick={()=>toggle('chat',item)}>
                       <Mail size={14}/>{t('mim.author.replyPrivate',{fr:'Répondre en privé',en:'Reply privately'})}
                     </button>}
                   </div>
@@ -302,15 +344,15 @@ export default function MimAuthorPanel({id,user,onClose,mobileId,initialGroup=fa
                 </div>}
             </div>
             <form className="flex shrink-0 gap-2 border-t border-white/10 p-3" onSubmit={submit}>
-              <Input aria-label={placeholder} placeholder={placeholder+'…'} disabled={disabled} value={draft} maxLength={4000} onChange={changeDraft} className="h-11 min-w-0 flex-1 border-white/10 bg-neutral-900 text-white placeholder:text-white/60"/>
-              <Button type="submit" aria-label={send} disabled={disabled||!draft.trim()} className="h-11 bg-white px-4 text-black hover:bg-white/90"><Send size={18}/></Button>
+              <Input aria-label={placeholder} placeholder={placeholder+'…'} disabled={disabled || thread.isError} value={draft} maxLength={!user && group ? 1000 : 4000} onChange={changeDraft} className="h-11 min-w-0 flex-1 border-white/10 bg-neutral-900 text-white placeholder:text-white/60"/>
+              <Button type="submit" aria-label={send} disabled={disabled||thread.isError||!draft.trim()} className="h-11 bg-white px-4 text-black hover:bg-white/90"><Send size={18}/></Button>
             </form>
           </div>
         ) : (
           <div key="message" className="min-h-0 overflow-y-auto">{contactForm}</div>
         )}
         {selfAction && <p role="status" className="shrink-0 bg-neutral-900 px-5 py-3 text-sm text-white">{selfNotice}</p>}
-        {action.isError && <p className="p-3 text-sm" role="alert">{unavailable}</p>}
+        {action.isError && <p className="p-3 text-sm" role="alert">{action.error?.message==='slowDown' ? t('mim.author.wait',{fr:'Patientez avant d’envoyer un autre message.',en:'Please wait before sending another message.'}) : unavailable}</p>}
       </DialogContent>
     </DialogPortal>
   </Dialog>;

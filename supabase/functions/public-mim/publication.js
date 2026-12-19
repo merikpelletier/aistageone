@@ -6,7 +6,7 @@ const metadata = 'title,mobile_app_name,mobile_icon_192,mobile_icon_512,default_
 const reader = 'id,category,class,subtitle,description,author_name,cover_image,cover_image_landscape,cover_video,cover_video_landscape,hide_text_on_cover,content_rating,access_level,access_model,original_language,product_placements,appearance';
 const fields = ('id dossier_id page_type title content media_url media_url_landscape audio_url images order image_layout text_position text_color hide_title is_product price product_options episode_title episode_description episode_role episode_tools_hint series_presentation series_characters series_sets series_costumes kit_description kit_sets kit_characters kit_costumes kit_reference_media block_player_episode_page_id block_player_block_ids show_studio_banner index_thumbnail_url contest_category contest_deadline contest_reward contest_rules contest_submission_types contest_status contest_cta_label').split(' ');
 
-const publication = (db,id,columns) => db.from('dossier').select(columns)
+export const publication = (db,id,columns) => db.from('dossier').select(columns)
     .eq('mobile_public_id',id).eq('mobile_enabled',true).eq('status','published')
     .eq('access_level','public').eq('access_model','free').eq('commercial_access_required',false)
     .eq('adult_age_gate_required',false).eq('adult_warning_page_required',false).neq('content_rating','18+')
@@ -15,7 +15,7 @@ export async function readPublicAuthor(db,id,language) {
   const lookup = () => publication(db,id,'id,created_by_id,appearance,author_name');
   const {data:book,error} = await lookup();
   if (error) throw error;
-  const options = authorOptions(book?.appearance?.mimAuthor);
+  const options = authorOptions(book?.appearance?.mimAuthor,id);
   if (!book?.created_by_id || !options.enabled) return null;
   const {data:profile,error:failure} = await db.from('member_profile')
     .select('id,display_name,avatar_url,user_email,title,images,bio,profile_translations,links')
@@ -26,6 +26,7 @@ export async function readPublicAuthor(db,id,language) {
   result.showProfileLinks = options.links;
   if (profile) {
     result.group = options.group;
+    result.guestGroup = options.group && options.guestGroup;
     for (const key of ['message','salon','follow']) result[key] = !!profile.user_email && options[key];
     if (profile.user_email && options.support) result.supportProfileId = profile.id;
   }
