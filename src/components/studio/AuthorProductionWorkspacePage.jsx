@@ -589,7 +589,7 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
   const saveCharacterVoice = async (characterId, values) => {
     const next = {
       ...project,
-      characters: project.characters.map((character) => character.id === characterId ? { ...character, ...values } : character),
+      characters: project.characters.map((character) => character.id === characterId ? { ...character, ...(character.shopVoices ? {shopVoices:null} : {}), ...values } : character),
       chapters: project.chapters.map((chapter) => ({
         ...chapter,
         segments: (chapter.segments || []).map((item) => ({

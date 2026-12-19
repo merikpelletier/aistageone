@@ -1,3 +1,4 @@
+import ActorAssetVoice from '@/components/ActorAssetVoice';
 import {ShopMim} from '@/components/MimActions';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -369,6 +370,7 @@ export default function AssetDetail({ assetId: assetIdProp = null, embedded = fa
             <div className="rounded-2xl border border-white/10 bg-zinc-900 p-6 sm:p-7">
               <p className="text-xs font-black uppercase tracking-[0.24em] text-cyan-400">{aiPilot ? 'AI Pilot' : asset.is_product_placement ? t('catalog.placement', 'Product placement') : t('catalog.detail.productionAsset', 'Production asset')}</p>
               <h1 className="mt-3 text-4xl font-black leading-none sm:text-5xl">{asset.title}</h1>
+              <ActorAssetVoice key={asset.id} asset={asset} user={user} licensed={Boolean(ownedLicense)}/>
               <ShopMim asset={asset} license={ownedLicense}/>
               <div className="mt-5 h-1 w-14 bg-cyan-400" />
               {asset.status==='published' && user?.id && user.id!==asset.owner_id && <div className="mt-4 space-y-2">
