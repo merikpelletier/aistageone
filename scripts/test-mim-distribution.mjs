@@ -43,6 +43,10 @@ test('MIM installation launches the same publication without chat or session par
   for(const key of ['id','scope','start_url']) assert.equal(res.body[key],'/mobile/MOB-123');
   assert.equal(res.body.name,'Reader');
   assert.equal(res.body.display,'standalone');
+  rows[0].default_language="fr";
+  await handler({method:"GET",query:{id:"MOB-123"},headers:{host:"www.sckript.com"}},res);
+  assert.equal(res.body.start_url,"/mobile/MOB-123?lang=fr");
+  assert.equal(res.body.id,"/mobile/MOB-123");
   assert.deepEqual(res.body.icons.map(icon=>icon.sizes),['192x192','512x512']);
   rows=[];
   await get('MOB-123');
@@ -137,5 +141,16 @@ test('the reader registers its own worker scoped to the MIM without waiting for 
     const window={setInterval(){},addEventListener(){}};
     runInNewContext(source+'\nregisterServiceWorker();',{location:{pathname},navigator,window,document:{readyState:'loading',addEventListener(){}}});
     assert.deepEqual(calls,pathname==='/Studio'?[]:[['/mim-sw.js',pathname.replace(/\/$/,'')]]);
+  }
+});
+
+import { mimUrl } from '../src/lib/mimDistribution.js';
+test('public MIM links use the Sckript reader outside the Studio scope, with one URL per edition',()=>{
+  const book={access_level:'public',access_model:'free',default_language:'fr',content_rating:'13+'};
+  for(const origin of ['https://plateau-ia.ca','https://aistage.one','https://sckript.com','https://www.sckript.com']){
+    assert.equal(mimUrl('MOB-123',book,origin),'https://www.sckript.com/mobile/MOB-123?lang=fr');
+    assert.equal(mimUrl('MOB-456',{...book,default_language:'en'},origin),'https://www.sckript.com/mobile/MOB-456');
+    for(const patch of [{access_level:'private'},{access_model:'paid'},{content_rating:'18+'},{adult_age_gate_required:true},{adult_warning_page_required:true},{commercial_access_required:true}])
+      assert.equal(mimUrl('MOB-123',{...book,...patch},origin),origin+'/mobile/MOB-123');
   }
 });

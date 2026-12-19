@@ -1,13 +1,13 @@
+import { isPublicMim, mimUrl, readerOrigin } from '@/lib/mimDistribution';
 import React, { useEffect, useState } from 'react';
 import { Check, Download, Link2, Share2, X } from 'lucide-react';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 
 const button = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/30 bg-black/90 px-3 text-sm font-semibold text-white hover:border-teal-300';
 
-export function MimLink({ id, compact = false }) {
+export function MimLink({ id, book, compact = false }) {
   const t = useStudioTranslation();
-  const origin = /^(www\.)?plateau-ia\.ca$/i.test(window.location.hostname) ? 'https://plateau-ia.ca' : 'https://aistage.one';
-  const url = origin + '/mobile/' + encodeURIComponent(id);
+  const url = mimUrl(id, book, window.location.origin);
   const [status, setStatus] = useState('');
   useEffect(() => {
     if (status !== 'copied') return;
@@ -62,7 +62,8 @@ function instructions(t) {
   return t('mim.install.desktop',{fr:'L’installation directe n’est pas proposée pour le moment. Ouvre le lien dans Chrome ou Edge et cherche l’icône d’installation dans la barre d’adresse. Si le MIM est déjà installé, ouvre-le depuis tes applications.',en:'Direct installation is currently unavailable. Open the link in Chrome or Edge and look for the install icon in the address bar. If already installed, open the MIM from your apps.'});
 }
 
-export default function MimDistribution({ id }) {
+export default function MimDistribution({ id, book }) {
+  const separate = isPublicMim(book) && window.location.origin !== readerOrigin;
   const t = useStudioTranslation();
   const [installed, setInstalled] = useState(()=>window.matchMedia('(display-mode: standalone)').matches || navigator.standalone===true);
   const [ready, setReady] = useState(()=>Boolean(window.dossierInstallPrompt));
@@ -102,10 +103,13 @@ export default function MimDistribution({ id }) {
   const label = ready || typeof navigator.install==='function' ? t('Install application',{fr:'Installer l’application',en:'Install application'})
     : t('mim.install.help',{fr:'Comment installer ce MIM ?',en:'How to install this MIM'});
   return <div className="absolute left-3 top-[calc(0.75rem+env(safe-area-inset-top,0px))] z-[76] flex max-w-[min(92vw,490px)] flex-wrap gap-2 font-sans">
-    {!installed && <button type="button" onClick={install} title={label} aria-label={label} className={button}>
+    {separate && <a href={mimUrl(id, book, window.location.origin)} target="_blank" rel="noopener noreferrer" className={button}>
+      <Download size={18}/>{t('mim.install.separate',{fr:'Ouvrir pour installer ce MIM',en:'Open to install this MIM'})}
+    </a>}
+    {!separate && !installed && <button type="button" onClick={install} title={label} aria-label={label} className={button}>
       <Download size={18} className={ready ? 'text-teal-300' : ''}/><span className="sr-only sm:not-sr-only">{label}</span>
     </button>}
-    <MimLink id={id} compact/>
+    <MimLink id={id} book={book} compact/>
     {help && <div className="w-full max-w-sm rounded-xl border border-white/20 bg-black/95 p-4 text-sm leading-relaxed text-white">
       <button type="button" className="float-right ml-2 p-1" aria-label={t('Close',{fr:'Fermer',en:'Close'})} onClick={()=>setHelp(false)}><X size={20}/></button>
       {instructions(t)}

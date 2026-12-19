@@ -1,3 +1,4 @@
+import { mimUrl } from '@/lib/mimDistribution';
 import { MimLink } from './mobile/MimDistribution';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
 import { rightsContent } from '@/lib/mimRights';
@@ -288,7 +289,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
                     <span className="block text-sm font-semibold text-white">{t('MIM create',{fr:'Créer un MIM',en:'Create a MIM'})}</span>
                     <span className="mt-1 block text-xs leading-relaxed text-white/50">{t('MIM introduction',{fr:'Multiple Interactions Media · Un lecteur pour ordinateur et mobile qui reprend le contenu de ce dossier.',en:'Multiple Interactions Media · A desktop and mobile player linked to this dossier.'})}</span>
                     {form.mobile_public_id && (
-                      <span className="mt-2 block text-[11px] text-teal-300">{t('MIM ID',{fr:'Identifiant MIM',en:'MIM ID'})}: {form.mobile_public_id}{dossier?.mobile_enabled && dossier?.status === 'published' && form.mobile_enabled && form.status === 'published' && <a href={`/mobile/${encodeURIComponent(form.mobile_public_id)}`} target="_blank" rel="noopener noreferrer" className="ml-3 underline text-white">{t('MIM Open MIM',{fr:'Ouvrir le MIM',en:'Open MIM'})}</a>}</span>
+                      <span className="mt-2 block text-[11px] text-teal-300">{t('MIM ID',{fr:'Identifiant MIM',en:'MIM ID'})}: {form.mobile_public_id}{dossier?.mobile_enabled && dossier?.status === 'published' && form.mobile_enabled && form.status === 'published' && <a href={mimUrl(form.mobile_public_id, dossier, window.location.origin)} target="_blank" rel="noopener noreferrer" className="ml-3 underline text-white">{t('MIM Open MIM',{fr:'Ouvrir le MIM',en:'Open MIM'})}</a>}</span>
                     )}
                   </span>
                 </label>
@@ -296,7 +297,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
               {dossier?.mobile_enabled && dossier.status === 'published' && form.mobile_enabled && form.status === 'published' &&
                 dossier.mobile_public_id && (!dossier.publish_until || Date.parse(dossier.publish_until)>Date.now()) &&
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <MimLink key={dossier.mobile_public_id} id={dossier.mobile_public_id}/>
+                  <MimLink key={dossier.mobile_public_id} id={dossier.mobile_public_id} book={dossier}/>
                 </div>}
               {form.mobile_enabled && <div className="mt-3 flex flex-wrap items-start gap-4 border border-white/10 p-3">
                 <div className="w-16 h-16 shrink-0 overflow-hidden rounded-xl border border-white/20 bg-black">

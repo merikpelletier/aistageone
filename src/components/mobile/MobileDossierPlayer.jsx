@@ -1,3 +1,4 @@
+import { isPublicMim } from '@/lib/mimDistribution';
 import MimDistribution from './MimDistribution';
 import MimAuthorPanel, { AuthorTrigger } from '../MimAuthorPanel';
 import React, { useEffect, useState } from 'react';
@@ -53,7 +54,7 @@ async function loadDossier(id, authenticated) {
     return {dossier,...splitDossierPages(pages)};
   }
   const { data: dossier, error } = await supabase.from('dossier')
-    .select('id,category,class,title,mobile_app_name,mobile_icon_192,subtitle,description,author_name,cover_image,cover_image_landscape,cover_video,cover_video_landscape,hide_text_on_cover,content_rating,access_level,access_model,default_language,original_language,product_placements,appearance')
+    .select('id,category,class,title,mobile_app_name,mobile_icon_192,subtitle,description,author_name,cover_image,cover_image_landscape,cover_video,cover_video_landscape,hide_text_on_cover,content_rating,access_level,access_model,commercial_access_required,adult_age_gate_required,adult_warning_page_required,default_language,original_language,product_placements,appearance')
     .eq('mobile_public_id', id).eq('mobile_enabled', true).eq('status', 'published')
     .or('publish_until.is.null,publish_until.gt.' + new Date().toISOString()).maybeSingle();
   if (error) throw error;
@@ -105,7 +106,7 @@ export default function MobileDossierPlayer() {
         icons:[{src:book.mobile_icon_192 || '/icons/icon-192.png?v=6',sizes:'192x192'}],
       };
       let target = href;
-      const publicReader = book.access_level==='public' && book.access_model==='free' && book.content_rating!=='18+';
+      const publicReader = isPublicMim(book);
       if (isAuthenticated && !publicReader) {
         // A restricted edition can issue its short-lived metadata ticket only after reader access.
         const { data: { session } } = await supabase.auth.getSession();
@@ -113,7 +114,7 @@ export default function MobileDossierPlayer() {
         const response = await fetch(href, { headers:{Authorization:'Bearer '+session.access_token}, signal:controller.signal, cache:'no-store' });
         if (!response.ok) throw Error('Manifest unavailable');
         manifest = await response.json();
-        if (controller.signal.aborted || manifest.start_url !== '/mobile/'+mobileId) return;
+        if (controller.signal.aborted || !['/mobile/'+mobileId,'/mobile/'+mobileId+'?lang=fr'].includes(manifest.start_url)) return;
         target += '&ticket=1';
       }
       if (link.getAttribute('href') !== target) {
@@ -161,7 +162,7 @@ export default function MobileDossierPlayer() {
     {hasAuthor && !reading && <AuthorTrigger cover onClick={()=>setAuthorOpen(true)} />}
     {hasAuthor && authorOpen && <MimAuthorPanel key={`author-${currentDossier.id}`} id={currentDossier.id} mobileId={mobileId} initialGroup={authorOpen==='group'} user={user} onClose={()=>setAuthorOpen(false)}/>}
     {data.editorial && editorialOpen && <DossierEditorialPresentation open onOpenChange={setEditorialOpen} dossier={currentDossier} page={data.editorial} />}
-    {!reading && <MimDistribution key={mobileId} id={mobileId}/>}
+    {!reading && <MimDistribution key={mobileId} id={mobileId} book={currentDossier}/>}
     {!reading && <motion.div key={currentDossier.id} initial={{opacity:0}} animate={{opacity:1}} className="absolute inset-0 bg-black" style={appearanceStyle(appearance)} onClick={openDossier}>
       {activeCoverVideo?<video src={activeCoverVideo} autoPlay loop muted playsInline className="absolute inset-0 w-full h-full object-contain"/>:activeCoverImage?<img src={activeCoverImage} alt="" className="absolute inset-0 w-full h-full object-contain"/>:null}
       {(currentDossier.content_rating||currentDossier.default_language||currentDossier.original_language)&&<div className="absolute top-[60px] right-4 z-[60] flex items-center gap-2 lg:top-5 lg:right-[calc(50%-330px)] lg:gap-1.5">
@@ -178,7 +179,7 @@ export default function MobileDossierPlayer() {
         {data.editorial && <button type="button" aria-haspopup="dialog" className="min-h-11 rounded-full border border-white/30 bg-black/85 px-5 text-sm font-medium text-white" onClick={event=>{event.stopPropagation();setEditorialOpen(true);}}>
           {t('mim.editorial.presentation',{fr:'Présentation',en:'Presentation'})}
         </button>}
-        {data.pages.length>0&&<motion.button initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} transition={{delay:0.5}} onClick={e=>{e.stopPropagation();openDossier();}} className="group flex items-center gap-3 rounded-full px-7 py-3.5 transition-all lg:gap-2 lg:px-5 lg:py-2.5" style={{background:appearance?.accent||'rgba(255,255,255,0.90)',color:appearance?'var(--dossier-accent-text)':'#111',border:'1px solid rgba(0,0,0,0.18)',boxShadow:'0 4px 18px rgba(0,0,0,0.30)',backdropFilter:'blur(10px)',fontWeight:700}}><span className="text-sm tracking-[0.2em] uppercase lg:text-xs">{t('Ouvrir le dossier','Open dossier')}</span><span>→</span></motion.button>}
+        {data.pages.length>0&&<motion.button initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} transition={{delay:0.5}} onClick={e=>{e.stopPropagation();openDossier();}} className="group flex items-center gap-3 rounded-full px-7 py-3.5 transition-all lg:gap-2 lg:px-5 lg:py-2.5" style={{background:appearance?.accent||'rgba(255,255,255,0.90)',color:appearance?'var(--dossier-accent-text)':'#111',border:'1px solid rgba(0,0,0,0.18)',boxShadow:'0 4px 18px rgba(0,0,0,0.30)',backdropFilter:'blur(10px)',fontWeight:700}}><span className="text-sm tracking-[0.2em] uppercase lg:text-xs">{t('mim.openReader',{fr:'Lire le MIM',en:'Read MIM'})}</span><span>→</span></motion.button>}
       </div>
     </motion.div>}
     {reading&&data.pages.length>0&&<DossierViewer external onAuthor={hasAuthor ? ()=>setAuthorOpen(true) : undefined} key={currentDossier.id} pages={addPageAudioToViewer(data.pages, currentDossier)} dossier={currentDossier} onClose={()=>setReading(false)}/>}

@@ -50,7 +50,9 @@ export default async function handler(req,res) {
     const name=dossier.mobile_app_name?.trim()||dossier.title;
     const icon=(src,size)=>({src,sizes:size+'x'+size,type:'image/png',purpose:'any'});
     const manifest={
-      id:path,name,short_name:name,start_url:path,scope:path,display:'standalone',
+      id:path,name,short_name:name,
+      start_url:req.headers?.host==='www.sckript.com' && /^fr(?:-|$)/i.test(dossier.default_language||'') ? path+'?lang=fr' : path,
+      scope:path,display:'standalone',
       orientation:'any',background_color:'#000000',theme_color:'#000000',
       icons:[icon(dossier.mobile_icon_192||'/icons/icon-192.png?v=6',192),
         icon(dossier.mobile_icon_512||'/icons/icon-512.png?v=6',512)],
