@@ -105,3 +105,37 @@ test('public MIM keeps protected editions, internal fields and hidden pages out 
     assert.equal(await readPublication(db,'MOB-123',true),null);
   }
 });
+
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+
+test('MIM gets its own manifest and captures installation before React loads',()=>{
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const bootstrap=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  for (const [pathname,href] of [['/mobile/MOB-123','/api/mobile-manifest?id=MOB-123'],['/mobile/MOB-B45/','/api/mobile-manifest?id=MOB-B45'],['/Studio','/manifest.json?v=11']]) {
+    const links=[],listeners={};
+    const window={addEventListener:(k,f)=>listeners[k]=f,dispatchEvent(){}};
+    const document={head:{appendChild:l=>links.push(l)},createElement:()=>({}),querySelectorAll:()=>[]};
+    runInNewContext(bootstrap,{location:{pathname},window,document,Event});
+    assert.equal(links.length,1);
+    assert.equal(links[0].href,href);
+    if(pathname.startsWith('/mobile/')){
+      const prompt={preventDefault(){}};
+      listeners.beforeinstallprompt(prompt);
+      assert.equal(window.dossierInstallPrompt,prompt);
+      assert.equal(links[0].crossOrigin,'use-credentials');
+    } else assert.equal(listeners.beforeinstallprompt,undefined);
+  }
+});
+
+test('the reader registers its own worker scoped to the MIM without waiting for load',async()=>{
+  const source=readFileSync(new URL('../src/lib/registerServiceWorker.js',import.meta.url),'utf8')
+    .replace('export function','function').replace('import.meta.env.DEV','false');
+  for(const pathname of ['/mobile/MOB-123','/mobile/MOB-456/','/Studio']){
+    const calls=[];
+    const navigator={serviceWorker:{async register(url,{scope}){calls.push([url,scope]);return {};}}};
+    const window={setInterval(){},addEventListener(){}};
+    runInNewContext(source+'\nregisterServiceWorker();',{location:{pathname},navigator,window,document:{readyState:'loading',addEventListener(){}}});
+    assert.deepEqual(calls,pathname==='/Studio'?[]:[['/mim-sw.js',pathname.replace(/\/$/,'')]]);
+  }
+});

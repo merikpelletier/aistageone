@@ -8,7 +8,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <script>
       (() => {
-        const match = location.pathname.match(/^\/mobile\/(MOB-[A-F0-9]+)\/?$/);
+        const match = location.pathname.match(/^\/mobile\/(MOB-[A-F0-9]{1,64})\/?$/);
         if (!match) {
           const link = document.createElement('link');
           link.rel = 'manifest';
@@ -16,6 +16,12 @@
           document.head.appendChild(link);
           return;
         }
+        // Discover the publication before the application bundle or reader data loads.
+        const manifest = document.createElement('link');
+        manifest.rel = 'manifest';
+        manifest.crossOrigin = 'use-credentials';
+        manifest.href = '/api/mobile-manifest?id=' + match[1];
+        document.head.appendChild(manifest);
         document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]').forEach(el=>el.remove());
         window.addEventListener('beforeinstallprompt',event=>{
           event.preventDefault();

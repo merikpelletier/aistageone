@@ -53,7 +53,7 @@ async function loadDossier(id, authenticated) {
     return {dossier,...splitDossierPages(pages)};
   }
   const { data: dossier, error } = await supabase.from('dossier')
-    .select('id,category,class,title,mobile_app_name,subtitle,description,author_name,cover_image,cover_image_landscape,cover_video,cover_video_landscape,hide_text_on_cover,content_rating,access_level,access_model,default_language,original_language,product_placements,appearance')
+    .select('id,category,class,title,mobile_app_name,mobile_icon_192,subtitle,description,author_name,cover_image,cover_image_landscape,cover_video,cover_video_landscape,hide_text_on_cover,content_rating,access_level,access_model,default_language,original_language,product_placements,appearance')
     .eq('mobile_public_id', id).eq('mobile_enabled', true).eq('status', 'published')
     .or('publish_until.is.null,publish_until.gt.' + new Date().toISOString()).maybeSingle();
   if (error) throw error;
@@ -95,19 +95,34 @@ export default function MobileDossierPlayer() {
     if (!data?.dossier) return;
     const controller = new AbortController();
     const href = '/api/mobile-manifest?id=' + encodeURIComponent(mobileId);
-    const link = document.createElement('link');
+    const existing = document.querySelector('link[rel="manifest"]');
+    const link = existing || document.createElement('link');
     const icons = [];
     async function prepare() {
-      const { data: { session } } = await supabase.auth.getSession();
-      const headers = session ? { Authorization: 'Bearer ' + session.access_token } : {};
-      const response = await fetch(href, { headers, signal:controller.signal, cache:'no-store' });
-      if (!response.ok) throw Error('Manifest unavailable');
-      const manifest = await response.json();
-      if (controller.signal.aborted || manifest.start_url !== '/mobile/'+mobileId) return;
-      link.rel = 'manifest';
-      link.crossOrigin = 'use-credentials';
-      link.href = href;
-      document.head.appendChild(link);
+      const book = data.dossier;
+      let manifest = {
+        name:book.mobile_app_name?.trim() || book.title,
+        icons:[{src:book.mobile_icon_192 || '/icons/icon-192.png?v=6',sizes:'192x192'}],
+      };
+      let target = href;
+      const publicReader = book.access_level==='public' && book.access_model==='free' && book.content_rating!=='18+';
+      if (isAuthenticated && !publicReader) {
+        // A restricted edition can issue its short-lived metadata ticket only after reader access.
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) return;
+        const response = await fetch(href, { headers:{Authorization:'Bearer '+session.access_token}, signal:controller.signal, cache:'no-store' });
+        if (!response.ok) throw Error('Manifest unavailable');
+        manifest = await response.json();
+        if (controller.signal.aborted || manifest.start_url !== '/mobile/'+mobileId) return;
+        target += '&ticket=1';
+      }
+      if (link.getAttribute('href') !== target) {
+        window.dossierInstallPrompt=null;
+        link.rel='manifest';
+        link.crossOrigin='use-credentials';
+        link.href=target;
+        if (!existing) document.head.appendChild(link);
+      }
       document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content',manifest.name);
       const icon = manifest.icons.find(i=>i.sizes==='192x192') || manifest.icons[0];
       if (icon) for (const rel of ['icon','apple-touch-icon']) {
@@ -121,11 +136,10 @@ export default function MobileDossierPlayer() {
     prepare().catch(error=>{if (!controller.signal.aborted) console.warn('MIM installation',error.message);});
     return ()=>{
       controller.abort();
-      link.remove();
+      if (!existing) link.remove();
       icons.forEach(item=>item.remove());
-      window.dossierInstallPrompt=null;
     };
-  },[mobileId,data?.dossier?.id,user?.id]);
+  },[mobileId,data?.dossier?.id,user?.id,isAuthenticated]);
   if(isLoadingAuth||isLoading)return <main className="min-h-[100dvh] bg-black text-white grid place-items-center"><Loader2 className="animate-spin" /></main>;
   if(error||!data?.dossier)return <main className="min-h-[100dvh] bg-black text-white grid place-items-center p-6 text-center">
     <div className="max-w-md">

@@ -53,6 +53,10 @@ function instructions(t) {
     return t('mim.install.ios',{fr:'Dans Safari, touche Partager, puis Sur l’écran d’accueil et Ajouter.',en:'In Safari, tap Share, then Add to Home Screen and Add.'});
   if (/Android/.test(ua))
     return t('mim.install.android',{fr:'Dans Chrome, ouvre le menu ⋮ puis Ajouter à l’écran d’accueil. Choisis Installer si proposé.',en:'In Chrome, tap ⋮ and Add to Home screen. Choose Install if offered.'});
+  if (/Edg\//.test(ua))
+    return t('mim.install.edgeMenu',{fr:'Dans Edge, ouvre le menu ⋯ en haut à droite, puis Plus d’outils → Applications → Installer ce site en tant qu’application. Vérifie le titre du MIM et confirme avec Installer.',en:'In Edge, open ⋯ at the top right, then More tools → Apps → Install this site as an app. Check the MIM title and select Install.'});
+  if (/Chrome\//.test(ua))
+    return t('mim.install.chromeMenu',{fr:'Dans Chrome, ouvre ⋮ → Caster, enregistrer et partager → Installer la page en tant qu’application. Confirme avec Installer.',en:'In Chrome, open ⋮ → Cast, save, and share → Install page as app. Confirm with Install.'});
   if (/Macintosh/.test(ua) && !/Chrome/.test(ua))
     return t('mim.install.mac',{fr:'Dans Safari, ouvre le menu Fichier, puis choisis Ajouter au Dock.',en:'In Safari, open File and choose Add to Dock.'});
   return t('mim.install.desktop',{fr:'L’installation directe n’est pas proposée pour le moment. Ouvre le lien dans Chrome ou Edge et cherche l’icône d’installation dans la barre d’adresse. Si le MIM est déjà installé, ouvre-le depuis tes applications.',en:'Direct installation is currently unavailable. Open the link in Chrome or Edge and look for the install icon in the address bar. If already installed, open the MIM from your apps.'});
@@ -76,6 +80,16 @@ export default function MimDistribution({ id }) {
   },[]);
   const install = async () => {
     const prompt = window.dossierInstallPrompt;
+    if (!prompt && typeof navigator.install==='function') {
+      try {
+        await navigator.install();
+        setHelp(false);
+        setInstalled(true);
+      } catch (error) {
+        if (error.name!=='AbortError') setHelp(true);
+      }
+      return;
+    }
     if (!prompt) return setHelp(value=>!value);
     window.dossierInstallPrompt = null;
     setReady(false);
@@ -85,7 +99,7 @@ export default function MimDistribution({ id }) {
       if (choice?.outcome === 'accepted') setHelp(false);
     } catch { setHelp(true); }
   };
-  const label = ready ? t('Install application',{fr:'Installer l’application',en:'Install application'})
+  const label = ready || typeof navigator.install==='function' ? t('Install application',{fr:'Installer l’application',en:'Install application'})
     : t('mim.install.help',{fr:'Comment installer ce MIM ?',en:'How to install this MIM'});
   return <div className="absolute left-3 top-[calc(0.75rem+env(safe-area-inset-top,0px))] z-[76] flex max-w-[min(92vw,490px)] flex-wrap gap-2 font-sans">
     {!installed && <button type="button" onClick={install} title={label} aria-label={label} className={button}>
