@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DIGITAL_PROPERTIES, getProperty, propertyForHost, propertyPrefix, scopeLandingQuery, unScopeLandingRecords, scopeSectionKey, defaultPropertyLanding, brandTheme, propertyContactPayload, readPropertyContact, contactMarker } from '../src/lib/digitalProperties.js';
 test('brand hosts are exact and existing platform hosts stay independent',()=>{
-  assert.equal(propertyForHost('www.sckript.com').key,'sckript');
+  for(const host of ['sckriptmedia.com','www.sckriptmedia.com','SCKRIPTMEDIA.COM'])assert.equal(propertyForHost(host).key,'sckript');
   assert.equal(propertyForHost('thinkdrag.com').key,'thinkdrag');
-  for(const host of ['aistage.one','plateau-ia.ca','sckript.com.example.org'])assert.equal(propertyForHost(host),undefined);
+  for(const host of ['aistage.one','plateau-ia.ca','sckript.com','www.sckript.com','sckriptmedia.com.example.org','sckript.com.example.org'])assert.equal(propertyForHost(host),undefined);
 });
 test('property records are disjoint, valid, bilingual and do not enable main signup forms',()=>{
   const ids=new Set();
