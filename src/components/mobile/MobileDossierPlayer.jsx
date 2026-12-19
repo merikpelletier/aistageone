@@ -42,7 +42,16 @@ function addPageAudioToViewer(pages = [], dossier) {
   });
 }
 
-async function loadDossier(id) {
+async function loadDossier(id, authenticated) {
+  if (!authenticated) {
+    const url = new URL('/functions/v1/public-mim', import.meta.env.VITE_SUPABASE_URL);
+    url.searchParams.set('id', id);
+    const response = await fetch(url,{credentials:'omit',cache:'no-store'});
+    if (response.status === 404) return null;
+    if (!response.ok) throw Error('MIM unavailable');
+    const {dossier,pages} = await response.json();
+    return {dossier,...splitDossierPages(pages)};
+  }
   const { data: dossier, error } = await supabase.from('dossier')
     .select('id,category,class,title,mobile_app_name,subtitle,description,author_name,cover_image,cover_image_landscape,cover_video,cover_video_landscape,hide_text_on_cover,content_rating,access_level,access_model,default_language,original_language,product_placements,appearance')
     .eq('mobile_public_id', id).eq('mobile_enabled', true).eq('status', 'published')
@@ -70,7 +79,7 @@ export default function MobileDossierPlayer() {
   const [isLandscape,setIsLandscape] = useState(() => window.innerWidth / window.innerHeight > 1.2);
   const { data, isLoading, error } = useQuery({
     queryKey:['mobile-dossier-original',mobileId,user?.id,isAuthenticated],
-    queryFn:()=>loadDossier(mobileId),
+    queryFn:()=>loadDossier(mobileId,isAuthenticated),
     enabled:!isLoadingAuth && /^MOB-[A-F0-9]+$/.test(mobileId || ''),
     retry:false, staleTime:0,
   });

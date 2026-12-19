@@ -25,6 +25,11 @@ test('MIM installation launches the same publication without chat or session par
   }
   let rows = [{title:'Book',mobile_app_name:'Reader'}];
   t.mock.method(globalThis,'fetch',async url=>{
+    if(url.pathname==='/functions/v1/public-mim') {
+      assert.equal(url.searchParams.get('id'),'MOB-123');
+      assert.equal(url.searchParams.get('metadata'),'1');
+      return new Response(null,{status:404});
+    }
     assert.equal(url.searchParams.get('mobile_public_id'),'eq.MOB-123');
     assert.equal(url.searchParams.get('mobile_enabled'),'eq.true');
     assert.equal(url.searchParams.get('status'),'eq.published');
@@ -77,4 +82,26 @@ test('prelaunch installation works with browser credentials without sharing a lo
   t.mock.method(Date,'now',()=>later);
   await browser(query.id,ticket);
   assert.equal(res.code,404);
+});
+
+import { readPublication } from '../supabase/functions/public-mim/publication.js';
+test('public MIM keeps protected editions, internal fields and hidden pages out of the reader',async()=>{
+  const book={id:'book',mobile_public_id:'MOB-123',mobile_enabled:true,status:'published',access_level:'public',access_model:'free',commercial_access_required:false,adult_age_gate_required:false,adult_warning_page_required:false,content_rating:'13+'};
+  let row=book;
+  const db={from(table){
+    let allowed=true;
+    return {
+      select(){return this;},eq(k,v){if(table==='dossier' && row[k]!==v)allowed=false;return this;},
+      neq(k,v){if(row[k]===v)allowed=false;return this;},
+      or(filter){if(table==='dossier')assert.match(filter,/publish_until.gt/);return this;},
+      maybeSingle(){return {data:allowed?row:null};},order(){return this;},
+      range(){return {data:[{title:'visible',created_by:'private'},{is_locked:true},{is_hidden_from_public:true}]}},
+    };
+  }};
+  assert.deepEqual((await readPublication(db,'MOB-123')).pages,[{title:'visible'}]);
+  for(const patch of [{mobile_enabled:false},{status:'draft'},{access_level:'subscribers'},{access_model:'paid'},{commercial_access_required:true},{adult_age_gate_required:true},{content_rating:'18+'}]) {
+    row={...book,...patch};
+    assert.equal(await readPublication(db,'MOB-123'),null);
+    assert.equal(await readPublication(db,'MOB-123',true),null);
+  }
 });

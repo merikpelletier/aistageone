@@ -6,7 +6,8 @@ const button = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-f
 
 export function MimLink({ id, compact = false }) {
   const t = useStudioTranslation();
-  const url = window.location.origin + '/mobile/' + encodeURIComponent(id);
+  const origin = /^(www\.)?plateau-ia\.ca$/i.test(window.location.hostname) ? 'https://plateau-ia.ca' : 'https://aistage.one';
+  const url = origin + '/mobile/' + encodeURIComponent(id);
   const [status, setStatus] = useState('');
   useEffect(() => {
     if (status !== 'copied') return;

@@ -33,7 +33,18 @@ export default async function handler(req,res) {
     if(authorization) headers.Authorization=authorization;
     const result=await fetch(endpoint,{headers});
     if(!result.ok)return res.status(503).end();
-    const [dossier]=await result.json();
+    let [dossier]=await result.json();
+    if(!dossier && !authorization) {
+      // During prelaunch the general catalogue is restricted, including its metadata.
+      const publicUrl=new URL('/functions/v1/public-mim',url);
+      publicUrl.searchParams.set('id',id);
+      publicUrl.searchParams.set('metadata','1');
+      const fallback=await fetch(publicUrl,{headers:{apikey:key}});
+      if(fallback.status===404)return res.status(404).end();
+      if(!fallback.ok)return res.status(503).end();
+      const metadata=await fallback.json();
+      if(typeof metadata?.title==='string') dossier=metadata;
+    }
     if(!dossier)return res.status(404).end();
     const path='/mobile/'+id;
     const name=dossier.mobile_app_name?.trim()||dossier.title;

@@ -52,3 +52,7 @@ verify_jwt = false
 # Public image endpoint: only the previews/ namespace can be resolved.
 [functions.studio-3d-media]
 verify_jwt = false
+
+# Read-only, restricted to published free public MIM editions.
+[functions.public-mim]
+verify_jwt = false
