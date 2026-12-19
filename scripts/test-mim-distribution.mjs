@@ -88,7 +88,7 @@ test('prelaunch installation works with browser credentials without sharing a lo
   assert.equal(res.code,404);
 });
 
-import { readPublication } from '../supabase/functions/public-mim/publication.js';
+import { readPublication, readPublicAuthor } from '../supabase/functions/public-mim/publication.js';
 test('public MIM keeps protected editions, internal fields and hidden pages out of the reader',async()=>{
   const book={id:'book',mobile_public_id:'MOB-123',mobile_enabled:true,status:'published',access_level:'public',access_model:'free',commercial_access_required:false,adult_age_gate_required:false,adult_warning_page_required:false,content_rating:'13+'};
   let row=book;
@@ -107,6 +107,7 @@ test('public MIM keeps protected editions, internal fields and hidden pages out 
     row={...book,...patch};
     assert.equal(await readPublication(db,'MOB-123'),null);
     assert.equal(await readPublication(db,'MOB-123',true),null);
+    assert.equal(await readPublicAuthor(db,"MOB-123","fr"),null);
   }
 });
 

@@ -1,3 +1,5 @@
+import { otherLanguage, publicProfile, fields, text } from '../../supabase/functions/public-mim/language.js';
+export { otherLanguage, publicProfile };
 import { useSyncExternalStore } from 'react';
 
 function subscribeLanguage(sync) {
@@ -11,23 +13,6 @@ function subscribeLanguage(sync) {
 
 export function useProfileLanguage(getLanguage) {
   return useSyncExternalStore(subscribeLanguage, getLanguage, () => 'en') === 'fr' ? 'fr' : 'en';
-}
-
-export const otherLanguage = language => language === 'fr' ? 'en' : 'fr';
-const text = value => typeof value === 'string' ? value : '';
-const fields = row => ({ title: text(row?.title), bio: text(row?.bio) });
-
-export function publicProfile(profile, language) {
-  const versions = profile?.profile_translations;
-  if (!versions) return profile;
-  const alternate = fields(versions[otherLanguage(versions.source)]);
-  const primary = fields(profile);
-  const [preferred, fallback] = language === versions.source ? [primary, alternate] : [alternate, primary];
-  return {
-    ...profile,
-    title: preferred.title.trim() ? preferred.title : fallback.title,
-    bio: preferred.bio.trim() ? preferred.bio : fallback.bio,
-  };
 }
 
 export function hasText(version) {

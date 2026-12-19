@@ -72,13 +72,21 @@ export default function MimAuthorPanel({id,user,onClose,mobileId,initialGroup=fa
 
   async function request(operation,fields={}) {
     const {data:{session}} = await supabase.auth.getSession();
+    if (!session && !management && mobileId && operation==='read') {
+      const url = new URL('/functions/v1/public-mim',import.meta.env.VITE_SUPABASE_URL);
+      url.searchParams.set('id',mobileId);
+      url.searchParams.set('author',language);
+      const response = await fetch(url,{credentials:'omit',cache:'no-store'});
+      if (!response.ok) throw Error('Unavailable');
+      return response.json();
+    }
     const response = await fetch('/api/mim',{method:'POST',headers:{
       'Content-Type':'application/json',...(session ? {Authorization:'Bearer '+session.access_token} : {}),
     },body:JSON.stringify({action:'author',id,language,operation,...fields})});
     if (!response.ok) throw Error('Unavailable');
     return response.json();
   }
-  const key = ['mimAuthor',id,user?.id,language];
+  const key = ['mimAuthor',id,user?.id,language,mobileId,management];
   const profile = useQuery({queryKey:key,queryFn:()=>request('read'),retry:false,
     refetchOnMount:'always',refetchOnWindowFocus:'always',gcTime:0,refetchInterval:30000});
   const data = profile.data;

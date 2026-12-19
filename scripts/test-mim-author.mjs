@@ -218,3 +218,31 @@ test('gallery and fan support respect the author settings and keep the recipient
   assert.equal(await b.run(checkout,user),null);
   assert.deepEqual(b.writes,[]);
 });
+
+import { readPublicAuthor } from '../supabase/functions/public-mim/publication.js';
+
+test('anonymous reader gets the opted-in profile in the edition language without contact credentials',async()=>{
+  const options={enabled:true,links:false,gallery:false};
+  const book={id:'book',created_by_id:'owner',appearance:{mimAuthor:options}};
+  const db={from(table){
+    return {select(){return this;},neq(){return this;},or(){return this;},
+      eq(k,v){
+        if(table==='member_profile')assert.deepEqual([k,v],['auth_user_id','owner']);
+        if(k==='mobile_public_id')assert.equal(v,'MOB-123');
+        return this;
+      },
+      maybeSingle(){return {data:table==='dossier'?book:profile};}};
+  }};
+  const read=lang=>readPublicAuthor(db,'MOB-123',lang);
+  const result=await read('fr');
+  assert.equal(result.name,'Plume');
+  assert.equal(result.bio,'Français');
+  assert.equal((await read('en')).bio,'English');
+  assert.deepEqual(result.links,[]);
+  assert.deepEqual(result.images,[]);
+  assert.doesNotMatch(JSON.stringify(result),/private@example|user_email|created_by_id|profile_translations/);
+  options.bio=false;
+  assert.equal((await read('fr')).bio,undefined);
+  options.enabled=false;
+  assert.equal(await read('fr'),null);
+});

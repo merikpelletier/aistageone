@@ -1,21 +1,10 @@
 import { checked } from './mim.js';
-import { authorOptions, publicLinks, webUrl } from '../src/lib/mimAuthor.js';
-import { publicProfile } from '../src/lib/memberProfileTranslations.js';
+import { authorOptions, webUrl } from '../src/lib/mimAuthor.js';
+import { readerProfile } from '../supabase/functions/public-mim/profile.js';
+export { readerProfile };
 
 const published = query => query.eq('status','published')
   .or('publish_until.is.null,publish_until.gt.' + new Date().toISOString());
-
-export function readerProfile(row, options, language) {
-  const profile = publicProfile(row, language === 'fr' ? 'fr' : 'en');
-  return {
-    name: profile.display_name || '', avatar: webUrl(profile.avatar_url),
-    title: options.bio ? profile.title : undefined,
-    images: options.gallery && Array.isArray(profile.images) ? profile.images.map(webUrl).filter(Boolean).slice(0,6) : [],
-    bio: options.bio ? profile.bio : undefined,
-    links: options.links ? publicLinks(profile.links) : [],
-    publicationLinks: publicLinks(options.publicationLinks),
-  };
-}
 
 // Salons identifies a member by member_<email>. Its existing read and
 // mark-as-read policies require a session owned by the recipient. An inactive
