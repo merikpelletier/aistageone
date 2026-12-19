@@ -49,3 +49,19 @@ test('contact configuration and intake stay isolated by property',()=>{
   for(const p of DIGITAL_PROPERTIES){const contact=defaultPropertyLanding(p.key).sections.find(s=>s.section_key==='contact');assert.ok(contact.is_active&&contact.fr_content.title);const row=propertyContactPayload(p.key,{name:' Test ',email:'test@example.com',subject:'Question',company:'Example',message:'Hello'});assert.equal(row.role_interest,contactMarker(p.key));assert.equal(row.name,'Test');assert.deepEqual(readPropertyContact(row),{subject:'Question',company:'Example',message:'Hello'});}
   assert.throws(()=>propertyContactPayload('unknown',{name:'A',email:'a@b.co',subject:'x',message:'x'}));assert.throws(()=>propertyContactPayload('sckript',{name:'A',email:'invalid',subject:'x',message:'x'}));
 });
+
+import { mimSections, missingMimSections } from '../src/lib/mimLanding.js';
+import { localizeLandingRecord } from '../src/lib/landingFrench.js';
+test('official MIM sections start hidden, bilingual and never overwrite an existing edition',()=>{
+  assert.deepEqual(missingMimSections([],''),mimSections);
+  for(const property of DIGITAL_PROPERTIES) assert.deepEqual(missingMimSections([],property.key),[]);
+  assert.deepEqual(missingMimSections([{section_key:'mim',title:'Custom'}],''),[mimSections[1]]);
+  assert.deepEqual(missingMimSections(mimSections,''),[]);
+  for(const section of mimSections){
+    assert.equal(section.is_active,false);
+    const fr=localizeLandingRecord(section,'fr');
+    assert.equal(fr.title,section.fr_content.title);
+    assert.notEqual(fr.body,section.body);
+    assert.equal(fr.button_1_url,'#pre-register');
+  }
+});

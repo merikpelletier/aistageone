@@ -1,3 +1,4 @@
+import { mimSections } from '@/lib/mimLanding';
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Play, Users, PenTool, Code2, Handshake } from 'lucide-react';
@@ -198,6 +199,7 @@ export default function PrelaunchLanding({ propertyKey = '' }) {
     hero && { key: 'hero', order: hero.sort_order ?? 10 },
     pillarsSection && { key: 'pillars', order: pillarsSection.sort_order ?? 20 },
     studio && { key: 'studio', order: studio.sort_order ?? 30 },
+    ...mimSections.map(({section_key:key,sort_order})=>!property && byKey[key]?.is_active && {key,order:byKey[key].sort_order ?? sort_order}),
     joinCast && { key: 'join_cast', order: joinCast.sort_order ?? 40 },
     !property && forms && { key: 'forms', order: forms.sort_order ?? 50 },
     contact && { key: 'contact', order: contact.sort_order ?? 90 },
@@ -320,6 +322,25 @@ export default function PrelaunchLanding({ propertyKey = '' }) {
     if (key === 'hero') return renderHero();
     if (key === 'pillars') return renderPillars();
     if (key === 'studio') return renderStudio();
+    if (mimSections.some(row=>row.section_key===key)) {
+      const item=byKey[key];
+      return <section key={key} id={key} className="scroll-mt-16 border-b border-white/10 bg-[#0b1114]">
+        <div className={'mx-auto grid max-w-[1500px] items-center gap-9 px-5 py-14 md:px-8 lg:py-20 '+(item.media_url?'lg:grid-cols-2':'')}>
+          <div className="max-w-3xl">
+            {item.eyebrow && <p className="text-xs font-black uppercase tracking-[.25em] text-[#7ec7c1]">{item.eyebrow}</p>}
+            <h2 className="mt-4 break-words text-3xl font-black uppercase leading-tight md:text-5xl">{item.title}</h2>
+            {item.subtitle && <p className="mt-4 text-lg font-bold text-[#e0c17e]">{item.subtitle}</p>}
+            {item.body && <p className="mt-4 whitespace-pre-line leading-7 text-white/75">{item.body}</p>}
+            <div className="mt-6 flex flex-wrap gap-3">{[1,2].map(i=>{
+              const url=item['button_'+i+'_url'];
+              if(url==='#pre-register' && (!forms || !preRegister))return null;
+              return <CTA key={i} url={url} label={item['button_'+i+'_label']}/>;
+            })}</div>
+          </div>
+          {item.media_url && <div className={'aspect-video overflow-hidden '+(key==='microcommunities'?'lg:order-first':'')}><Media item={item}/></div>}
+        </div>
+      </section>;
+    }
     if (key === 'join_cast') return renderJoinCast();
     if (key === 'forms') return renderForms();
     if (key === 'contact') return <PropertyContact key={propertyKey} propertyKey={propertyKey} contact={contact} t={t}/>;

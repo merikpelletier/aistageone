@@ -1,3 +1,4 @@
+import { mimSections, missingMimSections } from '@/lib/mimLanding';
 import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44, supabase } from '@/api/base44Client';
@@ -11,7 +12,10 @@ const input = 'w-full border border-white/15 bg-black px-3 py-2 text-sm text-whi
 const btn = 'border border-white/25 bg-white px-3 py-2 text-xs font-black uppercase tracking-wider text-black disabled:opacity-50';
 const darkBtn = 'border border-white/20 bg-black px-3 py-2 text-xs font-black uppercase tracking-wider text-white disabled:opacity-50';
 
+const mimKeys = mimSections.map(row=>row.section_key);
 const SECTION_HELP = {
+  mim: 'MIM — Independent multimedia publications.',
+  microcommunities: 'Microcommunautés — Discussion groups around a publication.',
   header: 'Brand, desktop private-preview button and mobile login button.',
   hero: 'Main hero content and background media.',
   hero_note: 'Small access note displayed below the hero buttons.',
@@ -141,12 +145,12 @@ function SectionEditor({ section, onSaved, onMove }) {
   };
 
   const showEyebrow = !['contact','header','hero_note','pillars_section','studio_preview','forms','pre_register_fields','join_team_fields','footer'].includes(key);
-  const showMedia = ['hero','studio','join_cast'].includes(key);
+  const showMedia = ['hero','studio','join_cast',...mimKeys].includes(key);
   const showBody = !['header','hero_note','pillars_section','studio_preview','forms','pre_register_fields'].includes(key);
-  const showButtons = ['header','hero','studio','join_cast','pre_register','join_team','join_team_fields','contact'].includes(key);
+  const showButtons = ['header','hero','studio','join_cast',...mimKeys,'pre_register','join_team','join_team_fields','contact'].includes(key);
   const showSubtitle = !['header','hero_note','pillars_section','studio_preview','forms','footer'].includes(key);
 
-  return <div className="border border-white/15 bg-neutral-950 p-4">
+  return <div id={'edit-'+key} className="scroll-mt-24 border border-white/15 bg-neutral-950 p-4">
     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div>
         <div className="text-[10px] font-black uppercase tracking-widest text-teal-300">{key.replaceAll('_',' ')}</div>
@@ -267,7 +271,7 @@ function FrenchLandingEditor({ record, kind, onSaved }) {
   const fields = isSection ? ['eyebrow','title','subtitle','body','button_1_label','button_2_label'] : ['title','body','link_label'];
   if (isSection && ['pre_register','join_team'].includes(record.section_key)) fields.push('button_1_url','button_2_url');
   const names = {eyebrow:'Sur-titre',title:'Titre',subtitle:'Sous-titre',body:'Description',button_1_label:'Bouton 1',button_2_label:'Bouton 2',button_1_url:'Message de réussite',button_2_url:'Message d’erreur',link_label:'Libellé du lien'};
-  const hasMedia = isSection ? ['hero','studio','join_cast'].includes(record.section_key) : ['pillars','studio_tools','join_cast_roles'].includes(record.section_key);
+  const hasMedia = isSection ? ['hero','studio','join_cast',...mimKeys].includes(record.section_key) : ['pillars','studio_tools','join_cast_roles'].includes(record.section_key);
   const set = (key,value) => setForm(previous=>({...previous,[key]:value}));
   const table = isSection ? 'landing_sections' : 'landing_section_items';
   const writeQueue = React.useRef(Promise.resolve());
@@ -298,11 +302,11 @@ function FrenchLandingEditor({ record, kind, onSaved }) {
     setForm(previous => ({ ...previous, ...patch }));
     return persist(patch, true);
   };
-  return <div className="border border-white/15 bg-neutral-950 p-4">
-    <p className="text-xs font-black uppercase tracking-widest text-teal-300">{record.section_key.replaceAll('_',' ')}</p>
+  return <div id={isSection?'edit-'+record.section_key:undefined} className="scroll-mt-24 border border-white/15 bg-neutral-950 p-4">
+    <p className="text-xs font-black uppercase tracking-widest text-teal-300">{record.section_key==='microcommunities'?'Microcommunautés':record.section_key.replaceAll('_',' ')}</p>
     <p className="mb-4 mt-1 text-sm text-white/60">{record.title}</p>
     <div className="grid gap-3 md:grid-cols-2">
-      {fields.filter(key=>typeof record[key]==='string' && record[key]).map(key=><Field key={key} label={names[key]} className={key==='body'?'md:col-span-2':''}>
+      {fields.filter(key=>mimKeys.includes(record.section_key) || (typeof record[key]==='string' && record[key])).map(key=><Field key={key} label={names[key]} className={key==='body'?'md:col-span-2':''}>
         {key==='body'
           ? <textarea rows="3" className={input} value={form[key] ?? ''} placeholder={translateLanding(record[key],'fr')} onChange={e=>set(key,e.target.value)}/>
           : <input className={input} value={form[key] ?? ''} placeholder={translateLanding(record[key],'fr')} onChange={e=>set(key,e.target.value)}/>}
@@ -369,7 +373,22 @@ function LandingAdmin({propertyKey=''}) {
   const [guestEmail, setGuestEmail] = useState('');
   const [accessMessage, setAccessMessage] = useState('');
 
+  const [mimError,setMimError]=useState('');
   const { data: sections = [], isLoading: sectionsLoading, error: sectionsError } = useQuery({ queryKey:['admin-prelaunch-sections',propertyKey], queryFn: async()=>{ const {data,error}=await scopeLandingQuery(supabase.from('landing_sections').select('*'),propertyKey).order('sort_order'); if(error) throw error; return unScopeLandingRecords(data||[],propertyKey); }});
+  React.useEffect(()=>{
+    if (propertyKey || sectionsLoading || sectionsError) return;
+    const missing=missingMimSections(sections,propertyKey);
+    if (!missing.length) return;
+    let active=true;
+    const setup=async()=>{
+      const {error}=await supabase.from('landing_sections').upsert(missing,{onConflict:'section_key',ignoreDuplicates:true});
+      if (!active) return;
+      setMimError(error?.message || '');
+      if (!error) qc.invalidateQueries({queryKey:['admin-prelaunch-sections',propertyKey]});
+    };
+    setup().catch(error=>{if(active)setMimError(error.message);});
+    return ()=>{active=false;};
+  },[propertyKey,sectionsLoading,sectionsError,sections,qc]);
   const initialize = async()=>{setInitializing(true);try{
     const defaults=defaultPropertyLanding(propertyKey);
     const scoped=row=>({...row,fr_content:row.fr_content ?? {},section_key:scopeSectionKey(propertyKey,row.section_key)});
@@ -454,6 +473,13 @@ function LandingAdmin({propertyKey=''}) {
         <a href={'/LandingPreview?lang='+contentLanguage+(property?'&property='+propertyKey:'')} target="_blank" rel="noreferrer" className={`${darkBtn} ml-auto`}>Prévisualiser <ExternalLink size={13} className="inline"/></a>
       </div>
       <div className="border border-teal-300/20 bg-teal-300/[.04] p-4 text-sm text-white/70">Everything visible on the pre-launch landing is controlled here. Media can be uploaded directly from the admin; the public URL is filled automatically, while manual URLs remain available.</div>
+      {!property && <div className="flex flex-wrap items-center gap-3">
+        {mimKeys.map(key=><button type="button" className={darkBtn} key={key} onClick={()=>document.getElementById('edit-'+key)?.scrollIntoView({block:'start'})}>
+          {key==='mim'?'MIM':contentLanguage==='fr'?'Microcommunautés':'Microcommunities'}
+        </button>)}
+        {contentLanguage==='fr' && <span className="text-xs text-white/65">Visibilité et ordre communs aux deux langues, réglables dans English — Original.</span>}
+        {mimError && <p role="alert">{mimError}</p>}
+      </div>}
       <section>{property && <BrandThemeEditor property={property} record={sections.find(s=>s.section_key==='brand_theme')} onSaved={refreshAll}/>}<h3 className="mb-3 text-xl font-black uppercase">Page sections</h3><div className="space-y-4">{sections.filter(s=>s.section_key!=='brand_theme').map(s=>contentLanguage==='fr' ? <FrenchLandingEditor key={s.id} record={s} kind="section" onSaved={refreshAll}/> : <SectionEditor key={s.id} section={s} onSaved={refreshAll} onMove={moveSection}/>)}</div></section>
       {contentLanguage==='en' && <NewItem onCreated={refreshAll} propertyKey={propertyKey}/>}
       {Object.entries(grouped).map(([key,list])=><section key={key}><h3 className="mb-3 text-xl font-black uppercase">{key.replaceAll('_',' ')}</h3><div className="grid gap-3 xl:grid-cols-2">{list.map(i=>contentLanguage==='fr' ? <FrenchLandingEditor key={i.id} record={i} kind="item" onSaved={refreshAll}/> : <ItemEditor key={i.id} item={i} onSaved={refreshAll} onDelete={deleteItem} onMove={moveItem}/>)}</div></section>)}
