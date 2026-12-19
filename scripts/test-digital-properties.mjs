@@ -86,3 +86,15 @@ test('MIM and microcommunity posters render independently in both languages with
     assert.equal(mimLandingMedia(section,'fr'),null);
   }
 });
+
+import { landingMediaDraft } from '../src/lib/mimLanding.js';
+test('MIM image editors recover older posters into a single editable image in either language',()=>{
+  const source={section_key:'microcommunities',media_type:'image',poster_url:'en.png',fr_content:{poster_url:'fr.png'}};
+  assert.equal(landingMediaDraft(source).media_url,'en.png');
+  assert.equal(landingMediaDraft(source,true).media_url,'fr.png');
+  assert.equal(landingMediaDraft(source).poster_url,'');
+  assert.equal(landingMediaDraft({...source,media_url:'primary.png'}).media_url,'primary.png');
+  assert.equal(landingMediaDraft({...source,media_type:'video'}).poster_url,'en.png');
+  assert.equal(landingMediaDraft({...source,section_key:'hero'}).poster_url,'en.png');
+  assert.equal(source.poster_url,'en.png');
+});

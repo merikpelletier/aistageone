@@ -34,3 +34,10 @@ export function mimLandingMedia(item, language) {
   if (item.media_url?.trim()) return poster ? {...item, poster_url:poster} : item;
   return poster ? {...item, media_type:'image', media_url:poster} : null;
 }
+
+export function landingMediaDraft(record, french=false) {
+  const draft = french ? record.fr_content || {} : record;
+  if (!mimSections.some(row=>row.section_key===record.section_key)) return draft;
+  if ((draft.media_type || record.media_type || 'image') !== 'image' || !draft.poster_url) return draft;
+  return {...draft,media_url:draft.media_url || draft.poster_url,poster_url:''};
+}

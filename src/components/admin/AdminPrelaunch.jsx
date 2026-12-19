@@ -1,4 +1,4 @@
-import { mimSections, missingMimSections } from '@/lib/mimLanding';
+import { mimSections, missingMimSections, landingMediaDraft } from '@/lib/mimLanding';
 import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44, supabase } from '@/api/base44Client';
@@ -107,7 +107,9 @@ function MediaUrlEditor({ label, value, onChange, accept = 'image/*,video/*', up
 }
 
 function SectionEditor({ section, onSaved, onMove }) {
-  const [form, setForm] = useState(section);
+  const [form, setForm] = useState(()=>landingMediaDraft(section));
+  const isMim = mimKeys.includes(section.section_key);
+  const video = ['video','background_video'].includes(form.media_type);
   const [saving, setSaving] = useState(false);
   const key = form.section_key;
 
@@ -179,16 +181,16 @@ function SectionEditor({ section, onSaved, onMove }) {
       {showMedia && <>
         <Field label="Media type"><select className={input} value={form.media_type || 'image'} onChange={e=>setForm({...form,media_type:e.target.value})}><option value="image">Image</option><option value="video">Video</option><option value="background_video">Background video</option><option value="embed">Embed</option></select></Field>
         <MediaUrlEditor
-          label="Media URL"
+          label={isMim && (form.media_type || 'image')==='image' ? 'Image' : 'Media URL'}
           value={form.media_url}
           onChange={url=>setForm(v=>({...v,media_url:url}))}
           accept="image/*,video/*"
           previewKind={form.media_type === 'video' || form.media_type === 'background_video' ? 'video' : form.media_type === 'image' ? 'image' : 'auto'}
           onFileUploaded={file=>setForm(v=>({...v, media_type: file.type?.startsWith('video/') ? (v.media_type === 'background_video' ? 'background_video' : 'video') : 'image'}))}
         />
-        <div className="md:col-span-2">
+        {(!isMim || video) && <div className="md:col-span-2">
           <MediaUrlEditor label="Video poster URL" value={form.poster_url} onChange={url=>setForm(v=>({...v,poster_url:url}))} accept="image/*" uploadLabel="Upload poster" previewKind="image"/>
-        </div>
+        </div>}
       </>}
     </div>
     <button disabled={saving} onClick={save} className={`${btn} mt-4 inline-flex items-center gap-2`}><Save size={14}/>{saving ? 'Saving…' : 'Save section'}</button>
@@ -264,7 +266,9 @@ function ItemEditor({ item, onSaved, onDelete, onMove }) {
 
 
 function FrenchLandingEditor({ record, kind, onSaved }) {
-  const [form, setForm] = useState(record.fr_content || {});
+  const [form, setForm] = useState(()=>landingMediaDraft(record,true));
+  const isMim = kind==='section' && mimKeys.includes(record.section_key);
+  const video = ['video','background_video'].includes(form.media_type || record.media_type);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const isSection = kind === 'section';
@@ -315,8 +319,8 @@ function FrenchLandingEditor({ record, kind, onSaved }) {
         <Field label="Type de média français"><select className={input} value={form.media_type || record.media_type || 'image'} onChange={e=>set('media_type',e.target.value)}>
           <option value="image">Image</option><option value="video">Vidéo</option>{isSection && <option value="background_video">Vidéo de fond</option>}<option value="embed">Intégration</option>
         </select></Field>
-        <MediaUrlEditor label="Image / vidéo française" value={form.media_url || ''} onChange={v=>set('media_url',v)} accept="image/*,video/*" uploadLabel="Téléverser un média français" previewKind={form.media_type || record.media_type || 'auto'} onUploadComplete={(url,file)=>saveUploadedMedia({media_url:url,media_type:(file.type?.startsWith('video/') || /\.(mp4|mov|webm|m4v|mkv|avi|mpeg|mpg|3gp|mxf)$/i.test(file.name || '') || /\/manifest\/video\.m3u8(?:\?|$)/i.test(url)) ? (isSection && (form.media_type || record.media_type) === 'background_video' ? 'background_video' : 'video') : 'image'})}/>
-        <div className="md:col-span-2"><MediaUrlEditor label="Affiche vidéo française" value={form.poster_url || ''} onChange={v=>set('poster_url',v)} accept="image/*" uploadLabel="Téléverser une affiche" previewKind="image" onUploadComplete={url=>saveUploadedMedia({poster_url:url})}/></div>
+        <MediaUrlEditor label={isMim && !video ? "Média français" : "Image / vidéo française"} value={form.media_url || ''} onChange={v=>set('media_url',v)} accept="image/*,video/*" uploadLabel="Téléverser un média français" previewKind={form.media_type || record.media_type || 'auto'} onUploadComplete={(url,file)=>saveUploadedMedia({media_url:url,media_type:(file.type?.startsWith('video/') || /\.(mp4|mov|webm|m4v|mkv|avi|mpeg|mpg|3gp|mxf)$/i.test(file.name || '') || /\/manifest\/video\.m3u8(?:\?|$)/i.test(url)) ? (isSection && (form.media_type || record.media_type) === 'background_video' ? 'background_video' : 'video') : 'image'})}/>
+        {(!isMim || video) && <div className="md:col-span-2"><MediaUrlEditor label="Affiche vidéo française" value={form.poster_url || ''} onChange={v=>set('poster_url',v)} accept="image/*" uploadLabel="Téléverser une affiche" previewKind="image" onUploadComplete={url=>saveUploadedMedia({poster_url:url})}/></div>}
       </>}
     </div>
     <p className="mt-3 text-xs text-white/45">Les champs vides conservent le contenu original ou la traduction proposée. La version anglaise reste intacte.</p>
