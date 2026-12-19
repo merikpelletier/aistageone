@@ -1,4 +1,4 @@
-import { mimSections } from '@/lib/mimLanding';
+import { mimSections, mimLandingMedia } from '@/lib/mimLanding';
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Play, Users, PenTool, Code2, Handshake } from 'lucide-react';
@@ -324,8 +324,9 @@ export default function PrelaunchLanding({ propertyKey = '' }) {
     if (key === 'studio') return renderStudio();
     if (mimSections.some(row=>row.section_key===key)) {
       const item=byKey[key];
+      const media=mimLandingMedia(item,pageLanguage);
       return <section key={key} id={key} className="scroll-mt-16 border-b border-white/10 bg-[#0b1114]">
-        <div className={'mx-auto grid max-w-[1500px] items-center gap-9 px-5 py-14 md:px-8 lg:py-20 '+(item.media_url?'lg:grid-cols-2':'')}>
+        <div className={'mx-auto grid max-w-[1500px] items-center gap-9 px-5 py-14 md:px-8 lg:py-20 '+(media?'lg:grid-cols-2':'')}>
           <div className="max-w-3xl">
             {item.eyebrow && <p className="text-xs font-black uppercase tracking-[.25em] text-[#7ec7c1]">{item.eyebrow}</p>}
             <h2 className="mt-4 break-words text-3xl font-black uppercase leading-tight md:text-5xl">{item.title}</h2>
@@ -337,7 +338,7 @@ export default function PrelaunchLanding({ propertyKey = '' }) {
               return <CTA key={i} url={url} label={item['button_'+i+'_label']}/>;
             })}</div>
           </div>
-          {item.media_url && <div className={'aspect-video overflow-hidden '+(key==='microcommunities'?'lg:order-first':'')}><Media item={item}/></div>}
+          {media && <div className={'aspect-video overflow-hidden '+(key==='microcommunities'?'lg:order-first':'')}><Media item={media}/></div>}
         </div>
       </section>;
     }

@@ -65,3 +65,24 @@ test('official MIM sections start hidden, bilingual and never overwrite an exist
     assert.equal(fr.button_1_url,'#pre-register');
   }
 });
+
+import { mimLandingMedia } from '../src/lib/mimLanding.js';
+test('MIM and microcommunity posters render independently in both languages without replacing primary media',()=>{
+  for(const section of mimSections){
+    const item={...section,media_url:null,poster_url:'poster.png'};
+    for(const language of ['en','fr']){
+      const media=mimLandingMedia(localizeLandingRecord(item,language),language);
+      assert.equal(media.media_url,'poster.png');
+      assert.equal(media.media_type,'image');
+    }
+    const localized={...item,fr_content:{poster_url:'fr.png'}};
+    assert.equal(mimLandingMedia(localized,'fr').media_url,'fr.png');
+    assert.equal(mimLandingMedia(localized,'en').media_url,'poster.png');
+    const video=mimLandingMedia({...localized,media_type:'video',media_url:'movie.mp4'},'fr');
+    assert.equal(video.media_type,'video');
+    assert.equal(video.media_url,'movie.mp4');
+    assert.equal(video.poster_url,'fr.png');
+    assert.equal(mimLandingMedia({...item,media_url:'photo.jpg'},'en').media_url,'photo.jpg');
+    assert.equal(mimLandingMedia(section,'fr'),null);
+  }
+});

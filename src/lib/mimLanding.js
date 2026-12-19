@@ -27,3 +27,10 @@ export function missingMimSections(rows, propertyKey) {
   if (propertyKey) return [];
   return mimSections.filter(section => !rows.some(row => row.section_key === section.section_key));
 }
+
+// An image uploaded as a poster can stand alone until a primary media file is selected.
+export function mimLandingMedia(item, language) {
+  const poster = (language === 'fr' && item.fr_content?.poster_url?.trim()) || item.poster_url?.trim();
+  if (item.media_url?.trim()) return poster ? {...item, poster_url:poster} : item;
+  return poster ? {...item, media_type:'image', media_url:poster} : null;
+}
