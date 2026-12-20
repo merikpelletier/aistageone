@@ -142,7 +142,7 @@ function BlockPlayerLoader({ episodePageId, dossierId, onPlay, blockIds }) {
   return null;
 }
 
-export default function DossierViewer({ pages, onClose, onAuthor, onGroup, onCopy, readerId, copySerial, dossier, external = false }) {
+export default function DossierViewer({ initialPosition, readerLocations=[], onPosition, pages, onClose, onAuthor, onGroup, onCopy, readerId, copySerial, dossier, external = false }) {
   const { userEmail, savedUrls, saveToVault } = useVault();
   const { setAppContext } = useAppContext();
   const t = useStudioTranslation();
@@ -175,8 +175,12 @@ export default function DossierViewer({ pages, onClose, onAuthor, onGroup, onCop
   const novelAppearance = isNovelDossier
     ? (resolveAppearance(dossier?.appearance) || resolveAppearance({ preset: 'novel_midnight' }))
     : null;
-  const [currentPage, setCurrentPage] = useState(0);
-  const [novelRenderedPageCounts, setNovelRenderedPageCounts] = useState({});
+  const [currentPage, setCurrentPage] = useState(()=>initialPosition?Math.max(0,filteredPages.findIndex(p=>p.id===initialPosition.chapter)):0);
+  const [novelRenderedPageCounts, setNovelRenderedPageCounts] = useState(()=>{
+    const counts={};
+    for(const item of readerLocations)counts[item.chapter]=item.sheet+1;
+    return counts;
+  });
   const continuousAudioRef = useRef(null);
   const continuousAudioQueueRef = useRef([]);
   const continuousAudioIndexRef = useRef(0);
@@ -288,8 +292,8 @@ export default function DossierViewer({ pages, onClose, onAuthor, onGroup, onCop
     });
   }, [currentPage, dossier?.title, filteredPages.length]);
   const [showIndex, setShowIndex] = useState(false);
-  const [sheet,setSheet]=useState({chapter:null,index:0});
-  const [jumpTarget,setJumpTarget]=useState(null);
+  const [sheet,setSheet]=useState({chapter:initialPosition?.chapter,index:initialPosition?.sheet||0});
+  const [jumpTarget,setJumpTarget]=useState(()=>initialPosition?{chapterId:initialPosition.chapter,pageIndex:initialPosition.sheet,token:0}:null);
   const [unread,setUnread]=useState(0);
   const onSheet=useCallback((chapter,index)=>setSheet({chapter,index}),[]);
   const menuLabel=external ? t('mim.reader.menu',{fr:'Menu du lecteur',en:'Reader menu'}) : null;
@@ -365,18 +369,11 @@ export default function DossierViewer({ pages, onClose, onAuthor, onGroup, onCop
   }, [currentPage,showIndex,external]);
 
   const page = filteredPages[currentPage] || filteredPages[0];
-  const readerLocations=React.useMemo(()=>external?pages.flatMap((p,i)=>{
-    if(p.is_hidden_from_public || p.page_type==='index')return [];
-    const count=isNovelDossier && p.page_type==='text'?Math.max(1,parseNovelBookContent(p.content||'').length):1;
-    return Array.from({length:count},(_,index)=>({
-      key:JSON.stringify([p.id,index]),chapter:p.id,sheet:index,
-      label:(p.title||p.episode_title||t('mim.page',{fr:'Page',en:'Page'})+' '+(i+1))+(count>1?' · '+(index+1)+'/'+count:''),
-    }));
-  }):[],[external,pages,isNovelDossier]);
   useEffect(()=>{
     if(jumpTarget && jumpTarget.chapterId!==page?.id) setJumpTarget(null);
   },[page?.id,jumpTarget]);
-  const readerLocation=readerLocations.find(x=>x.chapter===page?.id&&x.sheet===(sheet.chapter===page?.id?sheet.index:0))||readerLocations[0];
+  const activeLocation=readerLocations.find(x=>x.chapter===page?.id&&x.sheet===(sheet.chapter===page?.id?sheet.index:0));
+  const readerLocation=activeLocation||readerLocations[0];
   const stopOriginal=()=>{
     stopContinuousNovelNarration();
     containerRef.current?.querySelectorAll('audio,video').forEach(media=>media.pause());
@@ -1080,7 +1077,7 @@ export default function DossierViewer({ pages, onClose, onAuthor, onGroup, onCop
 
       {external && readerId && copySerial && readerLocation && <MimReaderMenu musicSettings={dossier?.appearance?.mimMusic} title={dossier?.title}
         key={copySerial} open={showIndex} setOpen={setShowIndex} id={readerId} serial={copySerial}
-        locations={readerLocations} location={readerLocation} navigate={navigateToSheet} stopOriginal={stopOriginal} onCount={setUnread}
+        locations={readerLocations} location={readerLocation} activeLocation={activeLocation} onPosition={onPosition} navigate={navigateToSheet} stopOriginal={stopOriginal} onCount={setUnread}
         onCover={onClose} onCopy={onCopy} onGroup={onGroup} onAuthor={onAuthor}>
         {showIndex && contentsList()}
       </MimReaderMenu>}

@@ -8,7 +8,7 @@ import { guestName } from '../../../supabase/functions/public-mim/nickname.js';
 export async function copyRequest(id,action,fields={}) {
   const {data:{session}}=await supabase.auth.getSession();
   const response=await fetch('/api/mim-reader/'+encodeURIComponent(id),{
-    method:'POST',cache:'no-store',credentials:'same-origin',
+    method:'POST',cache:'no-store',credentials:'same-origin',keepalive:fields.data?.op==='position',
     headers:{'Content-Type':'application/json',...(session?{Authorization:'Bearer '+session.access_token}:{})},
     body:JSON.stringify({action,...fields}),
   });

@@ -1,3 +1,4 @@
+import {mimLocations,findPosition} from '@/lib/mimLocations';
 import { authorOptions } from '@/lib/mimAuthor';
 import MimCopy, { copyRequest } from './MimCopy';
 import { isPublicMim } from '@/lib/mimDistribution';
@@ -49,7 +50,9 @@ async function loadDossier(id, authenticated) {
   const response=await copyRequest(id,'open');
   if (!response) return null;
   const {copy}=response;
-  if (response.dossier) return {dossier:response.dossier,copy,...splitDossierPages(response.pages)};
+  const position=copy ? await copyRequest(id,'tools',{serial:copy.serial,data:{op:'resume'}})
+    .then(result=>result.position).catch(()=>undefined) : null;
+  if (response.dossier) return {dossier:response.dossier,copy,position,...splitDossierPages(response.pages)};
   if (!authenticated) return null;
   const { data: dossier, error } = await supabase.from('dossier')
     .select('id,category,class,title,mobile_app_name,mobile_icon_192,subtitle,description,author_name,cover_image,cover_image_landscape,cover_video,cover_video_landscape,hide_text_on_cover,content_rating,access_level,access_model,commercial_access_required,adult_age_gate_required,adult_warning_page_required,default_language,original_language,product_placements,appearance')
@@ -67,7 +70,7 @@ async function loadDossier(id, authenticated) {
   if (!copy) query=query.eq('page_type','editorial_presentation');
   const {data:pages,error:pageError}=await query;
   if (pageError) throw pageError;
-  return { dossier, copy, ...splitDossierPages(pages || []) };
+  return { dossier, copy, position, ...splitDossierPages(pages || []) };
 }
 
 export default function MobileDossierPlayer() {
@@ -142,6 +145,11 @@ export default function MobileDossierPlayer() {
       icons.forEach(item=>item.remove());
     };
   },[mobileId,data?.dossier?.id,user?.id,isAuthenticated]);
+  const pageLabel=t('mim.page',{fr:'Page',en:'Page'});
+  const locations=React.useMemo(()=>data?.pages?.length?mimLocations(data.pages,data.dossier,pageLabel):[],[data,pageLabel]);
+  const last=React.useRef(null);
+  const position=last.current?.copy===data?.copy && data?.copy ? last.current.position : data?.position;
+  const resume=findPosition(locations,position);
   if(isLoadingAuth||isLoading)return <main className="min-h-[100dvh] bg-black text-white grid place-items-center"><Loader2 className="animate-spin" /></main>;
   if(error||!data?.dossier)return <main className="min-h-[100dvh] bg-black text-white grid place-items-center p-6 text-center">
     <div className="max-w-md">
@@ -159,16 +167,16 @@ export default function MobileDossierPlayer() {
   const appearance=resolveAppearance(currentDossier.appearance);
   const activeCoverVideo=isLandscape?(currentDossier.cover_video_landscape||currentDossier.cover_video):currentDossier.cover_video;
   const activeCoverImage=isLandscape?(currentDossier.cover_image_landscape||currentDossier.cover_image):currentDossier.cover_image;
-  const openDossier=()=>{
+  const openDossier=(start=resume)=>{
     if(!data.copy) return setShowCopy(true);
-    if(data.pages.length&&!reading){setReading(true);recordDossierView(currentDossier.id);}
+    if(data.pages.length&&!reading){setReading({start});recordDossierView(currentDossier.id);}
   };
   const refreshCopy=async start=>{
     const next=await refetch({throwOnError:true});
     if(start && !next.data?.copy) throw Error('session');
     setShowCopy(false);
     if(!start) setReading(false);
-    if(start && next.data?.pages.length){setReading(true);recordDossierView(currentDossier.id);}
+    if(start && next.data?.pages.length){setReading({start:findPosition(mimLocations(next.data.pages,next.data.dossier,pageLabel),next.data.position)});recordDossierView(currentDossier.id);}
   };
   return <main className={`fixed inset-0 bg-black text-white ${appearance ? 'dossier-themed' : ''}`} style={appearanceStyle(appearance)}>
     {showCopy && <MimCopy key={'copy-'+mobileId} id={mobileId} title={currentDossier.title} copy={data.copy}
@@ -177,7 +185,7 @@ export default function MobileDossierPlayer() {
     {hasAuthor && authorOpen && <MimAuthorPanel key={`author-${currentDossier.id}`} id={currentDossier.id} mobileId={mobileId} initialGroup={authorOpen==='group'} user={user} onClose={()=>setAuthorOpen(false)}/>}
     {data.editorial && editorialOpen && <DossierEditorialPresentation open onOpenChange={setEditorialOpen} dossier={currentDossier} page={data.editorial} />}
     {!reading && <MimDistribution key={'distribution-'+mobileId} id={mobileId} book={currentDossier}/>}
-    {!reading && <motion.div key={currentDossier.id} initial={{opacity:0}} animate={{opacity:1}} className="absolute inset-0 bg-black" style={appearanceStyle(appearance)} onClick={openDossier}>
+    {!reading && <motion.div key={currentDossier.id} initial={{opacity:0}} animate={{opacity:1}} className="absolute inset-0 bg-black" style={appearanceStyle(appearance)} onClick={()=>openDossier()}>
       {activeCoverVideo?<video src={activeCoverVideo} autoPlay loop muted playsInline className="absolute inset-0 w-full h-full object-contain"/>:activeCoverImage?<img src={activeCoverImage} alt="" className="absolute inset-0 w-full h-full object-contain"/>:null}
       {(currentDossier.content_rating||currentDossier.default_language||currentDossier.original_language)&&<div className="absolute top-[60px] right-4 z-[60] flex items-center gap-2 lg:top-5 lg:right-[calc(50%-330px)] lg:gap-1.5">
         {currentDossier.content_rating&&<div className="dossier-cover-badge min-w-[52px] h-9 px-3 flex items-center justify-center border border-white bg-black text-white text-xs font-black tracking-[0.12em] uppercase lg:min-w-[44px] lg:h-8 lg:px-2 lg:text-[10px]">{currentDossier.content_rating==='all'?t('All','ALL'):currentDossier.content_rating}</div>}
@@ -189,16 +197,21 @@ export default function MobileDossierPlayer() {
         {currentDossier.author_name&&<motion.p initial={{y:20,opacity:0}} animate={{y:0,opacity:1}} transition={{delay:0.4}} className="text-white text-sm mt-4 tracking-wide lg:text-xs lg:mt-2">{currentDossier.author_name}</motion.p>}
       </div>}
       <div className="absolute left-3 top-1/2 -translate-y-1/2 z-40 lg:left-[calc(50%-300px)]" onClick={e=>e.stopPropagation()}><DossierLikeButton dossierId={currentDossier.id}/></div>
-      <div className="absolute bottom-8 left-1/2 -translate-x-1/2 lg:bottom-5 flex flex-col items-center gap-2 w-max max-w-full">
+      <div className="absolute bottom-8 left-1/2 -translate-x-1/2 lg:bottom-5 flex flex-col items-center gap-2 w-max max-w-[94vw] max-h-[72dvh] overflow-y-auto px-1">
         {data.copy && <button type="button" className="min-h-11 rounded-full border border-white/30 bg-black/90 px-5 text-sm text-white"
           onClick={e=>{e.stopPropagation();setShowCopy(true);}}>{t('mim.copy.details',{fr:'Mon exemplaire',en:'My copy'})} · {data.copy.nickname}</button>}
         {data.editorial && <button type="button" aria-haspopup="dialog" className="min-h-11 rounded-full border border-white/30 bg-black/85 px-5 text-sm font-medium text-white" onClick={event=>{event.stopPropagation();setEditorialOpen(true);}}>
           {t('mim.editorial.presentation',{fr:'Présentation',en:'Presentation'})}
         </button>}
-        {(!data.copy||data.pages.length>0)&&<motion.button initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} transition={{delay:0.5}} onClick={e=>{e.stopPropagation();openDossier();}} className="group flex items-center gap-3 rounded-full px-7 py-3.5 transition-all lg:gap-2 lg:px-5 lg:py-2.5" style={{background:appearance?.accent||'rgba(255,255,255,0.90)',color:appearance?'var(--dossier-accent-text)':'#111',border:'1px solid rgba(0,0,0,0.18)',boxShadow:'0 4px 18px rgba(0,0,0,0.30)',backdropFilter:'blur(10px)',fontWeight:700}}><span className="text-sm tracking-[0.2em] uppercase lg:text-xs">{t('mim.openReader',{fr:'Lire le MIM',en:'Read MIM'})}</span><span>→</span></motion.button>}
+        {resume&&<button type="button" className="min-h-11 shrink-0 rounded-full border border-white/30 bg-black/85 px-5 text-sm text-white" onClick={e=>{e.stopPropagation();openDossier(null);}}>
+          {t('mim.restart',{fr:'Recommencer depuis le début',en:'Start from the beginning'})}
+        </button>}
+        {data.copy&&position===undefined&&<span role="status" className="rounded bg-black/90 px-3 py-1 text-sm text-white">{t('mim.noSync',{fr:'Position de lecture indisponible',en:'Reading position unavailable'})}</span>}
+        {(!data.copy||data.pages.length>0)&&<motion.button initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} transition={{delay:0.5}} onClick={e=>{e.stopPropagation();openDossier();}} className="group flex max-w-full shrink-0 items-center gap-3 rounded-full px-7 py-3.5 transition-all lg:gap-2 lg:px-5 lg:py-2.5" style={{background:appearance?.accent||'rgba(255,255,255,0.90)',color:appearance?'var(--dossier-accent-text)':'#111',border:'1px solid rgba(0,0,0,0.18)',boxShadow:'0 4px 18px rgba(0,0,0,0.30)',backdropFilter:'blur(10px)',fontWeight:700}}>{resume?<span className="min-w-0 text-center"><strong className="block text-base">{t('mim.resume',{fr:'Reprendre ma lecture',en:'Resume reading'})}</strong><span className="flex max-w-[75vw] items-center justify-center gap-1 text-sm">{resume.title&&<><span className="truncate">{resume.title}</span> · </>}<span className="shrink-0">{pageLabel} {resume.page}</span></span></span>:<span className="text-sm tracking-[0.2em] uppercase lg:text-xs">{t('mim.openReader',{fr:'Lire le MIM',en:'Read MIM'})}</span>}<span>→</span></motion.button>}
       </div>
     </motion.div>}
-    {reading&&data.pages.length>0&&<DossierViewer external readerId={mobileId} copySerial={data.copy?.serial}
+    {reading&&data.pages.length>0&&<DossierViewer external initialPosition={reading.start} readerLocations={locations}
+      onPosition={position=>{last.current={copy:data.copy,position};}} readerId={mobileId} copySerial={data.copy?.serial}
       onCopy={data.copy ? ()=>setShowCopy(true) : undefined}
       onGroup={hasAuthor && author.group ? ()=>setAuthorOpen('group') : undefined}
       onAuthor={hasAuthor ? ()=>setAuthorOpen(true) : undefined} key={currentDossier.id} pages={addPageAudioToViewer(data.pages, currentDossier)} dossier={currentDossier} onClose={()=>setReading(false)}/>}
