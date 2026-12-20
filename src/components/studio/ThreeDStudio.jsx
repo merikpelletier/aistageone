@@ -105,7 +105,7 @@ function LibraryCatalog({ title, description, icon: Icon, assetTypes }) {
         <div className="mb-5 flex items-start gap-3 border-b border-white/10 pb-5">
           <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[3px] border border-[#23c7be]/30 bg-[#23c7be]/10 text-[#23c7be]"><Icon size={22} /></div>
           <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[#23c7be]">AISTAGE.ONE · 3D Library</p>
+            <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[#23c7be]">Sckript · 3D Library</p>
             <h1 className="mt-1 text-3xl font-black tracking-tight md:text-4xl">{title}</h1>
             <p className="mt-2 max-w-3xl text-sm text-white/45">{description}</p>
           </div>
@@ -387,7 +387,7 @@ function Generate3D() {
       <div className="mx-auto flex max-w-[1600px] flex-col p-3 md:max-w-none md:p-3">
         <div className="mb-4 flex flex-shrink-0 items-start gap-3 border-b border-white/10 pb-4 md:mb-2 md:items-center md:gap-2 md:pb-2">
           <div className="flex h-10 w-10 items-center justify-center rounded-[3px] border border-[#23c7be]/30 bg-[#23c7be]/10 text-[#23c7be] md:h-8 md:w-8"><Box size={20} /></div>
-          <div><p className="text-[9px] font-black uppercase tracking-[0.28em] text-[#23c7be]">AISTAGE.ONE · 3D Studio</p><h1 className="text-2xl font-black tracking-tight md:text-lg">Generate 3D</h1><p className="mt-1 text-xs text-white/45 md:mt-0 md:text-[11px]">One workspace for every 3D engine you enable in Admin.</p></div>
+          <div><p className="text-[9px] font-black uppercase tracking-[0.28em] text-[#23c7be]">Sckript · 3D Studio</p><h1 className="text-2xl font-black tracking-tight md:text-lg">Generate 3D</h1><p className="mt-1 text-xs text-white/45 md:mt-0 md:text-[11px]">One workspace for every 3D engine you enable in Admin.</p></div>
         </div>
 
         <div className="grid grid-cols-1 rounded-[4px] border border-white/10 bg-[#17191d] md:grid-cols-[190px_minmax(0,1fr)_190px] lg:grid-cols-[215px_minmax(0,1fr)_215px]">

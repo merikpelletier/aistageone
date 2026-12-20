@@ -117,7 +117,7 @@ import {runInNewContext} from 'node:vm';
 test('MIM gets its own manifest and captures installation before React loads',()=>{
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   const bootstrap=html.match(/<script>([\s\S]*?)<\/script>/)[1];
-  for (const [pathname,href] of [['/mobile/MOB-123','/api/mobile-manifest?id=MOB-123'],['/mobile/MOB-B45/','/api/mobile-manifest?id=MOB-B45'],['/Studio','/manifest.json?v=11']]) {
+  for (const [pathname,href] of [['/mobile/MOB-123','/api/mobile-manifest?id=MOB-123'],['/mobile/MOB-B45/','/api/mobile-manifest?id=MOB-B45'],['/Studio','/manifest.json?v=12']]) {
     const links=[],listeners={};
     const window={addEventListener:(k,f)=>listeners[k]=f,dispatchEvent(){}};
     const document={head:{appendChild:l=>links.push(l)},createElement:()=>({}),querySelectorAll:()=>[]};

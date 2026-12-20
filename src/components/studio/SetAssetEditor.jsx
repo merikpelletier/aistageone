@@ -634,7 +634,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                   <p className="mt-1.5 max-w-2xl text-xs leading-5 text-white/42">{t("setdesigner.editor.creative.description","Every choice is written into the production brief above, so it stays attached to the set.")}</p>
                 </div>
                 <div className="hidden border-l border-white/10 pl-5 text-right lg:block">
-                  <p className="text-[9px] font-bold uppercase tracking-[0.34em] text-white/25">AI Stage One</p>
+                  <p className="text-[9px] font-bold uppercase tracking-[0.34em] text-white/25">Sckript</p>
                   <p className="mt-1 text-[10px] font-black uppercase tracking-[0.24em] text-white/55">{t('setdesigner.workspace.brand', 'Set Designer')}</p>
                   <span className="mt-3 ml-auto block h-px w-10 bg-[#b9a06a]/70" />
                 </div>

@@ -230,7 +230,7 @@ export default function MemberListing() {
         <div className="mb-5 border-b border-white/10 pb-5 lg:mb-4 lg:pb-4">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-8">
             <div>
-              <p className="mb-2 text-[9px] font-semibold uppercase tracking-[0.28em] text-white/40">AI Stage One Community</p>
+              <p className="mb-2 text-[9px] font-semibold uppercase tracking-[0.28em] text-white/40">Sckript Community</p>
               <h1 className="text-4xl font-extralight tracking-[0.15em] text-white lg:text-3xl">MEMBERS</h1>
               <div className="mt-3 h-px w-14 bg-red-600" />
               <p className="mt-3 max-w-xl text-xs leading-relaxed text-white/50 lg:text-[11px]">

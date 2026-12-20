@@ -4,10 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#080a0c">
-  <meta name="description" content="Installer LE PLATEAU IA en français sur cet appareil.">
-  <link rel="icon" type="image/png" sizes="48x48" href="/icons/favicon-48x48.png?v=6">
-  <link rel="manifest" href="/manifest-leplateau.json?v=10">
-  <title>Installer LE PLATEAU IA</title>
+  <meta name="description" content="Installer Sckript en français sur cet appareil.">
+  <link rel="icon" type="image/png" sizes="48x48" href="/icons/sckript-48.png">
+  <meta name="apple-mobile-web-app-title" content="Sckript">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/sckript-180.png">
+  <link rel="manifest" href="/manifest-leplateau.json?v=11">
+  <title>Installer Sckript</title>
   <style>
     :root{color-scheme:dark;font-family:Inter,Arial,sans-serif}*{box-sizing:border-box}
     body{margin:0;min-height:100vh;display:grid;place-items:center;background:#080a0c;color:#fff;padding:24px}
@@ -24,16 +26,16 @@
 </head>
 <body>
   <main>
-    <img src="/icons/icon-192.png?v=6" alt="Logo LE PLATEAU IA" width="112" height="112">
-    <h1>LE PLATEAU IA</h1>
-    <p>Installez la version française comme une application distincte d’AISTAGE.ONE, sans changer votre installation actuelle.</p>
-    <install id="native-install" manifest="/manifest-leplateau.json?v=10" manifestid="/leplateau-pwa"></install>
-    <button id="install" type="button">Installer LE PLATEAU IA</button>
-    <p id="status" role="status">Cette page demande l’installation de LE PLATEAU IA, et non celle d’AISTAGE.ONE.</p>
+    <img src="/icons/sckript-192.png" alt="Logo Sckript" width="112" height="112">
+    <h1>Sckript</h1>
+    <p>Installez Sckript en français sur cet appareil. Votre installation en anglais reste disponible.</p>
+    <install id="native-install" manifest="/manifest-leplateau.json?v=11" manifestid="/leplateau-pwa"></install>
+    <button id="install" type="button">Installer Sckript</button>
+    <p id="status" role="status">Cette version de Sckript s’ouvre en français.</p>
     <div id="edge-steps" hidden style="text-align:left;line-height:1.7;font-size:14px;color:#e4e7eb">
       <p>Dans <strong>Microsoft Edge</strong>, ouvrez le menu <strong>…</strong> en haut à droite, puis <strong>Plus d’outils → Applications → Installer ce site en tant qu’application</strong>.</p>
-      <p>Vérifiez que le nom est <strong>LE PLATEAU IA</strong> et confirmez l’installation.</p>
-      <p>Pour créer l’icône sur le bureau : ouvrez <strong>edge://apps</strong>, choisissez <strong>LE PLATEAU IA → Détails → Créer un raccourci sur le bureau</strong>.</p>
+      <p>Vérifiez que le nom est <strong>Sckript</strong> et confirmez l’installation.</p>
+      <p>Pour créer l’icône sur le bureau : ouvrez <strong>edge://apps</strong>, choisissez <strong>Sckript → Détails → Créer un raccourci sur le bureau</strong>.</p>
     </div>
     <a class="action" href="/Index?lang=fr">Ouvrir la version française</a>
   </main>
@@ -47,11 +49,11 @@
     if ('HTMLInstallElement' in window) {
       nativeInstall.classList.add('is-supported');
       button.hidden = true;
-      status.textContent = 'Utilisez le bouton d’installation du navigateur ci-dessus pour installer LE PLATEAU IA avec son identité distincte.';
+      status.textContent = 'Utilisez le bouton d’installation du navigateur ci-dessus pour installer Sckript.';
     } else if (typeof navigator.install === 'function') {
-      status.textContent = 'Le navigateur permet de demander explicitement l’installation de LE PLATEAU IA.';
+      status.textContent = 'Le navigateur permet de demander explicitement l’installation de Sckript.';
     } else {
-      button.textContent = 'Comment installer LE PLATEAU IA dans Edge';
+      button.textContent = 'Comment installer Sckript dans Edge';
       status.textContent = 'L’installation automatique n’est pas disponible dans ce navigateur. Consultez les étapes ci-dessous.';
       edgeSteps.hidden = false;
     }
@@ -63,11 +65,11 @@
     });
     button.addEventListener('click', async () => {
       // Supported browsers can explicitly install a different manifest, even
-      // when AISTAGE.ONE is already installed on this origin.
+      // when the English app is already installed on this origin.
       if (typeof navigator.install === 'function') {
-        status.textContent = 'Demande d’installation de LE PLATEAU IA…';
+        status.textContent = 'Demande d’installation de Sckript…';
         try {
-          await navigator.install({ manifest: new URL('/manifest-leplateau.json', location.origin).href, manifestId: new URL('/leplateau-pwa', location.origin).href });
+          await navigator.install({ manifest: new URL('/manifest-leplateau.json?v=11', location.origin).href, manifestId: new URL('/leplateau-pwa', location.origin).href });
           status.textContent = 'Demande traitée par le navigateur. Vérifiez vos applications installées.';
         } catch (error) {
           status.textContent = 'Installation refusée ou non disponible (' + (error?.name || 'erreur') + '). Ouvrez cette page dans un onglet normal de Microsoft Edge.';
@@ -89,7 +91,7 @@
     });
     window.addEventListener('appinstalled', () => {
       button.disabled = true;
-      status.textContent = 'LE PLATEAU IA est installé.';
+      status.textContent = 'Sckript est installé.';
     });
   </script>
 </body>

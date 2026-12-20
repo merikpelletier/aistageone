@@ -43,7 +43,16 @@ export const fetchTranslationDictionary = async () => {
   return rows;
 };
 
-export const translationLookup = rows => new Map((rows || []).map(row => [`${row.namespace}:${row.source_key}`, row]));
+export const translationLookup = rows => new Map((rows || []).map(row => {
+  const key = `${row.namespace}:${row.source_key}`;
+  if (key !== 'ui:studio.brand.name' && key !== 'ui:studio.shell.title') return [key, row];
+  const rebrand = text => typeof text === 'string'
+    ? text.replace(/\b(AISTAGE[.]ONE|AI STAGE ONE|LE PLATEAU IA|AISTAGE)\b/gi, 'Sckript')
+    : text;
+  return [key, { ...row, translations: Object.fromEntries(
+    Object.entries(row.translations || {}).map(([lang, label]) => [lang, rebrand(label)])
+  ) }];
+}));
 
 export function translatedLabel(dictionary, namespace, key, language = 'en') {
   if (!key) return key || '';

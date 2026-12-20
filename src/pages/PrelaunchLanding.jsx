@@ -25,7 +25,7 @@ function Media({ item, className = '' }) {
     return <video src={item.media_url} poster={item.poster_url || undefined} controls playsInline preload="metadata" className={`h-full w-full object-contain bg-black ${className}`} />;
   }
   if (item.media_type === 'embed') {
-    return <iframe src={item.media_url} title={item.title || 'AI STAGE ONE media'} className={`h-full w-full ${className}`} allow="autoplay; fullscreen; picture-in-picture" />;
+    return <iframe src={item.media_url} title={item.title || 'Sckript media'} className={`h-full w-full ${className}`} allow="autoplay; fullscreen; picture-in-picture" />;
   }
   return <img src={item.media_url} alt="" className={`h-full w-full object-cover ${className}`} />;
 }
@@ -148,7 +148,9 @@ export default function PrelaunchLanding({ propertyKey = '' }) {
   const joinTeam = byKey.join_team;
   const joinTeamFields = byKey.join_team_fields;
   const contact = property && byKey.contact;
-  const header = byKey.header;
+  const header = !property && /^(AI STAGE ONE|AISTAGE[.]ONE|LE PLATEAU IA)$/i.test(byKey.header?.title?.trim())
+    ? { ...byKey.header, title: 'Sckript' }
+    : byKey.header;
   const footer = byKey.footer;
 
   const pillars = grouped.pillars || [];
@@ -309,7 +311,7 @@ export default function PrelaunchLanding({ propertyKey = '' }) {
             <input required type="email" value={team.email} onChange={e=>setTeam({...team,email:e.target.value})} placeholder={joinTeamFields?.subtitle || t('Email')} className="border border-white/20 bg-white/5 px-4 py-3 text-sm text-white outline-none focus:border-white/60"/>
             <input value={team.role_interest} onChange={e=>setTeam({...team,role_interest:e.target.value})} placeholder={joinTeamFields?.body || t('Role / specialty')} className="border border-white/20 bg-white/5 px-4 py-3 text-sm text-white outline-none focus:border-white/60"/>
             <input value={team.portfolio_url} onChange={e=>setTeam({...team,portfolio_url:e.target.value})} placeholder={joinTeamFields?.button_1_label || t('Portfolio / website')} className="border border-white/20 bg-white/5 px-4 py-3 text-sm text-white outline-none focus:border-white/60"/>
-            <textarea value={team.message} onChange={e=>setTeam({...team,message:e.target.value})} placeholder={joinTeamFields?.button_2_label || t('Tell us what you would like to bring to AI STAGE ONE')} rows="4" className="sm:col-span-2 border border-white/20 bg-white/5 px-4 py-3 text-sm text-white outline-none focus:border-white/60"/>
+            <textarea value={team.message} onChange={e=>setTeam({...team,message:e.target.value})} placeholder={joinTeamFields?.button_2_label || t('Tell us what you would like to bring to Sckript')} rows="4" className="sm:col-span-2 border border-white/20 bg-white/5 px-4 py-3 text-sm text-white outline-none focus:border-white/60"/>
             <button disabled={sendingTeam} className="sm:col-span-2 border border-[#c8a45f] bg-[#c8a45f] px-5 py-4 text-xs font-black uppercase tracking-[.16em] text-black disabled:opacity-50">{sendingTeam ? (joinTeam.subtitle || 'SENDING…') : (joinTeam.button_1_label || 'SEND APPLICATION →')}</button>
             {teamMessage && <p className="sm:col-span-2 text-sm font-semibold text-white/65">{teamMessage}</p>}
           </form>

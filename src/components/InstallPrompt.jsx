@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Download, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 
 export default function InstallPrompt() {
@@ -40,7 +40,7 @@ export default function InstallPrompt() {
       const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
         || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       if (isIOS) {
-        alert('Pour installer AISTAGE.ONE :\n1. Appuyez sur Partager dans Safari\n2. Choisissez « Sur l’écran d’accueil »\n3. Activez « Ouvrir comme app Web »\n4. Appuyez sur Ajouter');
+        alert('Pour installer Sckript :\n1. Appuyez sur Partager dans Safari\n2. Choisissez « Sur l’écran d’accueil »\n3. Activez « Ouvrir comme app Web »\n4. Appuyez sur Ajouter');
       }
       setShowPrompt(false);
       return;
@@ -77,14 +77,14 @@ export default function InstallPrompt() {
           
           <div className="flex items-start gap-3">
             <div className="bg-white/10 p-2 rounded-sm">
-              <Download size={20} className="text-white" />
+              <img src="/icons/sckript-48.png" width="24" height="24" alt="" />
             </div>
             <div className="flex-1">
               <h3 className="text-white font-light tracking-wide mb-1">
                 Installer l'application
               </h3>
               <p className="text-white text-xs mb-3">
-                Ajoutez AISTAGE.ONE à votre écran d’accueil
+                Ajoutez Sckript à votre écran d’accueil
               </p>
               <Button
                 onClick={handleInstall}

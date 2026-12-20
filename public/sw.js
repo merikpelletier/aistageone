@@ -1,14 +1,15 @@
 const CACHE_PREFIX = 'aistage-pwa-';
-const CACHE_NAME = `${CACHE_PREFIX}v6`;
+const CACHE_NAME = `${CACHE_PREFIX}v7`;
 const APP_SHELL = [
   '/',
-  '/manifest.json?v=11',
-  '/icons/favicon-32x32.png?v=6',
-  '/icons/favicon-48x48.png?v=6',
-  '/icons/apple-touch-icon.png?v=6',
-  '/icons/icon-192.png?v=6',
-  '/icons/icon-512.png?v=6',
-  '/icons/icon-maskable-512.png',
+  '/manifest.json?v=12',
+  '/manifest-leplateau.json?v=11',
+  '/icons/sckript-32.png',
+  '/icons/sckript-48.png',
+  '/icons/sckript-180.png',
+  '/icons/sckript-192.png',
+  '/icons/sckript-512.png',
+  '/icons/sckript-maskable.png',
 ];
 
 self.addEventListener('install', (event) => {

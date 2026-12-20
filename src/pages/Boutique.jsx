@@ -135,7 +135,7 @@ export default function Boutique() {
     <div className="min-h-screen bg-black text-white pb-24">
       <header className="px-6 pt-6 pb-5 flex items-center justify-between border-b border-white/10 lg:px-5 lg:pt-4 lg:pb-3">
         <div>
-          <p className="text-white/45 text-[11px] uppercase tracking-[0.28em] lg:text-[9px]">AISTAGE.ONE</p>
+          <p className="text-white/45 text-[11px] uppercase tracking-[0.28em] lg:text-[9px]">Sckript</p>
           <h1 className="text-2xl md:text-3xl font-extralight tracking-widest mt-1 lg:text-2xl">{t("gift.shop", "Gift Shop")}</h1>
         </div>
         <Link to={createPageUrl('Cart')}>

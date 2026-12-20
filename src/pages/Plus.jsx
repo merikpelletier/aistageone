@@ -91,7 +91,7 @@ export default function Plus() {
         <header className="border-b border-white/15 pb-8 md:pb-10">
           <div className="flex items-end justify-between gap-6">
             <div>
-              <p className="mb-3 text-[10px] uppercase tracking-[0.34em] text-white/40">AISTAGE.ONE</p>
+              <p className="mb-3 text-[10px] uppercase tracking-[0.34em] text-white/40">Sckript</p>
               <h1 className="text-5xl font-extralight tracking-[-0.04em] md:text-7xl">
                 {L('plus_title', 'MORE')}
               </h1>

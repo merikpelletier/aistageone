@@ -393,7 +393,7 @@ export default function StudioAIAssistant() {
                 {panel === 'chat' ? <Bot size={17} /> : <BookOpen size={17} />}
               </div>
               <div className="min-w-0">
-                <div className="text-[9px] uppercase tracking-[0.2em] text-white/45">{t('studio.brand.name', 'AISTAGE.ONE')}</div>
+                <div className="text-[9px] uppercase tracking-[0.2em] text-white/45">{t('studio.brand.name', 'Sckript')}</div>
                 <div className="font-bold text-sm truncate">{panel === 'chat' ? t('studio.assistant.title', 'AI Assistant') : t('studio.assistant.journal', 'Creator Journal')}</div>
               </div>
             </div>

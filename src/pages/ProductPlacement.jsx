@@ -134,7 +134,7 @@ export default function ProductPlacement() {
           <div className="mt-7 flex items-start gap-4">
             <div className="flex h-12 w-12 items-center justify-center bg-cyan-400 text-black"><Megaphone size={24} /></div>
             <div>
-              <p className="text-xs font-black uppercase tracking-[0.22em] text-cyan-300">AISTAGE.ONE</p>
+              <p className="text-xs font-black uppercase tracking-[0.22em] text-cyan-300">Sckript</p>
               <h1 className="mt-1 text-4xl font-black">Product Placement</h1>
               <p className="mt-3 max-w-2xl text-zinc-400">Place your brand or product in the Assets Shop so members can use it in their productions. The placement fee is paid by the brand or creator; members do not pay to use the placed product.</p>
             </div>

@@ -321,7 +321,7 @@ export default function Admin() {
         <div className="lg:hidden fixed inset-0 z-50 bg-black">
           <div className="h-14 border-b border-white/10 flex items-center justify-between px-4">
             <div>
-              <div className="text-[10px] uppercase tracking-[0.2em] text-white/40">AI STAGE ONE</div>
+              <div className="text-[10px] uppercase tracking-[0.2em] text-white/40">Sckript</div>
               <div className="text-base font-light tracking-wide">Admin</div>
             </div>
             <button

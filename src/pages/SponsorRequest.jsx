@@ -148,7 +148,7 @@ export default function SponsorRequest() {
       <div className="min-h-screen bg-[#202328] px-4 py-10 pb-32 text-white md:px-6 lg:px-8">
         <div className="mx-auto max-w-3xl border border-white/10 bg-[#17191d] p-7 md:p-10">
           <CheckCircle size={48} className="mb-5 text-[#23c7be]" />
-          <p className="text-[10px] font-black uppercase tracking-[0.24em] text-[#23c7be]">AISTAGE.ONE · Sponsorship</p>
+          <p className="text-[10px] font-black uppercase tracking-[0.24em] text-[#23c7be]">Sckript · Sponsorship</p>
           <h1 className="mt-2 text-3xl font-black tracking-[0.06em]">REQUEST SUBMITTED</h1>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/50">Your sponsorship request for <strong className="text-white">{selectedContent?.title}</strong> is pending review.</p>
           <div className="mt-7 grid gap-4 border-t border-white/10 pt-6 text-sm sm:grid-cols-2">
@@ -168,7 +168,7 @@ export default function SponsorRequest() {
         <header className="border-b border-white/10 px-5 py-6 md:px-8 md:py-8 lg:px-10">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.26em] text-[#23c7be]">AISTAGE.ONE · Sponsorship</p>
+              <p className="text-[10px] font-black uppercase tracking-[0.26em] text-[#23c7be]">Sckript · Sponsorship</p>
               <h1 className="mt-2 text-3xl font-black tracking-tight md:text-5xl">Become a Sponsor</h1>
               <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/45">Support a creator by choosing the exact published work where your sponsor presence will appear.</p>
             </div>
@@ -298,7 +298,7 @@ export default function SponsorRequest() {
                 <div className="mt-5 border border-[#23c7be]/40 bg-[#23c7be]/10 p-4">
                   <div className="flex items-end justify-between gap-3"><span className="text-xs font-black uppercase tracking-wider text-white/40">Total</span><span className="text-2xl font-black text-[#8ee9e4]">{selectedBracket.price} <span className="text-xs">CAD</span></span></div>
                   <div className="mt-4 border-t border-[#23c7be]/20 pt-3 text-xs text-white/55">
-                    <div className="flex justify-between"><span>AI Stage One</span><span>{(Number(selectedBracket.price) * 0.30).toFixed(2)} CAD</span></div>
+                    <div className="flex justify-between"><span>Sckript</span><span>{(Number(selectedBracket.price) * 0.30).toFixed(2)} CAD</span></div>
                     <div className="mt-1 flex justify-between"><span>Creator</span><span>{(Number(selectedBracket.price) * 0.70).toFixed(2)} CAD</span></div>
                   </div>
                 </div>

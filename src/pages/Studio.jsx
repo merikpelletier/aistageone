@@ -189,7 +189,7 @@ function UnifiedStudioShell({ activeKey, onTool, title, subtitle, children, isAd
   const roomTool = { key: 'creative_room', label: 'Creative Room', icon: Users, action: 'workspace' };
   const sections = STUDIO_TOOL_SECTIONS.map(section => section.key === 'ai_direction' && isAdmin ? {...section, tools: [...section.tools, roomTool]} : section);
   const shellTools = sections.flatMap(section=>section.tools);
-  const brandLabel = t('studio.brand.name', 'AISTAGE.ONE');
+  const brandLabel = t('studio.brand.name', 'Sckript');
   const [showMobileTools, setShowMobileTools] = useState(() => refreshSnapshot?.shell?.showMobileTools ?? false);
   const [menuCollapsed, setMenuCollapsed] = useState(() => refreshSnapshot?.shell?.menuCollapsed ?? false);
   const [openSectionKey, setOpenSectionKey] = useState(() => refreshSnapshot?.shell?.openSectionKey ?? 'create');
@@ -778,7 +778,7 @@ export default function Studio() {
       : activeToolPanel?.startsWith?.('lab:')
         ? activeToolPanel.slice(4)
         : activeToolPanel || (showVideoTools ? 'ai_video' : (activeTab === 'stories' ? 'fotoplay' : null));
-  const activeShellTitle = studioT('studio.shell.title', 'AISTAGE Studio');
+  const activeShellTitle = studioT('studio.shell.title', 'Sckript Studio');
 
   const closeAllStudioTools = () => {
     setActiveToolPanel(null);
@@ -907,7 +907,7 @@ export default function Studio() {
         <div className="min-h-[calc(100vh-3.5rem)] flex items-center justify-center px-6 bg-[#d8d8d3]">
           <div className="max-w-2xl text-center">
             <div className="mx-auto mb-6 w-16 h-16 bg-black text-yellow-400 flex items-center justify-center"><Sparkles size={28} /></div>
-            <p className="text-black/45 text-xs font-bold uppercase tracking-[0.28em]">{studioBrandT('studio.brand.name', 'AISTAGE.ONE')}</p>
+            <p className="text-black/45 text-xs font-bold uppercase tracking-[0.28em]">{studioBrandT('studio.brand.name', 'Sckript')}</p>
             <h1 className="mt-3 text-4xl md:text-6xl font-black tracking-tight text-black">{studioT('studio.home.title', 'Creative Studio')}</h1>
             <p className="mt-4 text-sm md:text-base text-black/55">{studioT('studio.home.subtitle', 'Choose a tool from the toolbar to begin.')}</p>
           </div>

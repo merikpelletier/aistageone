@@ -48,7 +48,7 @@ export default function McpConsent(){
   }
   return <main className="min-h-screen bg-[#05090b] text-white flex items-center justify-center p-6">
     <section className="w-full max-w-lg border border-white/15 bg-[#0a1114] p-7">
-      <p className="text-xs tracking-widest font-bold text-[#c8a45f]">AI STAGE ONE</p>
+      <p className="text-xs tracking-widest font-bold text-[#c8a45f]">Sckript</p>
       <h1 className="mt-3 text-2xl font-black">{tr('mcp.consent.title','Connect ChatGPT','Connecter ChatGPT')}</h1>
       <p className="mt-4 text-sm leading-6 text-white/70">{tr('mcp.consent.description','Authorize ChatGPT to access your aistage one creative workspace: read, create and edit characters, FotoPlay, Timeline, Vault and dossiers; request image, audio and video generation using existing credit billing. Only approve if you initiated this connection.','Autorisez ChatGPT à accéder à votre espace créatif aistage one : consulter, créer et modifier les personnages, FotoPlay, Timeline, Vault et dossiers; demander des générations d’images, d’audio et de vidéos avec la facturation existante. N’autorisez que si vous avez lancé cette connexion.')}</p>
       <p className="mt-3 text-sm text-white/55">{tr('mcp.consent.billing','Generation may consume credits. Your existing permissions apply.','La génération peut consommer des crédits. Vos permissions existantes s’appliquent.')}</p>

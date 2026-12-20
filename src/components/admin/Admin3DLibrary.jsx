@@ -406,7 +406,7 @@ export default function Admin3DLibrary() {
   return (
     <div className="max-w-6xl mx-auto text-white">
       <div className="mb-6">
-        <p className="text-[10px] uppercase tracking-[0.25em] text-white/45 font-bold">AISTAGE.ONE</p>
+        <p className="text-[10px] uppercase tracking-[0.25em] text-white/45 font-bold">Sckript</p>
         <h2 className="text-3xl font-black mt-1">3D Library</h2>
         <p className="text-sm text-white/55 mt-2">Upload and manage 3D products, presentation images and gallery images.</p>
       </div>

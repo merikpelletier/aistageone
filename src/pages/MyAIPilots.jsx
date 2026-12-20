@@ -546,7 +546,7 @@ export default function MyAIPilots({ embedded = false, onOpenStoryTool }) {
         {!selected ? (
           <>
             <header className="sr-only">
-              <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#23c7be]">AISTAGE.ONE / AI PILOTS</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#23c7be]">Sckript / AI PILOTS</p>
               <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl lg:text-4xl">{ui('Explore the universes', 'Explorez les univers')}</h1>
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/55">{ui('Discover evolving creative worlds and choose the story you want to explore.', 'Découvrez des univers créatifs évolutifs et choisissez l’histoire que vous souhaitez explorer.')}</p>
             </header>
@@ -680,7 +680,7 @@ export default function MyAIPilots({ embedded = false, onOpenStoryTool }) {
                 <div className="pointer-events-none absolute inset-0 -z-20 bg-[linear-gradient(0deg,rgba(0,0,0,0.7)_0%,transparent_32%,rgba(0,0,0,0.2)_100%)]" />
                 <div className="relative flex h-full items-start justify-between gap-3 px-4 py-3 sm:px-7 sm:py-4 lg:px-9">
                   <div className="w-[200px] shrink-0 sm:w-[240px]">
-                    <p className="mb-2 text-[10px] font-medium tracking-[0.12em] text-white/65">AISTAGE.ONE / AI PILOTS</p>
+                    <p className="mb-2 text-[10px] font-medium tracking-[0.12em] text-white/65">Sckript / AI PILOTS</p>
                     <nav aria-label={ui('Universe menu', 'Menu de l’univers')} className="flex flex-col items-start gap-0.5">
                       {sections.map(([id,label]) => <button key={id} type="button" onClick={() => chooseSection(id)}
                         className={`group min-h-7 w-full max-w-[240px] border-l-2 px-2 py-1 text-left text-[11px] font-medium uppercase tracking-[0.06em] transition-all duration-200 sm:text-xs ${universeSection === id ? 'border-[#23c7be] bg-white/90 text-black' : 'border-transparent text-white/90 hover:border-white/80 hover:bg-white/15 hover:text-white'}`}>

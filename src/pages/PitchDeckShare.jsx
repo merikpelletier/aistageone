@@ -25,7 +25,7 @@ export default function PitchDeckShare() {
   const title = data?.project?.final_title || data?.project?.working_title || 'Pitch deck';
 
   useEffect(() => {
-    if (data?.project) document.title = `${title} Â· AISTAGE.ONE`;
+    if (data?.project) document.title = `${title} · Sckript`;
   }, [data?.project, title]);
 
   const copyLink = async () => {

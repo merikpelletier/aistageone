@@ -261,7 +261,7 @@ export default function StudioRecorderLauncher() {
           <div className="sticky top-0 z-10 h-14 px-4 flex items-center justify-between bg-[#202328] border-b border-white/10">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-8 h-8 bg-red-600 flex items-center justify-center"><Circle size={12} fill="currentColor" /></div>
-              <div><div className="text-[9px] uppercase tracking-[0.2em] text-white/45">{t('studio.brand.name', 'AISTAGE.ONE')}</div><div className="font-bold text-sm">{t('studio.recorder.title', 'Studio Recorder')}</div></div>
+              <div><div className="text-[9px] uppercase tracking-[0.2em] text-white/45">{t('studio.brand.name', 'Sckript')}</div><div className="font-bold text-sm">{t('studio.recorder.title', 'Studio Recorder')}</div></div>
             </div>
             <button onClick={() => setOpen(false)} className="w-9 h-9 flex items-center justify-center bg-white/10"><X size={18} /></button>
           </div>

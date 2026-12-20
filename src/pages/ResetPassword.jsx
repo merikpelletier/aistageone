@@ -22,7 +22,7 @@ export default function ResetPassword() {
   return (
     <div className="min-h-screen bg-black flex items-center justify-center p-6">
       <form onSubmit={submit} className="w-full max-w-sm bg-yellow-400 rounded-2xl p-7 shadow-2xl">
-        <h1 className="text-3xl font-black text-black mb-1">AISTAGE.ONE</h1>
+        <h1 className="text-3xl font-black text-black mb-1">Sckript</h1>
         <p className="text-black/70 mb-6">Choisir un nouveau mot de passe</p>
         <label className="block text-sm text-black mb-1">Nouveau mot de passe</label>
         <input

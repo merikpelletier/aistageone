@@ -1,6 +1,6 @@
 // Shared landing-page French defaults. Admin overrides are stored separately in fr_content.
 export const FR_TEXT = {
-  "AI STAGE ONE": "LE PLATEAU IA",
+  "AI STAGE ONE": "Sckript",
   "Private Preview": "Aperçu privé",
   "PRIVATE PREVIEW": "APERÇU PRIVÉ",
   "Login": "Connexion",
@@ -44,7 +44,8 @@ export const FR_TEXT = {
   "Unable to send your application right now.": "Impossible d’envoyer votre candidature pour le moment.",
   "Role / specialty": "Rôle / spécialité",
   "Portfolio / website": "Portfolio / site Web",
-  "Tell us what you would like to bring to AI STAGE ONE": "Dites-nous ce que vous aimeriez apporter au PLATEAU IA",
+  "Tell us what you would like to bring to Sckript": "Dites-nous ce que vous aimeriez apporter à Sckript",
+  "Tell us what you would like to bring to AI STAGE ONE": "Dites-nous ce que vous aimeriez apporter à Sckript",
   "A global stage for a new creative generation.": "Une scène mondiale pour une nouvelle génération de talents créatifs.",
   "Vision": "Vision",
   "Studio": "Studio",
