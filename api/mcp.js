@@ -21,7 +21,7 @@ export function validClaims(c,user,expectedClient,expectedIssuer,expectedResourc
   // Never accept a general-purpose user JWT or a token issued for a different resource.
   return audiences.includes(expectedResource)||(audiences.includes('authenticated')&&c.mcp_resource===expectedResource);
 }
-async function authenticate(req){
+export async function authenticate(req){
   if(!enabled)return null;
   const match=/^Bearer ([A-Za-z0-9._-]+)$/i.exec(req.headers.authorization||'');
   if(!match)return null;
@@ -33,7 +33,10 @@ async function authenticate(req){
   const claims=parseClaims(token);
   if(error||!validClaims(claims,user,clientId,issuer,resource)||claims.app_metadata?.role!=='admin'||claims.is_anonymous!==false)return null;
   if(user.app_metadata?.role!=='admin'||!user.email||user.is_anonymous)return null;
-  return {db,user,projectUrl};
+  return {db,user,projectUrl,enqueueNarration:async args=>{
+    const {startJob}=await import('../server/mcp/narrationQueue.js');
+    return startJob(args,token,claims.exp,user.id);
+  }};
 }
 export default async function handler(req,res){
   res.setHeader('Cache-Control','no-store');

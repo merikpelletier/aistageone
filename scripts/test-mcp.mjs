@@ -545,3 +545,64 @@ test('Narration batches preserve covers, text, existing audio and empty sheets a
   assert.equal(sheets(row)[1].existing,true);
   assert.equal(sheets(row)[1].text,'Air & eau Suite');
 });
+
+test('A single approved narration command drives 51 pages without further MCP requests',async()=>{
+  const {runBatch}=await import('../server/mcp/narration.js');
+  const {startJob,consume,progress,jobStatus}=await import('../server/mcp/narrationQueue.js');
+  const row={id:'c',page_type:'text',title:'Story',updated_date:'rev',content:
+    Array.from({length:51},(_,i)=>'<section data-novel-book-page="true"><p>Page '+i+'</p></section>').join('')};
+  const db={from(){
+    let patch;
+    return {eq(){return this;},select(){return this;},order(){return this;},range(){return {data:[row]};},
+      update(fields){patch=fields;return this;},maybeSingle(){Object.assign(row,patch);return {data:{...row}};}};
+  }};
+  const jobs=[],cache=new Map(),saved=[];
+  const store={read:k=>cache.get(k),create(k,v){assert.ok(!cache.has(k));cache.set(k,v);}};
+  const vault={folder:id=>({id,name:'Test'}),save:fields=>({id:saved.push(fields)})};
+  const book={id:'b',updated_date:'rev',status:'published'};
+  const model_key='elevenlabs/v3',voice='Reginald';
+  let generations=0;
+  const invoke=(service,body)=>{
+    if(body.action==='options')return {options:[{model_key,schema:{components:{schemas:{Input:{properties:{voice:{enum:[voice]}}}}}}}]};
+    if(service==='ai-price-quote')return {model_key,credits:2,provider_cost_usd:0.01};
+    assert.equal(service,'generateSpeech');
+    return {voice,model_key,file_url:'https://example.com/'+(++generations)+'.mp3',credit_cost:0};
+  };
+  const send=job=>{jobs.push(job);};
+  const ctx={db,user:{id:'owner'},enqueueNarration:args=>startJob(args,'test',Math.floor(Date.now()/1000)+1200,'owner',send)};
+  const perform=(req,worker)=>runBatch({...ctx,narrationWorker:worker},book,req,invoke,store,async()=>{},null,vault);
+  const {batch_id}=await perform({action:'quote',folder_id:'folder',model_key,language_code:'fr',voice});
+  await assert.rejects(()=>perform({action:'run',batch_id}),/approval/);
+  assert.equal(jobs.length,0);
+  for(const action of ['simulate','run']){
+    const result=await perform({batch_id,action,confirmed:action==='run',max_provider_usd:0.51,max_credits:102});
+    assert.equal(result.state,'queued');
+    assert.equal(jobs.length,1);
+    assert.equal(generations,0);
+    while(jobs.length){
+      const task=jobs.shift();
+      const execute=job=>progress(store,batch_id,job,()=>perform(job.args.fields.narration_batch,job));
+      await consume(task,execute,send);
+      if(task.step===0)await execute(task);
+    }
+    const end=await jobStatus(store,batch_id,result.job_id);
+    assert.equal(end.state,'complete');
+    assert.equal(end.offset,51);
+    assert.equal(end.simulated,action==='simulate');
+    assert.equal(generations,action==='simulate'?0:51);
+    assert.equal(saved.length,generations);
+  }
+});
+
+test('Narration worker pauses on a blocker, retries transient failures and rejects expired starts',async()=>{
+  const {progress,consume,startJob}=await import('../server/mcp/narrationQueue.js');
+  const store={read(){},create(){}};
+  const job={step:1,offset:3,generated:3,debited:0,id:'test',expires:Date.now()/1000+200};
+  await assert.rejects(()=>startJob({},'secret',1,'owner',()=>{}),/Renew/);
+  const fail=async()=>{throw Error('private');};
+  await assert.rejects(()=>progress(store,'batch',job,fail),/private/);
+  const status=await progress(store,'batch',{...job,lastAttempt:true},fail);
+  assert.equal(status.state,'paused');
+  assert.equal(status.blocked[0].reason,'worker_error');
+  await consume(job,()=>progress(store,'batch',job,()=>({blocked:[{reason:'price_changed'}],remaining:4})),()=>assert.fail('must not continue'));
+});

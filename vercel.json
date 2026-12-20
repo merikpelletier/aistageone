@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
+  "functions": {
+    "api/narration-worker.js": {
+      "experimentalTriggers": [{"type":"queue/v2beta","topic":"studio-narration","retryAfterSeconds":30}]
+    }
+  },
   "headers": [
     {
       "source": "/sw.js",

@@ -1,3 +1,4 @@
+import {progress,jobStatus} from './narrationQueue.js';
 import {parseFragment} from 'parse5';
 import {escapeNovelHtml,usesNovelReader} from '../../src/lib/novelBookContent.js';
 import {checked,hash,registryKeys} from '../mim.js';
@@ -145,14 +146,32 @@ export async function runBatch(ctx,book,req,call,store,receipt,review,vault){
     }
   }
   report.remaining=todo.length;
-  if(!run||report.blocked.length)return report;
+  const simulate=req.action==='simulate';
+  if((!run&&!simulate)||report.blocked.length||!todo.length&&!ctx.narrationWorker)return report;
   await vault.folder(plan.folder);
-  if(mim){
+  if(mim&&run){
     const check=await review({action:'check',form:rightsContent(book)});
     if(check.checks.some(c=>c.state==='inactive'))throw Error('Inactive license');
     if(!req.confirm_review)return {...report,review:check.review,requires_review:true};
   }
-  // Short slices fit the connector timeout. Each retry reads the same sealed plan.
+  if(ctx.enqueueNarration&&!ctx.narrationWorker){
+    const job=await ctx.enqueueNarration({type:'dossier',id:book.id,expected_revision:book.updated_date,fields:{narration_batch:req}});
+    await store.create('job-'+hash([req.batch_id,job.job_id])+'-start',job);
+    return {...report,...job};
+  }
+  if(simulate){
+    const offset=ctx.narrationWorker.offset;
+    const slice=todo.slice(offset,offset+3);
+    for(const item of slice){
+      const row=chapters.get(item.chapter);
+      const page=sheets(row)[item.number-1];
+      const content=attach(row.content,page,'https://example.invalid/check.mp3');
+      const parsed=sheets({...row,content})[item.number-1];
+      if(!parsed.existing||parsed.text!==page.text)throw Error('Page simulation failed');
+    }
+    return {...report,simulated:slice.length,remaining:Math.max(0,todo.length-offset-slice.length)};
+  }
+  // Short slices fit the worker timeout. Each retry reads the same sealed plan.
   for(const item of todo.slice(0,3)){
     if(Date.now()-start>65000)break;
     const {chapter,number,source}=item;
@@ -204,11 +223,21 @@ export async function runBatch(ctx,book,req,call,store,receipt,review,vault){
 export async function narration(ctx,args,call,vault){
   const {db,user}=ctx;
   if(user.app_metadata?.role!=='admin')throw Error('Administrator required');
-  const book=await checked(db.from('dossier').select('*').eq('id',args.id).eq('created_by_id',user.id).maybeSingle());
-  if(!book||!['draft','published'].includes(book.status)||!usesNovelReader(book)||book.updated_date!==args.expected_revision)
-    throw Error('Read the current owned novel or short story first');
   const keys=registryKeys(process.env.MIM_REGISTRY_KEY);
-  return runBatch(ctx,book,args.fields.narration_batch,call,journal(db,user.id,keys),
-    (url,model)=>register(db,user.id,{kind:'media',id:'generate_speech',url,model},keys),
-    body=>registry(db,user.id,{...body,id:book.id},keys),vault);
+  const store=journal(db,user.id,keys);
+  const request=args.fields.narration_batch;
+  async function work(){
+    const book=await checked(db.from('dossier').select('*').eq('id',args.id).eq('created_by_id',user.id).maybeSingle());
+    if(!book||!['draft','published'].includes(book.status)||!usesNovelReader(book)||book.updated_date!==args.expected_revision)
+      throw Error('Read the current owned novel or short story first');
+    if(['run','simulate'].includes(request.action)&&!ctx.narrationWorker&&!ctx.enqueueNarration)
+      throw Error('Background processing unavailable');
+    const result=await runBatch(ctx,book,request,call,store,
+      (url,model)=>register(db,user.id,{kind:'media',id:'generate_speech',url,model},keys),
+      body=>registry(db,user.id,{...body,id:book.id},keys),vault);
+    if(request.action==='status'&&request.job_id)
+      result.job=await jobStatus(store,request.batch_id,request.job_id);
+    return result;
+  }
+  return ctx.narrationWorker?progress(store,request.batch_id,ctx.narrationWorker,work):work();
 }
