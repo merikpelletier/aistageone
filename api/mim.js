@@ -22,7 +22,8 @@ export async function registry(db,user,body,keys) {
     const fields=['cover_image','cover_image_landscape','cover_video','cover_video_landscape','description','mobile_icon_192','mobile_icon_512'];
     for(const field of fields) if(typeof body.form?.[field]==='string') dossier[field]=body.form[field];
     if (typeof body.form?.backgroundImage==='string') {
-      dossier.appearance={...dossier.appearance,backgroundImage:body.form.backgroundImage};
+      const tracks = Array.isArray(body.form.musicUrls) ? body.form.musicUrls.map(url=>({url})) : [];
+      dossier.appearance={...dossier.appearance,backgroundImage:body.form.backgroundImage,mimMusic:{tracks}};
     }
     const {checks,review,pages}=await inspect(db,user,dossier,holder,keys);
     return {checks,review,rightsScope:scopeFor(pages),revision:revisionFor(pages)};

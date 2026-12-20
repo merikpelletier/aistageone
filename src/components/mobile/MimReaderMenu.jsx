@@ -7,7 +7,7 @@ import { copyRequest } from './MimCopy';
 import MimDiscussion from './MimDiscussion';
 import {ListeningView,useListening} from './MimListening';
 
-export default function MimReaderMenu({title,open,setOpen,onCover,onAuthor,onGroup,onCopy,children,
+export default function MimReaderMenu({musicSettings,title,open,setOpen,onCover,onAuthor,onGroup,onCopy,children,
   id,serial,locations,location,navigate,stopOriginal,onCount}) {
   const translate=useStudioTranslation();
   const t=(key,fr,en)=>translate('mim.reader.'+key,{fr,en});
@@ -44,7 +44,7 @@ export default function MimReaderMenu({title,open,setOpen,onCover,onAuthor,onGro
     navigate(item);
     if(hide)close();
   }
-  const sound=useListening(id+':'+serial,locations,jump,stopOriginal);
+  const sound=useListening(id+':'+serial,locations,jump,stopOriginal,musicSettings);
   const recording=sound.recording;
   const recordingBefore=useRef(false);
   useEffect(()=>{

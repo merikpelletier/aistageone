@@ -1078,7 +1078,7 @@ export default function DossierViewer({ pages, onClose, onAuthor, onGroup, onCop
 
 
 
-      {external && readerId && copySerial && readerLocation && <MimReaderMenu title={dossier?.title}
+      {external && readerId && copySerial && readerLocation && <MimReaderMenu musicSettings={dossier?.appearance?.mimMusic} title={dossier?.title}
         key={copySerial} open={showIndex} setOpen={setShowIndex} id={readerId} serial={copySerial}
         locations={readerLocations} location={readerLocation} navigate={navigateToSheet} stopOriginal={stopOriginal} onCount={setUnread}
         onCover={onClose} onCopy={onCopy} onGroup={onGroup} onAuthor={onAuthor}>

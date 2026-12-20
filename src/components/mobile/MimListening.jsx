@@ -1,12 +1,16 @@
+import {musicOptions} from '@/lib/mimMusic';
 import React,{useEffect,useRef,useState} from 'react';
 import { Mic,Square,Play } from 'lucide-react';
 import { ambience,recordings } from '@/lib/mimReaderAudio';
 
 const btn='min-h-11 rounded-xl border border-white/20 bg-white/5 px-4 py-2 text-sm font-medium hover:bg-white/10 disabled:opacity-50';
 const primary='min-h-11 rounded-xl bg-teal-300 px-4 py-2 font-semibold text-black hover:bg-teal-200 disabled:opacity-50';
-export function useListening(scope,locations,jump,stopOriginal) {
+export function useListening(scope,locations,jump,stopOriginal,musicSettings) {
+  const {tracks,builtins}=musicOptions(musicSettings);
   const pref='mim-listen-'+scope;
-  const [mix,setMix]=useState(()=>{try{return JSON.parse(localStorage.getItem(pref))||{track:0,level:.45};}catch{return {track:0,level:.45};}});
+  const [stored,setMix]=useState(()=>{try{return JSON.parse(localStorage.getItem(pref))||{level:.45};}catch{return {level:.45};}});
+  const valid=tracks.some(x=>x.url===stored.track)||(builtins&&[0,1,2].includes(stored.track));
+  const mix={track:valid?stored.track:tracks[0]?.url??0,level:stored.level};
   const [music,setMusic]=useState(false),[busy,setBusy]=useState(false);
   const [takes,setTakes]=useState([]),[playing,setPlaying]=useState(false);
   const [recording,setRecording]=useState(null),[pending,setPending]=useState(null);
@@ -36,15 +40,30 @@ export function useListening(scope,locations,jump,stopOriginal) {
   useEffect(()=>{
     engine.current?.volume(mix.level);
     try{localStorage.setItem(pref,JSON.stringify(mix));}catch{}
-  },[mix,pref]);
+  },[mix.level,mix.track,pref]);
   async function startMusic(track) {
     silence();setBusy(true);setError('');
     try {
+      if(typeof track==='string') {
+        if(!tracks.some(x=>x.url===track)) throw Error('Unknown track');
+        const player=new Audio(track);
+        player.loop=true;
+        player.volume=mix.level;
+        const handle={
+          volume:level=>{player.volume=level;},
+          stop:()=>{player.onerror=null;player.pause();player.removeAttribute('src');player.load();}
+        };
+        engine.current=handle;
+        player.onerror=()=>{if(engine.current===handle){silence();setError('audio');}};
+        await player.play();
+        if(engine.current===handle) setMusic(true);
+        return;
+      }
       const next=await ambience(track,mix.level);
       if(!alive.current) return next.stop();
       engine.current=next;
       setMusic(true);
-    } catch{setError('audio');}
+    } catch{silence();setError('audio');}
     finally{setBusy(false);}
   }
   async function record(location) {
@@ -105,7 +124,7 @@ export function useListening(scope,locations,jump,stopOriginal) {
     }
     await next();
   }
-  return {music,busy,playing,stopPlay,mix,setMix,silence,startMusic,recording,record,finish:()=>{if(rec.current?.state==='recording')rec.current.stop();},
+  return {tracks,builtins,music,busy,playing,stopPlay,mix,setMix,silence,startMusic,recording,record,finish:()=>{if(rec.current?.state==='recording')rec.current.stop();},
     pending,discard:()=>setPending(null),persist,play,takes,available:locations.filter(x=>takes.includes(x.key)),error};
 }
 
@@ -119,13 +138,20 @@ export function ListeningView({sound:s,t,music,location,close}) {
   };
   return <div className="space-y-4 p-5">
     {music ? <>
-      {[t('dawn','Aube tranquille','Quiet dawn'),t('light','Éclats de lumière','Flecks of light'),t('night','Nuit profonde','Deep night')].map((title,i)=>
-        <button key={title} type="button" disabled={s.busy||!!s.recording} aria-pressed={s.mix.track===i} className={btn+' flex w-full items-center gap-3 aria-pressed:border-teal-300 aria-pressed:text-teal-200'}
-          onClick={()=>{s.setMix({...s.mix,track:i});s.startMusic(i);}}><Play size={16}/>{title}</button>)}
+      {!s.builtins&&!s.tracks.length ? <p>{t('emptyMusic','Aucune pièce proposée pour ce MIM.','No tracks available for this MIM.')}</p> : <>
+      {[...s.tracks,...(s.builtins?[t('dawn','Aube tranquille','Quiet dawn'),t('light','Éclats de lumière','Flecks of light'),t('night','Nuit profonde','Deep night')].map((title,id)=>({title,id})):[])].map(({title,composer,credits,url,id=url},i)=>
+        <button key={id} type="button" disabled={s.busy||!!s.recording} aria-pressed={s.mix.track===id} className={btn+' flex w-full items-center gap-3 text-left aria-pressed:border-teal-300 aria-pressed:text-teal-200'}
+          onClick={()=>{s.setMix({...s.mix,track:id});s.startMusic(id);}}><Play className="shrink-0" size={16}/>
+          <span className="min-w-0 break-words"><span className="block">{title.trim()||t('track','Piste','Track')+' '+(i+1)}</span>
+            {composer&&<span className="block text-sm">{composer}</span>}
+            {credits&&<span className="block text-xs text-white/70">{credits}</span>}
+          </span>
+        </button>)}
       <label className="block">{t('volume','Volume','Volume')} · {Math.round(s.mix.level*100)} %
         <input type="range" min="0" max="1" step=".01" className="mt-3 w-full accent-teal-300" value={s.mix.level} onChange={e=>s.setMix({...s.mix,level:Number(e.target.value)})}/>
       </label>
       <button className={primary} disabled={s.busy||!!s.recording} onClick={()=>s.music?s.silence():s.startMusic(s.mix.track)}>{s.music?t('stopMusic','Arrêter la musique','Stop music'):t('startMusic','Écouter en boucle','Play on repeat')}</button>
+      </>}
     </> : <>
       <p>{(s.pending?.location||s.recording||location).label}</p>
       <p className="text-sm text-white/70">{t('local','Enregistrements privés sur cet appareil uniquement. Maximum de 10 minutes par page.','Private recordings on this device only. Up to 10 minutes per page.')}</p>

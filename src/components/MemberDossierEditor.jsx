@@ -3,6 +3,7 @@ import { MimLink } from './mobile/MimDistribution';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
 import { rightsContent } from '@/lib/mimRights';
 import { MimCommunityTools } from './MimAuthorPanel';
+import MimMusicSettings from './MimMusicSettings';
 import MimAuthorSettings from './MimAuthorSettings';
 import { authorOptions, withAuthor } from '@/lib/mimAuthor';
 import {mim,MimHistory} from '@/components/MimRegistry';
@@ -22,6 +23,7 @@ import { useStudioTranslation } from '@/lib/useStudioTranslation';
 export default function MemberDossierEditor({ dossier = null, userEmail, onClose, onSaved, embedded = false }) {
   const qc = useQueryClient();
   const t = useStudioTranslation();
+  const [musicBusy,setMusicBusy] = useState(false);
   const [posterBusy,setPosterBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
@@ -215,6 +217,11 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
     },
   });
 
+  const changeTheme = value => set('appearance', form.appearance?.mimMusic ? {...value,mimMusic:form.appearance.mimMusic} : value);
+  const changeMusic = mimMusic => {
+    setAudit(null);
+    setForm(prev=>({...prev,appearance:{...prev.appearance,mimMusic}}));
+  };
   const set = (key, value) => {setAudit(null);setForm(prev => ({ ...prev, [key]: value }));};
 
   const handleCoverUpload = async (e, field = 'cover_image') => {
@@ -315,6 +322,8 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
               </div>}
               {form.mobile_enabled && dossier?.mobile_enabled && dossier.status==='published' && dossier.appearance?.mimAuthor?.enabled &&
                 <MimCommunityTools dossier={dossier}/>}
+              {form.mobile_enabled && <MimMusicSettings value={form.appearance?.mimMusic} onChange={changeMusic}
+                userEmail={userEmail} busy={musicBusy} onBusy={setMusicBusy} saving={saveMutation.isPending}/>}
               {form.mobile_enabled && <MimAuthorSettings dossierId={dossier?.id} onUploading={setPosterBusy} saving={saveMutation.isPending} value={author} onChange={setAuthor} userEmail={userEmail} />}
               {form.mobile_enabled && <section className="mt-4 space-y-3 rounded border border-white/15 bg-white/[0.025] p-4 text-sm leading-relaxed text-white/80">
                 <h3 className="text-base font-semibold text-white">{t('mim.rights.title',{fr:'Protection de votre création',en:'Protecting your work'})}</h3>
@@ -470,7 +479,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
               </div>
             </section>
 
-            <DossierAppearanceEditor value={form.appearance} onChange={value=>set('appearance',value)} title={form.title} uploading={uploading} onUpload={uploadAppearanceBackground}/>
+            <DossierAppearanceEditor value={form.appearance} onChange={changeTheme} title={form.title} uploading={uploading} onUpload={uploadAppearanceBackground}/>
             <section className="mt-6 border-t border-white/10 pt-5">
               <h3 className={sectionTitle}>{t('Dossier publication','Access and publication')}</h3>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -502,7 +511,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
 
           <div className="flex shrink-0 items-center justify-end gap-2 border-t border-white/15 bg-[#101214] px-5 py-3 md:px-7">
             <Button type="button" variant="ghost" onClick={onClose} className="text-white hover:bg-white/10">{t('Cancel','Cancel')}</Button>
-            <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || posterBusy || uploading || (needsConfirmation && loadingRights)} className="bg-white px-5 text-black hover:bg-white/90">
+            <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || musicBusy || posterBusy || uploading || (needsConfirmation && loadingRights)} className="bg-white px-5 text-black hover:bg-white/90">
               {saveMutation.isPending && <Loader2 size={14} className="mr-2 animate-spin" />}
               {authorOnly ? t('mim.author.save',{fr:'Enregistrer les options de l’auteur',en:'Save author settings'}) : isPublishing ? t('Save & publish','Save & publish') : t('Save','Save')}
             </Button>
@@ -612,7 +621,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
               </div>
             </section>
 
-            <DossierAppearanceEditor value={form.appearance} onChange={value=>set('appearance',value)} title={form.title} uploading={uploading} onUpload={uploadAppearanceBackground}/>
+            <DossierAppearanceEditor value={form.appearance} onChange={changeTheme} title={form.title} uploading={uploading} onUpload={uploadAppearanceBackground}/>
             <section className="mt-6 border-t border-white/10 pt-5">
               <h3 className={sectionTitle}>{t('Dossier publication','Access and publication')}</h3>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -644,7 +653,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
 
           <div className="flex shrink-0 items-center justify-end gap-2 border-t border-white/15 bg-[#101214] px-5 py-3 md:px-7">
             <Button type="button" variant="ghost" onClick={onClose} className="text-white hover:bg-white/10">{t('Cancel','Cancel')}</Button>
-            <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || posterBusy || uploading || (needsConfirmation && loadingRights)} className="bg-white px-5 text-black hover:bg-white/90">
+            <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || musicBusy || posterBusy || uploading || (needsConfirmation && loadingRights)} className="bg-white px-5 text-black hover:bg-white/90">
               {saveMutation.isPending && <Loader2 size={14} className="mr-2 animate-spin" />}
               {authorOnly ? t('mim.author.save',{fr:'Enregistrer les options de l’auteur',en:'Save author settings'}) : isPublishing ? t('Save & publish','Save & publish') : t('Save','Save')}
             </Button>
