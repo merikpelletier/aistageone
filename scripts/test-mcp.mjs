@@ -483,3 +483,65 @@ test('Published MIM music permits only a scoped Vault append with rights review'
   assert.equal(book.appearance.mimAuthor.enabled,true);
   assert.equal(book.appearance.mimMusic.tracks.length,2);
 });
+
+test('Narration batches preserve covers, text, existing audio and empty sheets and use the approved Vault',async()=>{
+  const {runBatch,sheets}=await import('../server/mcp/narration.js');
+  const section=(content,opts='')=>'<section data-novel-book-page="true" '+opts+'>'+content+'</section>';
+  const old=section('Already','data-novel-audio-url="https://example.com/old"');
+  const cover='data-novel-cover="https://example.com/intro"';
+  const original=old+section('<p>Air &amp; eau</p><p>Suite</p>',cover)+section('<p><br></p>')+
+    section('<audio data-novel-page-audio="true" src="https://example.com/p4"></audio>Other');
+  const row={id:'chapter',title:'Conte',content:original,page_type:'text',updated_date:'r1'};
+  const db={from(){
+    let update;
+    return {select(){return this;},eq(){return this;},order(){return this;},range(){return {data:[row]};},
+      update(p){update=p;return this;},maybeSingle(){
+        if(update)Object.assign(row,update);
+        return {data:{...row}};
+      }};
+  }};
+  const cache=new Map(),vaultItems=[];
+  const store={read:key=>cache.get(key),create(k,v){assert.ok(!cache.has(k));cache.set(k,v);}};
+  let generations=0,fail=true,price=3;
+  const vault={folder:id=>({name:'Title',id}),save(fields){
+    if(fail)throw Error('Interrupted');
+    vaultItems.push(fields);return {id:'asset'};
+  }};
+  const model_key='elevenlabs/v3',voice='Reginald';
+  const call=(service,body,key)=>{
+    if(body.action==='options')return {options:[{model_key,schema:{components:{schemas:{Input:{properties:{voice:{enum:[voice]}}}}}}}]};
+    if(service==='ai-price-quote')return {credits:price,provider_cost_usd:0.01,model_key};
+    assert.equal(service,'generateSpeech');
+    assert.equal(body.text,'Air & eau Suite');
+    assert.equal(body.voice,voice);
+    assert.ok(key);
+    generations++;
+    return {file_url:'https://example.com/narration',credit_cost:0,model_key,voice};
+  };
+  const run=req=>runBatch({db,user:{}},{id:'book',updated_date:'rev'},req,call,store,async()=>{},null,vault);
+  const quote=await run({action:'quote',model_key,voice,language_code:'fr',folder_id:'folder'});
+  assert.equal(quote.pages,1);
+  assert.equal(quote.chapters[0].existing,2);
+  assert.equal(quote.chapters[0].empty,1);
+  const request={action:'run',batch_id:quote.batch_id,max_credits:3,max_provider_usd:0.01};
+  await assert.rejects(()=>run(request),/approval/);
+  request.confirmed=true;
+  row.content=original.replace('Suite','Edit');
+  assert.equal((await run(request)).blocked[0].reason,'changed');
+  row.content=original;
+  price=4;
+  assert.equal((await run(request)).blocked[0].reason,'price_changed');
+  price=3;
+  assert.equal(generations,0);
+  await assert.rejects(()=>run(request),/Interrupted/);
+  fail=false;
+  assert.equal((await run(request)).remaining,0);
+  assert.equal((await run(request)).already_narrated,1);
+  assert.equal(generations,1);
+  assert.equal(vaultItems[0].name,'Conte — page 02 — Reginald');
+  assert.equal(vaultItems[0].folder_id,'folder');
+  assert.ok(row.content.startsWith(old));
+  assert.ok(row.content.includes(cover));
+  assert.equal(sheets(row)[1].existing,true);
+  assert.equal(sheets(row)[1].text,'Air & eau Suite');
+});

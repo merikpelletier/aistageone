@@ -13,6 +13,12 @@ const num = (minimum, maximum) => ({ type: 'number', minimum, maximum });
 const bool = { type: 'boolean' };
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const arr = (items = {}, maxItems = 200) => ({ type: 'array', items, maxItems });
+const narrationBatch = obj({
+  action:en('quote','status','run'),folder_id:id,chapter_id:id,pages:arr(num(1,100000),150),
+  model_key:str(200),voice:str(150),language_code:en('fr','en'),
+  batch_id:{type:'string',pattern:'^[a-f0-9]{64}$'},confirmed:bool,
+  max_credits:num(0,10000000),max_provider_usd:num(0,100000),confirm_rights:bool,confirm_review:bool,
+},['action']);
 const musicAppend = obj({vault_asset_id:id,confirm_rights:bool,confirm_review:bool,rights_scope:str(128)},['vault_asset_id']);
 const json = { type: 'object', additionalProperties: true };
 const textFields = (names) => Object.fromEntries(names.split(' ').map(name => [name, str()]));
@@ -171,7 +177,7 @@ export const TOOLS = [
   tool('attach_ai_pilot_character_reference','Append an authorized Vault or Assets Shop image to a draft AI Pilot character. Preserve existing references; read the character revision first. No purchase or generation.',obj({character_id:id,source:en('vault','shop'),asset_id:id,image_index:num(0,199),expected_revision:str(100)},['character_id','source','asset_id','expected_revision']),false),
   tool('get_creative_record','Read one creative record, including its revision timestamp. For FotoPlay, use chapter_id and optionally segment_id to read text without media. Large projects return a compact index. For large Dossier page content, request bounded content chunks using content_offset and content_length.',obj({type:types,id,chapter_id:id,segment_id:id,content_offset:num(0,100000000),content_length:num(1,8000)},['type','id'])),
   tool('create_creative_record','Create an aistage one draft or Vault record. Call get_creative_schema first. Never set ownership, publication, payment or access-control fields.',obj({type:types,fields:json},['type','fields']),false),
-  tool('update_creative_record','Patch a draft. For an owned published MIM only, preview fields.mim_music_append {vault_asset_id} then pass its rights_scope, confirm_rights:true and confirm_review:true only after explicit rights and manual review approval. Read the record first and pass its current revision exactly to avoid overwriting concurrent edits.',obj({type:types,id,expected_revision:str(100),fields:json},['type','id','expected_revision','fields']),false),
+  tool('update_creative_record','Patch a draft. For owned novels use only fields.narration_batch. Quote with action=quote, model_key, voice, language_code, Vault folder_id and optional chapter_id/pages. Use status with batch_id. Only after explicit batch cost approval use run with batch_id, confirmed, max_credits, max_provider_usd and applicable publication confirmations. Continue the same batch until remaining=0 or blocked. For an owned published MIM only, preview fields.mim_music_append {vault_asset_id} then pass its rights_scope, confirm_rights:true and confirm_review:true only after explicit rights and manual review approval. Read the record first and pass its current revision exactly to avoid overwriting concurrent edits.',obj({type:types,id,expected_revision:str(100),fields:json},['type','id','expected_revision','fields']),false),
   tool('fotoplay_add_chapter','Add a chapter with nine draft segments using the existing FotoPlay model. Does not generate paid media.',obj({project_id:id,expected_revision:str(100),title:str(300),brief:str()},['project_id','expected_revision','title']),false),
   tool('fotoplay_update_segment','Patch text, camera, narration and continuity instructions on one existing FotoPlay segment, retaining all other chapters and fields.',obj({project_id:id,chapter_id:id,segment_id:id,expected_revision:str(100),fields:obj(segmentFields)},['project_id','chapter_id','segment_id','expected_revision','fields']),false),
   tool('fotoplay_attach_image','Attach an owned Vault image or authorized Assets Shop image to a draft FotoPlay segment; preserve the image version history.',obj({project_id:id,chapter_id:id,segment_id:id,asset_id:id,source:en('vault','shop'),image_index:num(0,199),expected_revision:str(100)},['project_id','chapter_id','segment_id','asset_id','expected_revision']),false),
@@ -884,7 +890,7 @@ export async function callTool(name,args,ctx){
       const row=checked(await q.update(fields).eq('created_by_id',user.id).eq('id',a.id).eq('updated_date',a.expected_revision).select(meetingColumns).maybeSingle());
       if(!row)bad('Meeting changed or permission denied. Read again before editing.');return row;
     }
-    case 'get_creative_schema': {const s=spec(a.type);return {type:a.type,fields:s.fields,...(a.type==='dossier'?{published_mim_patch:{mim_music_append:musicAppend}}:{}),required_on_create:s.required,revision_field:s.stamp,admin_catalog:!!s.catalog};}
+    case 'get_creative_schema': {const s=spec(a.type);return {type:a.type,fields:s.fields,...(a.type==='dossier'?{published_mim_patch:{mim_music_append:musicAppend},narration_batch:narrationBatch}:{}),required_on_create:s.required,revision_field:s.stamp,admin_catalog:!!s.catalog};}
     case 'list_assets_shop_categories': {
       const fields='id,key,label_en,label_fr,display_order';
       const rows=checked(await db.from('asset_category').select(fields).eq('is_active',true).order('display_order').order('id'));
@@ -961,6 +967,20 @@ export async function callTool(name,args,ctx){
     }
     case 'create_creative_record':return createRow(db,user,a.type,a.fields);
     case 'update_creative_record': {
+      if(a.type==='dossier'&&Object.hasOwn(a.fields,'narration_batch')){
+        validate(obj({narration_batch:narrationBatch},['narration_batch']),a.fields);
+        const request=a.fields.narration_batch;
+        if(request.pages&&(!request.chapter_id||request.pages.some(n=>!Number.isInteger(n))))bad('Choose a chapter for page numbers');
+        const {narration}=await import('./narration.js');
+        return narration(ctx,a,(service,body,key)=>invoke(db,service,body,key),{
+          folder:id=>getRow(db,user,'vault_folder',id),
+          async save(fields){
+            const found=checked(await db.from('vault_asset').select('id').eq('created_by_id',user.id)
+              .eq('folder_id',fields.folder_id).eq('url',fields.url).limit(1).maybeSingle());
+            return found||createRow(db,user,'vault_asset',fields);
+          },
+        });
+      }
       if(a.type==='dossier' && Object.hasOwn(a.fields,'mim_music_append')){
         validate(obj({mim_music_append:musicAppend},['mim_music_append']),a.fields);
         const asset=await getRow(db,user,'vault_asset',a.fields.mim_music_append.vault_asset_id);
