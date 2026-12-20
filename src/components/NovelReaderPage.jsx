@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, Pause, Play, AudioLines, Headphones, Square } from 'lucide-react';
+import { Menu, BookOpen, ChevronLeft, ChevronRight, Pause, Play, AudioLines, Headphones, Square } from 'lucide-react';
 import CloudflareStreamVideo, { isCloudflareStreamUrl } from '@/components/CloudflareStreamVideo';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { parseNovelBookContent, readNovelCover } from '@/lib/novelBookContent';
@@ -31,7 +31,7 @@ function isVideoUrl(url = '') {
 
 export default function NovelReaderPage({
   dossier, page, pageNumber = 1, totalPages = 1, previousTitle = '', nextTitle = '',
-  onPrevious, onNext, onOpenContents, mediaUrl = '', images = [], audioUrl = '',
+  onPrevious, onNext, onOpenContents, readerMenuLabel, unread, onSheet, jumpTarget, mediaUrl = '', images = [], audioUrl = '',
   appearance: appearanceValue = null, onImageClick, onPageCountChange,
   onPlayAll, onStopAll, continuousAudioPlaying = false, audioFollowTarget = null,
 }) {
@@ -175,6 +175,13 @@ export default function NovelReaderPage({
     page?.id,
     sourcePages.length,
   ]);
+
+  useEffect(()=>{
+    if(!jumpTarget || jumpTarget.chapterId!==page.id)return;
+    setCoverDismissed(true);
+    setCurrentPage(Math.min(jumpTarget.pageIndex,Math.max(0,sourcePages.length-1)));
+  },[jumpTarget]);
+  useEffect(()=>{onSheet?.(page.id,currentPage);},[page.id,currentPage,onSheet]);
 
   const goNext = () => {
     if (showingCover) { setCoverDismissed(true); return; }
@@ -465,8 +472,9 @@ export default function NovelReaderPage({
             <div className="h-full" style={{width:`${showingCover ? 0 : progress}%`,background:'var(--novel-accent)'}} />
           </div>
           <div className="novel-reader-controls flex min-h-9 items-center justify-between gap-2 sm:gap-4">
-            <button type="button" onClick={onOpenContents} className="inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs sm:text-sm" aria-label={t('Ouvrir le sommaire',{fr:'Ouvrir le sommaire',en:'Open contents'})}>
-              <BookOpen size={16}/>
+            <button type="button" onClick={onOpenContents} title={readerMenuLabel || undefined} className="relative inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs sm:text-sm" aria-label={readerMenuLabel || t('Ouvrir le sommaire',{fr:'Ouvrir le sommaire',en:'Open contents'})}>
+              {readerMenuLabel ? <Menu size={18}/> : <BookOpen size={16}/>}
+              {readerMenuLabel && unread>0 && <span className="absolute right-0 top-0 rounded-full bg-teal-200 px-1 text-xs text-black">{unread}</span>}
             </button>
             <div className="novel-reader-actions flex min-w-0 items-center justify-center gap-1 sm:gap-2">
               <button type="button" onClick={goPrevious} title={previousTitle || t('Début',{fr:'Début',en:'Beginning'})} aria-label={t('Page précédente',{fr:'Page précédente',en:'Previous page'})} className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] sm:text-xs">

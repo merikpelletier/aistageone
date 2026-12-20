@@ -5,7 +5,7 @@ export default async function handler(req,res) {
   const id=req.query?.id;
   const action=req.body?.action;
   if(req.method!=='POST'||typeof id!=='string'||!/^MOB-[0-9A-F]{1,64}$/.test(id)
-    || !['open','login','register','recover','logout'].includes(action)
+    || !['open','login','register','recover','logout','tools'].includes(action)
     || !req.headers['content-type']?.startsWith('application/json')
     || (req.headers.origin && req.headers.origin!=='https://'+req.headers.host))
     return res.status(403).end();
@@ -16,9 +16,9 @@ export default async function handler(req,res) {
   const headers={'Content-Type':'application/json'};
   if(req.headers.authorization) headers.Authorization=req.headers.authorization;
   try {
-    const {nickname,password,code}=req.body;
+    const {nickname,password,code,serial,data}=req.body;
     const response=await fetch(url,{method:'POST',headers,body:JSON.stringify({
-      action,nickname,password,code,token:req.cookies?.[name],
+      action,nickname,password,code,serial,data,token:req.cookies?.[name],
     })});
     if(!response.ok) {
       const fail=await response.json().catch(()=>({}));

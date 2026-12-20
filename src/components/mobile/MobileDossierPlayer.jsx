@@ -1,3 +1,4 @@
+import { authorOptions } from '@/lib/mimAuthor';
 import MimCopy, { copyRequest } from './MimCopy';
 import { isPublicMim } from '@/lib/mimDistribution';
 import MimDistribution from './MimDistribution';
@@ -153,7 +154,8 @@ export default function MobileDossierPlayer() {
     </div>
   </main>;
   const currentDossier=data.dossier;
-  const hasAuthor=currentDossier.appearance?.mimAuthor?.enabled===true;
+  const author=authorOptions(currentDossier.appearance?.mimAuthor,mobileId);
+  const hasAuthor=author.enabled;
   const appearance=resolveAppearance(currentDossier.appearance);
   const activeCoverVideo=isLandscape?(currentDossier.cover_video_landscape||currentDossier.cover_video):currentDossier.cover_video;
   const activeCoverImage=isLandscape?(currentDossier.cover_image_landscape||currentDossier.cover_image):currentDossier.cover_image;
@@ -165,11 +167,12 @@ export default function MobileDossierPlayer() {
     const next=await refetch({throwOnError:true});
     if(start && !next.data?.copy) throw Error('session');
     setShowCopy(false);
+    if(!start) setReading(false);
     if(start && next.data?.pages.length){setReading(true);recordDossierView(currentDossier.id);}
   };
   return <main className={`fixed inset-0 bg-black text-white ${appearance ? 'dossier-themed' : ''}`} style={appearanceStyle(appearance)}>
-    {showCopy && !reading && <MimCopy key={'copy-'+mobileId} id={mobileId} title={currentDossier.title} copy={data.copy}
-      onClose={()=>setShowCopy(false)} onRefresh={refreshCopy}/>}
+    {showCopy && <MimCopy key={'copy-'+mobileId} id={mobileId} title={currentDossier.title} copy={data.copy}
+      onClose={()=>setShowCopy(false)} onRefresh={start=>reading && start ? setShowCopy(false) : refreshCopy(start)}/>}
     {hasAuthor && !reading && <AuthorTrigger cover onClick={()=>setAuthorOpen(true)} />}
     {hasAuthor && authorOpen && <MimAuthorPanel key={`author-${currentDossier.id}`} id={currentDossier.id} mobileId={mobileId} initialGroup={authorOpen==='group'} user={user} onClose={()=>setAuthorOpen(false)}/>}
     {data.editorial && editorialOpen && <DossierEditorialPresentation open onOpenChange={setEditorialOpen} dossier={currentDossier} page={data.editorial} />}
@@ -195,6 +198,9 @@ export default function MobileDossierPlayer() {
         {(!data.copy||data.pages.length>0)&&<motion.button initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} transition={{delay:0.5}} onClick={e=>{e.stopPropagation();openDossier();}} className="group flex items-center gap-3 rounded-full px-7 py-3.5 transition-all lg:gap-2 lg:px-5 lg:py-2.5" style={{background:appearance?.accent||'rgba(255,255,255,0.90)',color:appearance?'var(--dossier-accent-text)':'#111',border:'1px solid rgba(0,0,0,0.18)',boxShadow:'0 4px 18px rgba(0,0,0,0.30)',backdropFilter:'blur(10px)',fontWeight:700}}><span className="text-sm tracking-[0.2em] uppercase lg:text-xs">{t('mim.openReader',{fr:'Lire le MIM',en:'Read MIM'})}</span><span>→</span></motion.button>}
       </div>
     </motion.div>}
-    {reading&&data.pages.length>0&&<DossierViewer external onAuthor={hasAuthor ? ()=>setAuthorOpen(true) : undefined} key={currentDossier.id} pages={addPageAudioToViewer(data.pages, currentDossier)} dossier={currentDossier} onClose={()=>setReading(false)}/>}
+    {reading&&data.pages.length>0&&<DossierViewer external readerId={mobileId} copySerial={data.copy?.serial}
+      onCopy={data.copy ? ()=>setShowCopy(true) : undefined}
+      onGroup={hasAuthor && author.group ? ()=>setAuthorOpen('group') : undefined}
+      onAuthor={hasAuthor ? ()=>setAuthorOpen(true) : undefined} key={currentDossier.id} pages={addPageAudioToViewer(data.pages, currentDossier)} dossier={currentDossier} onClose={()=>setReading(false)}/>}
   </main>;
 }

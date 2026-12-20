@@ -1,3 +1,4 @@
+import { readerTools } from "./tools.js";
 import { readerCopy } from "./copies.js";
 import { publicGroup } from "./group.js";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -21,22 +22,27 @@ Deno.serve(async (req) => {
       const token=req.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
       const user=token ? (await db.auth.getUser(token)).data.user : null;
       if (token && !user) return new Response(null,{status:401,headers});
+      const statusDb=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_ANON_KEY")!,
+        {auth:{persistSession:false,autoRefreshToken:false}});
       if(query.has("copy")) {
         const body=JSON.parse(raw);
-        const {data:free,error}=await publication(db,id,"id");
+        const columns=body.action==="tools" ? "id,appearance" : "id";
+        const {data:free,error}=await publication(db,id,columns);
         if(error) throw error;
         let book=free;
         if (!book && user && token) {
           // Reuse the existing authenticated entitlement. A copy is never a purchase receipt.
           const member=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_ANON_KEY")!,
             {global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
-          const {data:edition}=await member.from("dossier").select("id")
+          const {data:edition}=await member.from("dossier").select(columns)
             .eq("mobile_public_id",id).eq("mobile_enabled",true).eq("status","published")
             .or("publish_until.is.null,publish_until.gt."+new Date().toISOString()).maybeSingle();
           if(edition && (await member.rpc("can_access_dossier",{target_dossier_id:edition.id})).data===true) book=edition;
         }
         if(!book) return new Response(null,{status:404,headers});
-        const result=await readerCopy(db,book.id,body);
+        const result=body.action==="tools"
+          ? await readerTools(db,statusDb,book,id,body,!!user)
+          : await readerCopy(db,book.id,body);
         if("error" in result) return Response.json({error:result.error},{headers,status:result.status});
         if(body.action==="open" && free) {
           const content=await readPublication(db,id,false,!result.copy);
@@ -45,8 +51,6 @@ Deno.serve(async (req) => {
         }
         return Response.json(result,{headers});
       }
-      const statusDb=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_ANON_KEY")!,
-        {auth:{persistSession:false,autoRefreshToken:false}});
       const result=await publicGroup(db,id,JSON.parse(raw),user,statusDb);
       return result ? Response.json(result,{headers,status:"slowDown" in result?429:200})
         : new Response(null,{status:403,headers});

@@ -1,4 +1,4 @@
-import { AuthorTrigger } from './MimAuthorPanel';
+import MimReaderMenu from './mobile/MimReaderMenu';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShoppingCart, Bookmark, Menu, ArrowLeft, X } from 'lucide-react';
@@ -142,7 +142,7 @@ function BlockPlayerLoader({ episodePageId, dossierId, onPlay, blockIds }) {
   return null;
 }
 
-export default function DossierViewer({ pages, onClose, onAuthor, dossier, external = false }) {
+export default function DossierViewer({ pages, onClose, onAuthor, onGroup, onCopy, readerId, copySerial, dossier, external = false }) {
   const { userEmail, savedUrls, saveToVault } = useVault();
   const { setAppContext } = useAppContext();
   const t = useStudioTranslation();
@@ -288,6 +288,11 @@ export default function DossierViewer({ pages, onClose, onAuthor, dossier, exter
     });
   }, [currentPage, dossier?.title, filteredPages.length]);
   const [showIndex, setShowIndex] = useState(false);
+  const [sheet,setSheet]=useState({chapter:null,index:0});
+  const [jumpTarget,setJumpTarget]=useState(null);
+  const [unread,setUnread]=useState(0);
+  const onSheet=useCallback((chapter,index)=>setSheet({chapter,index}),[]);
+  const menuLabel=external ? t('mim.reader.menu',{fr:'Menu du lecteur',en:'Reader menu'}) : null;
   const [fullscreenImage, setFullscreenImage] = useState(null);
   const containerRef = useRef(null);
   const touchStartX = useRef(0);
@@ -340,6 +345,7 @@ export default function DossierViewer({ pages, onClose, onAuthor, dossier, exter
   };
 
   const handleKeyDown = (e) => {
+    if (external && (showIndex || e.defaultPrevented || document.querySelector('[role="dialog"][data-state="open"]'))) return;
     if (e.key === 'ArrowRight' && moveNovelPage(1)) {
       e.preventDefault();
     } else if (e.key === 'ArrowLeft' && moveNovelPage(-1)) {
@@ -356,9 +362,64 @@ export default function DossierViewer({ pages, onClose, onAuthor, dossier, exter
   useEffect(() => {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentPage]);
+  }, [currentPage,showIndex,external]);
 
   const page = filteredPages[currentPage] || filteredPages[0];
+  const readerLocations=React.useMemo(()=>external?pages.flatMap((p,i)=>{
+    if(p.is_hidden_from_public || p.page_type==='index')return [];
+    const count=isNovelDossier && p.page_type==='text'?Math.max(1,parseNovelBookContent(p.content||'').length):1;
+    return Array.from({length:count},(_,index)=>({
+      key:JSON.stringify([p.id,index]),chapter:p.id,sheet:index,
+      label:(p.title||p.episode_title||t('mim.page',{fr:'Page',en:'Page'})+' '+(i+1))+(count>1?' · '+(index+1)+'/'+count:''),
+    }));
+  }):[],[external,pages,isNovelDossier]);
+  useEffect(()=>{
+    if(jumpTarget && jumpTarget.chapterId!==page?.id) setJumpTarget(null);
+  },[page?.id,jumpTarget]);
+  const readerLocation=readerLocations.find(x=>x.chapter===page?.id&&x.sheet===(sheet.chapter===page?.id?sheet.index:0))||readerLocations[0];
+  const stopOriginal=()=>{
+    stopContinuousNovelNarration();
+    containerRef.current?.querySelectorAll('audio,video').forEach(media=>media.pause());
+  };
+  const navigateToSheet=location=>{
+    const target=filteredPages.findIndex(p=>p.id===location.chapter);
+    if(target<0)return;
+    setCurrentPage(target);
+    setJumpTarget({chapterId:location.chapter,pageIndex:location.sheet,token:++continuousAudioTargetTokenRef.current});
+  };
+  const contentsList=()=>(
+            <div className="flex-1 overflow-y-auto py-2">
+              {filteredPages
+                .map((p, originalIndex) => ({ p, originalIndex }))
+                .filter(({ p }) => p.page_type !== 'index')
+                .map(({ p, originalIndex }) => {
+                const pageTypeIcon = {
+                  cover: '🖼️', text: '📝', image: '🖼️', video: '🎬', mixed: '📰',
+                  join_cast: '🎭', episode: '🎬', series: '📺', production_kit: '🎬', member_episodes: '🌟', index: '☰', contest: '🏆', credits: '✦', quiz: '❓'
+                }[p.page_type] || '📄';
+                const label = p.episode_title || p.title || p.page_type;
+                const isActive = originalIndex === currentPage;
+                return (
+                  <button
+                    key={p.id || originalIndex}
+                    onClick={() => { setFullscreenImage(null); setBlockPlayerData(null); setPublishedReadingMode('classic'); setCurrentPage(originalIndex); setShowIndex(false); }}
+                    className={`w-full flex items-center gap-3 px-5 py-3 text-left transition-colors ${
+                      isActive ? 'bg-white/10 text-white' : 'text-white hover:text-white hover:bg-white/5'
+                    }`}
+                  >
+                    {p.index_thumbnail_url ? <img src={p.index_thumbnail_url} alt="" className="w-10 h-10 rounded object-cover flex-shrink-0"/> : <span className="text-base flex-shrink-0">{pageTypeIcon}</span>}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-light truncate">{label}</p>
+                      {p.episode_description && (
+                        <p className="text-xs text-white truncate mt-0.5">{p.episode_description}</p>
+                      )}
+                    </div>
+                    {isActive && <div className="w-1.5 h-1.5 rounded-full bg-white flex-shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+  );
   const isNovelTextPage = isNovelDossier && page?.page_type === 'text';
   const currentNovelIndex = isNovelTextPage ? novelPages.findIndex(item => item.id === page.id) : -1;
   const previousNovelPage = currentNovelIndex > 0 ? novelPages[currentNovelIndex - 1] : null;
@@ -769,6 +830,8 @@ export default function DossierViewer({ pages, onClose, onAuthor, dossier, exter
               onPrevious={previousNovelPage ? () => navigateNovelPage(previousNovelPage) : null}
               onNext={nextNovelPage ? () => navigateNovelPage(nextNovelPage) : null}
               onOpenContents={() => setShowIndex(true)}
+              readerMenuLabel={menuLabel} unread={unread} onSheet={external?onSheet:undefined}
+              jumpTarget={jumpTarget}
               mediaUrl={activeMediaUrl}
               images={page?.images || []}
               audioUrl={page?.audio_url || ''}
@@ -1004,19 +1067,27 @@ export default function DossierViewer({ pages, onClose, onAuthor, dossier, exter
       <button
         type="button"
         onClick={() => setShowIndex(true)}
-        aria-label={t('Ouvrir le sommaire', 'Open contents')}
-        title={t('Sommaire', 'Contents')}
+        aria-label={menuLabel || t('Ouvrir le sommaire', 'Open contents')}
+        title={menuLabel || t('Sommaire', 'Contents')}
         className={`dossier-nav fixed left-5 z-[410] w-12 h-12 flex items-center justify-center transition-colors pointer-events-auto shadow-lg ${isNovelTextPage ? 'novel-floating-menu' : ''}`}
         style={{ top: 'calc(76px + env(safe-area-inset-top))' }}
       >
         <Menu size={20} />
+        {external && unread>0 && <span className="absolute -right-1 -top-1 rounded-full bg-teal-200 px-2 text-xs text-black">{unread}</span>}
       </button>
 
 
 
+      {external && readerId && copySerial && readerLocation && <MimReaderMenu title={dossier?.title}
+        key={copySerial} open={showIndex} setOpen={setShowIndex} id={readerId} serial={copySerial}
+        locations={readerLocations} location={readerLocation} navigate={navigateToSheet} stopOriginal={stopOriginal} onCount={setUnread}
+        onCover={onClose} onCopy={onCopy} onGroup={onGroup} onAuthor={onAuthor}>
+        {showIndex && contentsList()}
+      </MimReaderMenu>}
+
       {/* Table of Contents panel */}
       <AnimatePresence>
-        {showIndex && (
+        {showIndex && (!external || !readerId || !copySerial || !readerLocation) && (
           <motion.div
             initial={{ opacity: 0, x: -60 }}
             animate={{ opacity: 1, x: 0 }}
@@ -1042,7 +1113,6 @@ export default function DossierViewer({ pages, onClose, onAuthor, dossier, exter
                 <span className="text-sm font-semibold">{t('Retour au Content Library', 'Back to Content Library')}</span>
               </Link>
             )}
-            {external && onAuthor && <AuthorTrigger onClick={()=>{setShowIndex(false);onAuthor();}} />}
             <button
               type="button"
               onClick={() => { setFullscreenImage(null); setBlockPlayerData(null); setPublishedReadingMode('classic'); setShowIndex(false); onClose?.(); }}
@@ -1054,37 +1124,7 @@ export default function DossierViewer({ pages, onClose, onAuthor, dossier, exter
             <div className="px-5 pt-4 pb-2 flex-shrink-0">
               <p className="text-white opacity-55 text-[10px] uppercase tracking-[0.25em]">{t('Sommaire', 'Contents')}</p>
             </div>
-            <div className="flex-1 overflow-y-auto py-2">
-              {filteredPages
-                .map((p, originalIndex) => ({ p, originalIndex }))
-                .filter(({ p }) => p.page_type !== 'index')
-                .map(({ p, originalIndex }) => {
-                const pageTypeIcon = {
-                  cover: '🖼️', text: '📝', image: '🖼️', video: '🎬', mixed: '📰',
-                  join_cast: '🎭', episode: '🎬', series: '📺', production_kit: '🎬', member_episodes: '🌟', index: '☰', contest: '🏆', credits: '✦', quiz: '❓'
-                }[p.page_type] || '📄';
-                const label = p.episode_title || p.title || p.page_type;
-                const isActive = originalIndex === currentPage;
-                return (
-                  <button
-                    key={p.id || originalIndex}
-                    onClick={() => { setFullscreenImage(null); setBlockPlayerData(null); setPublishedReadingMode('classic'); setCurrentPage(originalIndex); setShowIndex(false); }}
-                    className={`w-full flex items-center gap-3 px-5 py-3 text-left transition-colors ${
-                      isActive ? 'bg-white/10 text-white' : 'text-white hover:text-white hover:bg-white/5'
-                    }`}
-                  >
-                    {p.index_thumbnail_url ? <img src={p.index_thumbnail_url} alt="" className="w-10 h-10 rounded object-cover flex-shrink-0"/> : <span className="text-base flex-shrink-0">{pageTypeIcon}</span>}
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-light truncate">{label}</p>
-                      {p.episode_description && (
-                        <p className="text-xs text-white truncate mt-0.5">{p.episode_description}</p>
-                      )}
-                    </div>
-                    {isActive && <div className="w-1.5 h-1.5 rounded-full bg-white flex-shrink-0" />}
-                  </button>
-                );
-              })}
-            </div>
+            {showIndex && contentsList()}
           </motion.div>
         )}
       </AnimatePresence>
