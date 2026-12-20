@@ -22,6 +22,7 @@
     }
   ],
   "rewrites": [
+    {"source":"/api/mim-reader/:id","destination":"/api/mim-reader.js?id=:id"},
     {
       "source": "/.well-known/oauth-protected-resource/api/mcp",
       "destination": "/api/mcp.js?metadata=1"

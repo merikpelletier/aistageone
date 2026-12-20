@@ -48,18 +48,21 @@ export async function readPublicAuthor(db,id,language) {
     JSON.stringify(check.data.appearance?.mimAuthor) === JSON.stringify(book.appearance.mimAuthor) ? result : null;
 }
 
-export async function readPublication(db,id,metadataOnly=false) {
+export async function readPublication(db,id,metadataOnly=false,preview=false) {
   const lookup = () => publication(db,id,metadataOnly ? metadata : metadata+','+reader);
   const {data:dossier,error} = await lookup();
   if (error) throw error;
   if (!dossier || metadataOnly) return dossier;
   const pages = [];
   for (let start=0; ; ) {
-    const {data,error} = await db.from('dossier_page').select('*').eq('dossier_id',dossier.id)
+    let query = db.from('dossier_page').select('*').eq('dossier_id',dossier.id)
       .or('is_hidden_from_public.is.null,is_hidden_from_public.eq.false')
-      .or('is_locked.is.null,is_locked.eq.false').order('order').order('id').range(start,start+99);
+      .or('is_locked.is.null,is_locked.eq.false').order('order').order('id');
+    if (preview) query=query.eq('page_type','editorial_presentation');
+    const {data,error}=await query.range(start,start+99);
     if (error) throw error;
     for (const page of data) {
+      if (preview && page.page_type!=='editorial_presentation') continue;
       if (page.is_locked || page.is_hidden_from_public || (page.page_type==='cast' && page.cast_members_only)) continue;
       pages.push(Object.fromEntries(fields.filter(k=>Object.hasOwn(page,k)).map(k=>[k,page[k]])));
     }

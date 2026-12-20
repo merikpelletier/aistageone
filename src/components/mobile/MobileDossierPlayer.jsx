@@ -1,3 +1,4 @@
+import MimCopy, { copyRequest } from './MimCopy';
 import { isPublicMim } from '@/lib/mimDistribution';
 import MimDistribution from './MimDistribution';
 import MimAuthorPanel, { AuthorTrigger } from '../MimAuthorPanel';
@@ -44,15 +45,11 @@ function addPageAudioToViewer(pages = [], dossier) {
 }
 
 async function loadDossier(id, authenticated) {
-  if (!authenticated) {
-    const url = new URL('/functions/v1/public-mim', import.meta.env.VITE_SUPABASE_URL);
-    url.searchParams.set('id', id);
-    const response = await fetch(url,{credentials:'omit',cache:'no-store'});
-    if (response.status === 404) return null;
-    if (!response.ok) throw Error('MIM unavailable');
-    const {dossier,pages} = await response.json();
-    return {dossier,...splitDossierPages(pages)};
-  }
+  const response=await copyRequest(id,'open');
+  if (!response) return null;
+  const {copy}=response;
+  if (response.dossier) return {dossier:response.dossier,copy,...splitDossierPages(response.pages)};
+  if (!authenticated) return null;
   const { data: dossier, error } = await supabase.from('dossier')
     .select('id,category,class,title,mobile_app_name,mobile_icon_192,subtitle,description,author_name,cover_image,cover_image_landscape,cover_video,cover_video_landscape,hide_text_on_cover,content_rating,access_level,access_model,commercial_access_required,adult_age_gate_required,adult_warning_page_required,default_language,original_language,product_placements,appearance')
     .eq('mobile_public_id', id).eq('mobile_enabled', true).eq('status', 'published')
@@ -62,12 +59,14 @@ async function loadDossier(id, authenticated) {
   const { data: allowed, error: accessError } = await supabase.rpc('can_access_dossier', { target_dossier_id: dossier.id });
   if (accessError) throw accessError;
   if (!allowed) return null;
-  const { data: pages, error: pageError } = await supabase.from('dossier_page')
+  let query = supabase.from('dossier_page')
     .select('*')
     .eq('dossier_id', dossier.id).or('is_hidden_from_public.is.null,is_hidden_from_public.eq.false')
     .order('order').order('id');
+  if (!copy) query=query.eq('page_type','editorial_presentation');
+  const {data:pages,error:pageError}=await query;
   if (pageError) throw pageError;
-  return { dossier, ...splitDossierPages(pages || []) };
+  return { dossier, copy, ...splitDossierPages(pages || []) };
 }
 
 export default function MobileDossierPlayer() {
@@ -78,13 +77,14 @@ export default function MobileDossierPlayer() {
   const [editorialOpen,setEditorialOpen] = useState(false);
   const [reading,setReading] = useState(false);
   const [isLandscape,setIsLandscape] = useState(() => window.innerWidth / window.innerHeight > 1.2);
-  const { data, isLoading, error } = useQuery({
+  const [showCopy,setShowCopy]=useState(false);
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey:['mobile-dossier-original',mobileId,user?.id,isAuthenticated],
     queryFn:()=>loadDossier(mobileId,isAuthenticated),
     enabled:!isLoadingAuth && /^MOB-[A-F0-9]+$/.test(mobileId || ''),
-    retry:false, staleTime:0,
+    retry:false, staleTime:0, gcTime:0, refetchOnWindowFocus:false,
   });
-  useEffect(()=>{setReading(false);setAuthorOpen(new URLSearchParams(location.search).get('chat')==='group' ? 'group' : false);setEditorialOpen(false);},[mobileId,user?.id]);
+  useEffect(()=>{setShowCopy(false);setReading(false);setAuthorOpen(new URLSearchParams(location.search).get('chat')==='group' ? 'group' : false);setEditorialOpen(false);},[mobileId,user?.id]);
   useEffect(()=>{
     const resize=()=>setIsLandscape(window.innerWidth / window.innerHeight > 1.2);
     window.addEventListener('resize',resize);
@@ -157,8 +157,19 @@ export default function MobileDossierPlayer() {
   const appearance=resolveAppearance(currentDossier.appearance);
   const activeCoverVideo=isLandscape?(currentDossier.cover_video_landscape||currentDossier.cover_video):currentDossier.cover_video;
   const activeCoverImage=isLandscape?(currentDossier.cover_image_landscape||currentDossier.cover_image):currentDossier.cover_image;
-  const openDossier=()=>{if(data.pages.length&&!reading){setReading(true);recordDossierView(currentDossier.id);}};
+  const openDossier=()=>{
+    if(!data.copy) return setShowCopy(true);
+    if(data.pages.length&&!reading){setReading(true);recordDossierView(currentDossier.id);}
+  };
+  const refreshCopy=async start=>{
+    const next=await refetch({throwOnError:true});
+    if(start && !next.data?.copy) throw Error('session');
+    setShowCopy(false);
+    if(start && next.data?.pages.length){setReading(true);recordDossierView(currentDossier.id);}
+  };
   return <main className={`fixed inset-0 bg-black text-white ${appearance ? 'dossier-themed' : ''}`} style={appearanceStyle(appearance)}>
+    {showCopy && <MimCopy key={mobileId} id={mobileId} title={currentDossier.title} copy={data.copy}
+      onClose={()=>setShowCopy(false)} onRefresh={refreshCopy}/>}
     {hasAuthor && !reading && <AuthorTrigger cover onClick={()=>setAuthorOpen(true)} />}
     {hasAuthor && authorOpen && <MimAuthorPanel key={`author-${currentDossier.id}`} id={currentDossier.id} mobileId={mobileId} initialGroup={authorOpen==='group'} user={user} onClose={()=>setAuthorOpen(false)}/>}
     {data.editorial && editorialOpen && <DossierEditorialPresentation open onOpenChange={setEditorialOpen} dossier={currentDossier} page={data.editorial} />}
@@ -176,10 +187,12 @@ export default function MobileDossierPlayer() {
       </div>}
       <div className="absolute left-3 top-1/2 -translate-y-1/2 z-40 lg:left-[calc(50%-300px)]" onClick={e=>e.stopPropagation()}><DossierLikeButton dossierId={currentDossier.id}/></div>
       <div className="absolute bottom-8 left-1/2 -translate-x-1/2 lg:bottom-5 flex flex-col items-center gap-2 w-max max-w-full">
+        {data.copy && <button type="button" className="min-h-11 rounded-full border border-white/30 bg-black/90 px-5 text-sm text-white"
+          onClick={e=>{e.stopPropagation();setShowCopy(true);}}>{t('mim.copy.details',{fr:'Mon exemplaire',en:'My copy'})} · {data.copy.nickname}</button>}
         {data.editorial && <button type="button" aria-haspopup="dialog" className="min-h-11 rounded-full border border-white/30 bg-black/85 px-5 text-sm font-medium text-white" onClick={event=>{event.stopPropagation();setEditorialOpen(true);}}>
           {t('mim.editorial.presentation',{fr:'Présentation',en:'Presentation'})}
         </button>}
-        {data.pages.length>0&&<motion.button initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} transition={{delay:0.5}} onClick={e=>{e.stopPropagation();openDossier();}} className="group flex items-center gap-3 rounded-full px-7 py-3.5 transition-all lg:gap-2 lg:px-5 lg:py-2.5" style={{background:appearance?.accent||'rgba(255,255,255,0.90)',color:appearance?'var(--dossier-accent-text)':'#111',border:'1px solid rgba(0,0,0,0.18)',boxShadow:'0 4px 18px rgba(0,0,0,0.30)',backdropFilter:'blur(10px)',fontWeight:700}}><span className="text-sm tracking-[0.2em] uppercase lg:text-xs">{t('mim.openReader',{fr:'Lire le MIM',en:'Read MIM'})}</span><span>→</span></motion.button>}
+        {(!data.copy||data.pages.length>0)&&<motion.button initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} transition={{delay:0.5}} onClick={e=>{e.stopPropagation();openDossier();}} className="group flex items-center gap-3 rounded-full px-7 py-3.5 transition-all lg:gap-2 lg:px-5 lg:py-2.5" style={{background:appearance?.accent||'rgba(255,255,255,0.90)',color:appearance?'var(--dossier-accent-text)':'#111',border:'1px solid rgba(0,0,0,0.18)',boxShadow:'0 4px 18px rgba(0,0,0,0.30)',backdropFilter:'blur(10px)',fontWeight:700}}><span className="text-sm tracking-[0.2em] uppercase lg:text-xs">{t('mim.openReader',{fr:'Lire le MIM',en:'Read MIM'})}</span><span>→</span></motion.button>}
       </div>
     </motion.div>}
     {reading&&data.pages.length>0&&<DossierViewer external onAuthor={hasAuthor ? ()=>setAuthorOpen(true) : undefined} key={currentDossier.id} pages={addPageAudioToViewer(data.pages, currentDossier)} dossier={currentDossier} onClose={()=>setReading(false)}/>}

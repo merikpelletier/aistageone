@@ -1,6 +1,7 @@
+import { readerCopy } from "./copies.js";
 import { publicGroup } from "./group.js";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { readPublication, readPublicAuthor } from "./publication.js";
+import { publication, readPublication, readPublicAuthor } from "./publication.js";
 
 Deno.serve(async (req) => {
   const headers = { "Cache-Control":"no-store", "Access-Control-Allow-Origin":"*",
@@ -20,6 +21,30 @@ Deno.serve(async (req) => {
       const token=req.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
       const user=token ? (await db.auth.getUser(token)).data.user : null;
       if (token && !user) return new Response(null,{status:401,headers});
+      if(query.has("copy")) {
+        const body=JSON.parse(raw);
+        const {data:free,error}=await publication(db,id,"id");
+        if(error) throw error;
+        let book=free;
+        if (!book && user && token) {
+          // Reuse the existing authenticated entitlement. A copy is never a purchase receipt.
+          const member=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_ANON_KEY")!,
+            {global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
+          const {data:edition}=await member.from("dossier").select("id")
+            .eq("mobile_public_id",id).eq("mobile_enabled",true).eq("status","published")
+            .or("publish_until.is.null,publish_until.gt."+new Date().toISOString()).maybeSingle();
+          if(edition && (await member.rpc("can_access_dossier",{target_dossier_id:edition.id})).data===true) book=edition;
+        }
+        if(!book) return new Response(null,{status:404,headers});
+        const result=await readerCopy(db,book.id,body);
+        if("error" in result) return Response.json({error:result.error},{headers,status:result.status});
+        if(body.action==="open" && free) {
+          const content=await readPublication(db,id,false,!result.copy);
+          if(content?.dossier?.id!==book.id) return new Response(null,{status:404,headers});
+          return Response.json({...result,...content},{headers});
+        }
+        return Response.json(result,{headers});
+      }
       const statusDb=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_ANON_KEY")!,
         {auth:{persistSession:false,autoRefreshToken:false}});
       const result=await publicGroup(db,id,JSON.parse(raw),user,statusDb);
@@ -28,7 +53,7 @@ Deno.serve(async (req) => {
     }
     const result = query.has("author")
       ? await readPublicAuthor(db,id,query.get("author"))
-      : await readPublication(db,id,query.get("metadata")==="1");
+      : await readPublication(db,id,query.get("metadata")==="1",true);
     return result ? Response.json(result,{headers}) : new Response(null,{status:404,headers});
   } catch (err) {
     if (req.method==="POST" && (err as {code?:string}).code==="PGRST205") return new Response(null,{status:404,headers});
