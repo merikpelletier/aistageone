@@ -434,3 +434,52 @@ test('text model replacement checks rates and reads back the assignment without 
    assert.equal(calls.filter(action=>action==='save_assignment').length,1);
  }finally{globalThis.fetch=original;}
 });
+
+test('Published MIM music permits only a scoped Vault append with rights review',async()=>{
+  const {appendMusic}=await import('../server/mcp/mimMusic.js');
+  const fields={mim_music_append:{vault_asset_id:'audio'}};
+  const args={type:'dossier',id:'book',expected_revision:'rev',fields};
+  const user={id:'owner'};
+  await assert.rejects(()=>callTool('update_creative_record',{...args,fields:{...fields,title:'unexpected'}},{user}),/not allowed/);
+  const asset={name:'Connexion',url:'https://example.com/song.mp3',media_type:'audio'};
+  const book={id:'book',status:'published',created_by_id:'owner',mobile_enabled:true,mobile_public_id:'MOB',updated_date:'rev',
+    appearance:{preset:'story',mimAuthor:{enabled:true},mimMusic:{builtins:false,tracks:[{url:'https://example.com/first'}]}}};
+  let writes=0,blocked=false;
+  const db={from(table){
+    assert.equal(table,'dossier');
+    let patch,matches=true;
+    return {select(){return this;},eq(key,value){matches &&= book[key]===value;return this;},
+      update(data){patch=data;return this;},maybeSingle(){
+        if(!matches)return {data:null};
+        if(patch){assert.deepEqual(Object.keys(patch),['appearance']);writes++;Object.assign(book,patch);}
+        return {data:book};
+      }};
+  }};
+  const registry=async(_,owner,body)=>{
+    assert.equal(owner,user.id);
+    if(body.action==='check'){
+      assert.deepEqual(body.form.musicUrls,['https://example.com/first',asset.url]);
+      return {checks:blocked?[{state:'inactive'}]:[],review:1,rightsScope:'current'};
+    }
+    assert.equal(body.action,'issue');
+    assert.equal(body.confirmRights,true);
+    return {record:{edition:2}};
+  };
+  const run=(who=user,item=asset)=>appendMusic({db,user:who},args,item,registry,{});
+  await assert.rejects(()=>run({id:'other'}),/owner/);
+  await assert.rejects(()=>run(user,{...asset,media_type:'image'}),/audio/);
+  assert.equal((await run()).preview,true);
+  Object.assign(fields.mim_music_append,{confirm_rights:true,rights_scope:'current'});
+  await assert.rejects(run,/Review/);
+  fields.mim_music_append.confirm_review=true;
+  blocked=true;
+  await assert.rejects(run,/Inactive/);
+  assert.equal(writes,0);
+  blocked=false;
+  assert.equal((await run()).registered,true);
+  assert.equal((await run()).already_present,true);
+  assert.equal(writes,1);
+  assert.equal(book.appearance.mimMusic.builtins,false);
+  assert.equal(book.appearance.mimAuthor.enabled,true);
+  assert.equal(book.appearance.mimMusic.tracks.length,2);
+});
