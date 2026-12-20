@@ -168,12 +168,12 @@ export default function MobileDossierPlayer() {
     if(start && next.data?.pages.length){setReading(true);recordDossierView(currentDossier.id);}
   };
   return <main className={`fixed inset-0 bg-black text-white ${appearance ? 'dossier-themed' : ''}`} style={appearanceStyle(appearance)}>
-    {showCopy && <MimCopy key={mobileId} id={mobileId} title={currentDossier.title} copy={data.copy}
+    {showCopy && !reading && <MimCopy key={'copy-'+mobileId} id={mobileId} title={currentDossier.title} copy={data.copy}
       onClose={()=>setShowCopy(false)} onRefresh={refreshCopy}/>}
     {hasAuthor && !reading && <AuthorTrigger cover onClick={()=>setAuthorOpen(true)} />}
     {hasAuthor && authorOpen && <MimAuthorPanel key={`author-${currentDossier.id}`} id={currentDossier.id} mobileId={mobileId} initialGroup={authorOpen==='group'} user={user} onClose={()=>setAuthorOpen(false)}/>}
     {data.editorial && editorialOpen && <DossierEditorialPresentation open onOpenChange={setEditorialOpen} dossier={currentDossier} page={data.editorial} />}
-    {!reading && <MimDistribution key={mobileId} id={mobileId} book={currentDossier}/>}
+    {!reading && <MimDistribution key={'distribution-'+mobileId} id={mobileId} book={currentDossier}/>}
     {!reading && <motion.div key={currentDossier.id} initial={{opacity:0}} animate={{opacity:1}} className="absolute inset-0 bg-black" style={appearanceStyle(appearance)} onClick={openDossier}>
       {activeCoverVideo?<video src={activeCoverVideo} autoPlay loop muted playsInline className="absolute inset-0 w-full h-full object-contain"/>:activeCoverImage?<img src={activeCoverImage} alt="" className="absolute inset-0 w-full h-full object-contain"/>:null}
       {(currentDossier.content_rating||currentDossier.default_language||currentDossier.original_language)&&<div className="absolute top-[60px] right-4 z-[60] flex items-center gap-2 lg:top-5 lg:right-[calc(50%-330px)] lg:gap-1.5">
