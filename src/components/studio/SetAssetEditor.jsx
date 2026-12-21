@@ -194,7 +194,12 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   const [passSession,setPassSession]=useState(null);
   const [viewBusy,setViewBusy]=useState(false);
   const [groupDraft,setGroupDraft]=useState(null);
-  const hasEdits=referencesDirty||groupDraft!==null;
+  const [layoutDirty,setLayoutDirty]=useState(false);
+  const changeWallLayout=(label,layout)=>{
+    setViewVariants(current=>({...current,[label]:{...current[label],layout}}));
+    setLayoutDirty(true);
+  };
+  const hasEdits=layoutDirty||referencesDirty||groupDraft!==null;
   React.useEffect(()=>{
     if(!hasEdits)return;
     const warn=event=>{event.preventDefault();event.returnValue='';};
@@ -688,6 +693,15 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         setImages(saved.images);
         setViewVariants(saved.reference_sheet.view_variants);
       }
+      if(layoutDirty){
+        for(const label of ['Left','Right','Reverse']){
+          const expected=viewVariants[label]?.layout;
+          const actual=saved.reference_sheet?.view_variants?.[label]?.layout;
+          if((expected?.length??-1)!==(actual?.length??-1)||expected?.some(({key,layer},i)=>
+            actual[i]?.key!==key||actual[i]?.layer!==layer))throw Error(conflict);
+        }
+        setLayoutDirty(false);
+      }
       baseline.current=saved;
       qc.invalidateQueries({ queryKey: ['setDesignerProjects'] });
       onSaved?.(saved);
@@ -770,7 +784,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
           {heroImage&&<SetGroups onPass={openPass} history={referenceSheet?.master_passes} source={heroImage} items={savedReferenceDraft}
             groups={groupDraft??referenceSheet?.reference_groups??[]} onChange={setGroupDraft}
             dirty={hasEdits||baseline.current?.images?.[0]!==heroImage} onSave={saveProject} disabled={viewBusy||saving||extracting||analyzing||!!referenceUploadingId}/>}
-          <SetGeneratorPanel onBusy={setViewBusy} guides={boardGuides(referenceSheet,heroImage)} continuity={continuity} name={name} description={description} setDescription={setDescription} images={images} setImages={setImages} viewVariants={viewVariants} setViewVariants={setViewVariants} onDownload={downloadImage} onVault={setVaultSaveUrl} onRemove={removeImage} compositionElements={compositionElements} />
+          <SetGeneratorPanel saving={saving} onLayoutChange={changeWallLayout} onBusy={setViewBusy} guides={boardGuides(referenceSheet,heroImage)} continuity={continuity} name={name} description={description} setDescription={setDescription} images={images} setImages={setImages} viewVariants={viewVariants} setViewVariants={setViewVariants} onDownload={downloadImage} onVault={setVaultSaveUrl} onRemove={removeImage} compositionElements={compositionElements} />
 
           <details key={heroImage ? 'master-ready' : 'master-empty'} defaultOpen={!heroImage} className="border border-white/10 bg-[#17191d]">
             <summary className="cursor-pointer p-4 text-sm font-black uppercase tracking-wider text-[#23c7be]">{t('setdesigner.details.heading', 'Master Set Details & Creative Direction')} — {heroImage ? t('setdesigner.details.expand', 'Expand to edit') : t('setdesigner.details.required', 'Required for creation')}</summary>

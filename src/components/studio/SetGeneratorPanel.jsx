@@ -1,3 +1,5 @@
+import SetWallLayout from './SetWallLayout';
+import {wallInventory,resolveWall,wallInstructions} from '@/lib/setWallLayout';
 import {maxSetInputs,planSetInputs,pageInstructions,prepareInputs} from '@/lib/setReferenceLimit';
 import {stackReferences} from '@/lib/setGroupImages';
 import {wallName,updateWall} from '@/lib/setWalls';
@@ -52,7 +54,7 @@ const EditableImage = ({ editing, label, url, box, onStart, onMove, onEnd, onCan
   </div>
 );
 
-export default function SetGeneratorPanel({ onBusy, guides = [], continuity = '', name, description, setDescription, images, setImages, viewVariants = {}, setViewVariants, onDownload, onVault, onRemove, compositionElements = [] }) {
+export default function SetGeneratorPanel({ onBusy, onLayoutChange, saving, guides = [], continuity = '', name, description, setDescription, images, setImages, viewVariants = {}, setViewVariants, onDownload, onVault, onRemove, compositionElements = [] }) {
   const t = useStudioTranslation();
   const tx=(key,fr,en)=>t('setdesigner.walls.'+key,{fr,en});
   const [mode, setMode] = useState(images?.filter(Boolean).length ? 'reference' : 'scratch');
@@ -117,6 +119,13 @@ export default function SetGeneratorPanel({ onBusy, guides = [], continuity = ''
   const compositionRefs = (compositionElements || []).map(item => item?.image_url).filter(Boolean);
   const viewPlan=planSetInputs([heroImage,...compositionRefs,...guides.map(item=>item.image_url)]);
   const viewInput=viewReferences(heroImage,compositionRefs,guides,viewPlan.locations);
+  const inventory=wallInventory(guides,compositionElements);
+  const walls=Object.fromEntries(VIEW_SPECS.map(([,label])=>{
+    const layout=viewVariants[label]?.layout;
+    const {rows,invalid}=resolveWall(inventory,layout||[]);
+    const plan=layout?planSetInputs([heroImage,...rows.map(r=>r.item?.image_url)]):viewPlan;
+    return [label,{layout,rows,invalid,plan}];
+  }));
   const prepared=React.useRef(null);
   const limitError=tx('limitError','Impossible de préparer les références. Aucune génération lancée pour cette vue.','Unable to prepare references. No generation started for this view.');
   const prepare=async plan=>{
@@ -333,9 +342,15 @@ export default function SetGeneratorPanel({ onBusy, guides = [], continuity = ''
   };
 
   const renderWall=async (index,label,instruction)=>{
-    const prompt=buildViewPrompt(name,description,viewInstruction(label,instruction),compositionElements)
-      +continuity+pageInstructions(viewPlan,compositionRefs)+viewInput.instruction+adjustmentInstruction(label);
-    const url=await runGeneration(prompt,await prepare(viewPlan));
+    const {layout,rows,plan}=walls[label];
+    const direction=viewInstruction(label,instruction);
+    const prompt=(layout
+      ? buildHeroPrompt(name,'Use input 1 for set identity and lighting.')+'\n'+direction
+        +pageInstructions(plan)+wallInstructions(rows,plan.locations)
+      : buildViewPrompt(name,description,direction,compositionElements)
+        +continuity+pageInstructions(plan,compositionRefs)+viewInput.instruction)
+      +adjustmentInstruction(label);
+    const url=await runGeneration(prompt,await prepare(plan));
     setViewVariants(current=>updateWall(current,label,'day',url,images[index]));
     setImages(current=>{
       const next=[...current];
@@ -474,14 +489,11 @@ export default function SetGeneratorPanel({ onBusy, guides = [], continuity = ''
       {heroImage&&<div className="mt-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-base font-bold">{tx('views','Les quatre vues du décor','Four set views')}</h3>
-          <button type="button" disabled={!ready} onClick={generateAllViews}
+          <button type="button" disabled={!ready||Object.values(walls).some(w=>w.invalid)} onClick={generateAllViews}
             className="rounded bg-[#23c7be] px-4 py-2.5 text-sm font-bold text-black disabled:opacity-40">
             {tx('complete','Générer les deux murs et le contrechamp','Generate both walls and reverse')}{cost(3)}
           </button>
         </div>
-        {viewPlan.packed&&<p className="text-xs text-teal-200">
-          {tx('packed','Références assemblées sans frais','References grouped at no charge')} · {viewPlan.locations.size} → {viewPlan.pages.length} {tx('inputs','images, maître inclus','images including the master')}
-        </p>}
         <div className="grid items-start gap-4 lg:grid-cols-2">
           {[[0,'Hero',''],...VIEW_SPECS].map(([index,label,instruction])=>{
             const day=images[index],url=viewUrl(label,index);
@@ -501,6 +513,13 @@ export default function SetGeneratorPanel({ onBusy, guides = [], continuity = ''
                 <button type="button" onClick={()=>onVault(url)}>{tx('vault','Voûte','Vault')}</button>
                 {!night&&<button type="button" disabled={!!generating} className="ml-auto text-red-200" onClick={()=>onRemove(index)}>{tx('remove','Retirer','Remove')}</button>}
               </div>}
+              {!night&&index!==0&&(inventory.size>0||walls[label].layout)&&<>
+                <SetWallLayout tx={tx} label={label} inventory={inventory} {...walls[label]}
+                  disabled={saving||!!generating} onChange={layout=>onLayoutChange(label,layout)}/>
+                {walls[label].plan.packed&&<p className="text-xs text-teal-200">
+                  {tx('packed','Références assemblées sans frais','References grouped at no charge')} · {walls[label].plan.locations.size} → {walls[label].plan.pages.length} {tx('inputs','images, maître inclus','images including the master')}
+                </p>}
+              </>}
               {label==='Reverse'&&<details>
                 <summary className="cursor-pointer text-sm text-teal-200">{tx('reverseOptions','Configurer le contrechamp','Reverse settings')}</summary>
                 {reverseOptions}
@@ -522,7 +541,7 @@ export default function SetGeneratorPanel({ onBusy, guides = [], continuity = ''
               {night?<button type="button" onClick={()=>generateNight(label,index)} disabled={!ready||!day}
                 className="w-full rounded border border-white/20 px-2 py-2 text-sm disabled:opacity-40">
                 {busy?tx('busy','Création…','Creating…'):!day?tx('dayFirst','Créer la vue de jour en premier','Create the day view first'):url?tx('redoNight','Régénérer la nuit','Regenerate night'):tx('night','Générer la nuit','Generate night')}{day&&cost(1)}
-              </button>:index!==0&&<button type="button" onClick={()=>generateView(index,label,instruction)} disabled={!ready}
+              </button>:index!==0&&<button type="button" onClick={()=>generateView(index,label,instruction)} disabled={!ready||walls[label].invalid}
                 className="w-full rounded border border-teal-300/40 bg-teal-300/10 px-2 py-2 text-sm font-semibold text-teal-200 disabled:opacity-40">
                 {busy?tx('busy','Création…','Creating…'):day?tx('redo','Régénérer','Regenerate'):tx('make','Générer','Generate')} · {title}{cost(1)}
               </button>}
