@@ -1,3 +1,4 @@
+import {boardGuides} from '@/lib/setObjectBoard';
 import SetObjectSheet from './SetObjectSheet';
 import {AnalyzeSet,ObjectPlacement} from './SetInventory';
 import {copyToComposition,cropBounds,setContinuity,validBox} from '@/lib/setInventory';
@@ -320,7 +321,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
     setReferencesDirty(true);
     if (redraw) {
       setDetectedElements(current=>current.map(item=>item.id===redraw.id
-        ? {...item,bbox,included:true,image_url:'',replacement:false} : item));
+        ? {...item,bbox,included:true,image_url:'',board:null,replacement:false} : item));
       setRedrawId(null);
       return;
     }
@@ -399,7 +400,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
     try {
       const { file_url } = await base44.integrations.Core.UploadFile({ file });
       if (!file_url) throw new Error(t("setdesigner.editor.status.upload_edit_failed","Edited image upload failed."));
-      updateSavedReference(editingSavedReferenceId, { image_url: file_url, replacement: true });
+      updateSavedReference(editingSavedReferenceId, { image_url: file_url, board:null, replacement: true });
       setEditingSavedReferenceId(null);
       toast.success(t("setdesigner.editor.status.crop_ready","Image crop ready. Save Reference Sheet to keep it."));
     } catch (error) { toast.error(error.message || t("setdesigner.editor.status.crop_failed","Could not crop reference image.")); }
@@ -421,7 +422,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
       });
       if (res.data?.error) throw new Error(res.data.error);
       if (!res.data?.file_url) throw new Error(t("setdesigner.editor.status.no_edited_image","No edited image returned."));
-      updateSavedReference(enhanceReferenceId, { image_url: res.data.file_url, replacement: true });
+      updateSavedReference(enhanceReferenceId, { image_url: res.data.file_url, board:null, replacement: true });
       setEnhanceReferenceId(null);
       setEnhancePrompt('');
       toast.success(t("setdesigner.editor.status.enhance_ready","Enhanced draft ready. Save Reference Sheet to keep it."));
@@ -440,6 +441,26 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
     const { file_url } = await base44.integrations.Core.UploadFile({ file: new File([blob], `set-object-${index}.png`, { type:'image/png' }) });
     if (!file_url) throw new Error(t("setdesigner.editor.status.extract_store_failed","Extracted object could not be stored."));
     return file_url;
+  };
+
+  const prepareBoardCrop = async (item,index) => {
+    const response=await fetch(item.source_image_url||images[0]);
+    if(!response.ok)throw Error(t("setdesigner.editor.status.source_failed","The source image could not be loaded for extraction."));
+    const bitmap=await createImageBitmap(await response.blob());
+    try { return await cropObject(bitmap,item.bbox,index); }
+    finally { bitmap.close(); }
+  };
+
+  const acceptBoard = (item,board,pending) => {
+    const patch={board,image_url:board.url,replacement:true,continuity:item.continuity??true};
+    if(pending){
+      setDetectedElements(current=>current.map(el=>el.id===item.id?{...el,...patch,included:true}:el));
+      setReferencesDirty(true);
+      toast.success(t('setdesigner.board.pending',{fr:'Planche prête. Clique sur « Ajouter les références sélectionnées » pour la conserver.',en:'Sheet ready. Click Add Selected References to keep it.'}));
+    }else{
+      updateSavedReference(item.id,patch);
+      toast.success(t('setdesigner.board.savedDraft',{fr:'Planche prête. Enregistre les modifications des références pour la conserver.',en:'Sheet ready. Save reference sheet changes to keep it.'}));
+    }
   };
 
   const buildReferenceSheet = () => {
@@ -606,7 +627,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
             onClick={()=>sheetRef.current?.scrollIntoView({block:'start'})}>
             <Sparkles size={16}/>{t('setdesigner.inventory.jump',{fr:'Analyser le décor et placer les objets',en:'Analyze set and place objects'})}
           </button>}
-          <SetGeneratorPanel continuity={continuity} name={name} description={description} setDescription={setDescription} images={images} setImages={setImages} viewVariants={viewVariants} setViewVariants={setViewVariants} zoneShots={zoneShots} setZoneShots={setZoneShots} compositionElements={compositionElements} />
+          <SetGeneratorPanel guides={boardGuides(referenceSheet,heroImage)} continuity={continuity} name={name} description={description} setDescription={setDescription} images={images} setImages={setImages} viewVariants={viewVariants} setViewVariants={setViewVariants} zoneShots={zoneShots} setZoneShots={setZoneShots} compositionElements={compositionElements} />
 
           <details key={heroImage ? 'master-ready' : 'master-empty'} defaultOpen={!heroImage} className="border border-white/10 bg-[#17191d]">
             <summary className="cursor-pointer p-4 text-sm font-black uppercase tracking-wider text-[#23c7be]">{t('setdesigner.details.heading', 'Master Set Details & Creative Direction')} — {heroImage ? t('setdesigner.details.expand', 'Expand to edit') : t('setdesigner.details.required', 'Required for creation')}</summary>
@@ -764,7 +785,9 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                       <button type="button" onClick={() => { setReferencesDirty(true); setDetectedElements(current => current.filter(el => el.id !== item.id)); }} className="text-xs text-red-300/75 hover:text-red-300">{t("setdesigner.editor.sheet.remove","Remove")}</button>
                     </div>
                     <input value={item.name} placeholder={`${t("setdesigner.editor.sheet.name_selection","Name selection")} ${index+1}`} aria-label={`${t("setdesigner.editor.sheet.selection","Selection")} ${index+1} name`} onChange={event => { setReferencesDirty(true); setDetectedElements(current => current.map(el => el.id === item.id ? { ...el, name: event.target.value } : el)); }} className="w-full border border-white/15 bg-black px-2 py-2 text-xs text-white" />
-                    {item.bbox && <SetObjectSheet item={item} source={item.source_image_url || images[0]}/>}
+                    {item.bbox && <SetObjectSheet item={item} source={item.source_image_url || images[0]}
+                      disabled={saving||extracting||analyzing||!!referenceUploadingId||item.source_image_url!==images[0]}
+                      prepareCrop={()=>prepareBoardCrop(item,index)} onBoard={board=>acceptBoard(item,board,true)}/>}
                     <ObjectPlacement item={item} onChange={patch=>{
                       setReferencesDirty(true);
                       setDetectedElements(current=>current.map(el=>el.id===item.id?{...el,...patch}:el));
@@ -776,7 +799,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                         :t('setdesigner.inventory.draw',{fr:'Tracer le cadre manquant',en:'Draw missing box'})}
                     </button>}
                     {item.bbox&&<div className="grid grid-cols-4 gap-1">
-                      {['L','T','R','B'].map((label, coordinate) => <label key={label} className="text-[10px] text-white/45">{label}<input type="number" min="0" max="1000" value={item.bbox?.[coordinate] ?? 0} onChange={event => { setReferencesDirty(true); setDetectedElements(current => current.map(el => el.id === item.id ? { ...el, bbox: el.bbox.map((v,i) => i===coordinate ? Math.max(0,Math.min(1000,Number(event.target.value))) : v), image_url:'', replacement:false } : el)); }} className="mt-1 w-full border border-white/15 bg-black px-1 py-1 text-xs text-white" /></label>)}
+                      {['L','T','R','B'].map((label, coordinate) => <label key={label} className="text-[10px] text-white/45">{label}<input type="number" min="0" max="1000" value={item.bbox?.[coordinate] ?? 0} onChange={event => { setReferencesDirty(true); setDetectedElements(current => current.map(el => el.id === item.id ? { ...el, bbox: el.bbox.map((v,i) => i===coordinate ? Math.max(0,Math.min(1000,Number(event.target.value))) : v), image_url:'', board:null, replacement:false } : el)); }} className="mt-1 w-full border border-white/15 bg-black px-1 py-1 text-xs text-white" /></label>)}
                     </div>}
                   </div>;
                 })}
@@ -829,7 +852,9 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {savedReferenceDraft.map((item,index) => <div key={item.id || index} className="min-w-0 space-y-2 border border-white/15 bg-black/25 p-3">
                   {item.bbox && item.source_image_url
-                    ? <SetObjectSheet item={item} source={item.source_image_url}/>
+                    ? <SetObjectSheet item={item} source={item.source_image_url}
+                        disabled={saving||extracting||analyzing||!!referenceUploadingId||!item.image_url}
+                        onBoard={board=>acceptBoard(item,board,false)}/>
                     : <div className="aspect-[4/3] bg-black">
                         <img src={item.image_url} alt={item.name} className="h-full w-full object-contain" />
                       </div>}

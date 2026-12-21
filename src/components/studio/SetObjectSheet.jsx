@@ -1,3 +1,4 @@
+import SetObjectBoard from './SetObjectBoard';
 import React,{useRef,useState,useLayoutEffect} from 'react';
 import {createPortal} from 'react-dom';
 import {Maximize2,Printer,X} from 'lucide-react';
@@ -100,7 +101,7 @@ function SheetDialog({item,source,t,title,onClose}) {
   </dialog>,document.body);
 }
 
-export default function SetObjectSheet({item,source}) {
+export default function SetObjectSheet({item,source,prepareCrop,onBoard,disabled}) {
   const [open,setOpen]=useState(false);
   const translate=useStudioTranslation();
   const t=(key,fr,en)=>translate('setdesigner.objectSheet.'+key,{fr,en});
@@ -112,6 +113,8 @@ export default function SetObjectSheet({item,source}) {
       {title}<Maximize2 size={16}/>
     </button>
     <Images key={source} item={item} source={source} t={t}/>
+    <SetObjectBoard item={item} source={source} prepareCrop={prepareCrop} accept={onBoard} disabled={disabled}
+      preview={<Images item={item.board?{...item,image_url:item.board.crop}:item} source={source} t={t}/>}/>
     {open&&<SheetDialog item={item} source={source} t={t} title={title} onClose={()=>setOpen(false)}/>}
   </>;
 }

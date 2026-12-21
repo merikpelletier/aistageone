@@ -1,3 +1,4 @@
+import {viewReferences} from '@/lib/setObjectBoard';
 import React, { useMemo, useState } from 'react';
 import { Loader2, Sparkles, Camera } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
@@ -49,7 +50,7 @@ const EditableImage = ({ label, url, box, onStart, onMove, onEnd, onCancel, onCl
   </div>
 );
 
-export default function SetGeneratorPanel({ continuity = '', name, description, setDescription, images, setImages, viewVariants = {}, setViewVariants, zoneShots = [], setZoneShots, compositionElements = [] }) {
+export default function SetGeneratorPanel({ guides = [], continuity = '', name, description, setDescription, images, setImages, viewVariants = {}, setViewVariants, zoneShots = [], setZoneShots, compositionElements = [] }) {
   const t = useStudioTranslation();
   const [mode, setMode] = useState(images?.filter(Boolean).length ? 'reference' : 'scratch');
   const [masterOpen, setMasterOpen] = useState(!images?.[0]);
@@ -215,6 +216,7 @@ export default function SetGeneratorPanel({ continuity = '', name, description, 
   React.useEffect(() => { if (heroImage) setMasterOpen(false); }, [heroImage]);
   const setReferences = (images || []).filter(Boolean).slice(0, 3);
   const compositionRefs = (compositionElements || []).map(item => item?.image_url).filter(Boolean);
+  const viewInput = viewReferences(heroImage,compositionRefs,guides);
   const referenceCount = mode === 'reference' ? setReferences.length : 0;
   const canGenerateHero = useMemo(() => Boolean(name?.trim() || description?.trim()), [name, description]);
   const heroPrompt = useMemo(() => buildHeroPrompt(name, description, compositionElements) + adjustmentInstruction('Hero'), [name, description, compositionElements, viewAdjustments.Hero]);
@@ -420,8 +422,8 @@ export default function SetGeneratorPanel({ continuity = '', name, description, 
     if (!heroImage || !effectiveModel) return;
     setGenerating(label);
     try {
-      const prompt = buildViewPrompt(name, description, viewInstruction(label, instruction), compositionElements) + continuity + adjustmentInstruction(label);
-      const refs = [heroImage, ...compositionRefs];
+      const prompt = buildViewPrompt(name, description, viewInstruction(label, instruction), compositionElements) + continuity + viewInput.instruction + adjustmentInstruction(label);
+      const refs = viewInput.refs;
       const url = await runGeneration(prompt, refs);
       setImages(current => {
         const next = [...current];
@@ -446,8 +448,8 @@ export default function SetGeneratorPanel({ continuity = '', name, description, 
         const [label, instruction] = VIEW_SPECS[offset];
         const index = offset + 1;
         setGenerating(label);
-        const prompt = buildViewPrompt(name, description, viewInstruction(label, instruction), compositionElements) + continuity + adjustmentInstruction(label);
-        const refs = [heroImage, ...compositionRefs];
+        const prompt = buildViewPrompt(name, description, viewInstruction(label, instruction), compositionElements) + continuity + viewInput.instruction + adjustmentInstruction(label);
+        const refs = viewInput.refs;
         const url = await runGeneration(prompt, refs);
         setImages(current => {
           const next = [...current];
