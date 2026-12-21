@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {copyToComposition,inventoryRequest,inventorySuggestions,validBox,cropBounds,setContinuity} from '../src/lib/setInventory.js';
+import {reviewInventory,copyToComposition,inventoryRequest,inventorySuggestions,validBox,cropBounds,setContinuity} from '../src/lib/setInventory.js';
 
 const chair={name:'Fauteuil',role:'furniture',bbox:[50,200,350,700],anchor:'près de la cheminée',orientation:'face au salon'};
 const source='https://example.org/set.png';
@@ -53,4 +53,24 @@ test('Visual references are copied independently with a valid placement and role
   assert.match(copy.instruction,/50 cm/);
   assert.notEqual(copy.id,ref.id);
   assert.equal(copyToComposition({...ref,role:'lighting'}).role,'set_dressing');
+});
+test('Accept normalized, named and string coordinates without silently dropping furniture',()=>{
+  for(const bbox of [[.05,.2,.35,.7],{x:50,y:200,width:300,height:500},
+      {left:50,top:200,right:350,bottom:700},'50, 200, 350, 700',['50','200','350','700']]){
+    const result=reviewInventory({text:JSON.stringify({objects:[{...chair,bbox}]})},source,[]);
+    assert.deepEqual(result.items[0].bbox,chair.bbox);
+  }
+});
+test('Keep recognized items without a usable rectangle for manual framing',()=>{
+  const {items}=reviewInventory({objects:[{...chair,bbox:null}]},source,[]);
+  assert.equal(items[0].bbox,null);
+  assert.equal(items[0].included,false);
+  assert.equal(items[0].anchor,chair.anchor);
+});
+test('Empty, missing image, invalid and already saved objects have distinct feedback',()=>{
+  const existing=[{...chair,source_image_url:source}];
+  assert.equal(reviewInventory({objects:[chair]},source,existing).status,'duplicate');
+  assert.equal(reviewInventory({objects:[]},source,existing).status,'empty');
+  assert.equal(reviewInventory({status:'missing_image',objects:[]},source,existing).status,'missing_image');
+  assert.equal(reviewInventory({objects:[{}]},source,existing).status,'invalid');
 });

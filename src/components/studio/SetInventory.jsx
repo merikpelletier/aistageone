@@ -5,7 +5,7 @@ import {base44} from '@/api/base44Client';
 import {supabase} from '@/api/supabaseClient';
 import {getPlatformLanguage} from '@/lib/translationDictionary';
 import {useStudioTranslation} from '@/lib/useStudioTranslation';
-import {inventoryRequest,inventorySuggestions,objectRoles} from '@/lib/setInventory';
+import {inventoryRequest,reviewInventory,visionPreview,objectRoles} from '@/lib/setInventory';
 
 function useLabels(){
   const translate=useStudioTranslation();
@@ -29,16 +29,32 @@ export function AnalyzeSet({source,existing,onAdd,disabled,busy,setBusy}) {
     if(busy||disabled||price.data==null)return;
     setBusy(true);setMessage('');
     try{
-      const result=await base44.integrations.Core.InvokeLLM(inventoryRequest(source,getPlatformLanguage()));
+      let jpeg;
+      try { jpeg=await visionPreview(source); }
+      catch {
+        setMessage(t('unreadable','Photo illisible. Importez à nouveau l’image principale. Aucun appel facturé.','Cannot load photo. Import the master image again. No paid request was made.'));
+        return;
+      }
+      if(current.current.source!==source) return;
+      const result=await base44.integrations.Core.InvokeLLM(inventoryRequest(jpeg,getPlatformLanguage()));
       if(current.current.source!==source){
         setMessage(t('changed','Image modifiée. Analyse écartée.','Image changed. Analysis discarded.'));
         return;
       }
-      const items=inventorySuggestions(result,source,current.current.existing);
+      const {items,status}=reviewInventory(result,source,current.current.existing);
       if(items.length){
         onAdd(items);
-        setMessage(t('found','Éléments à vérifier ci-dessous','Items to review below')+' · '+items.length);
-      }else setMessage(t('none','Aucun nouvel élément reconnu. Tracez un cadre manuellement.','No new items found. Draw a box manually.'));
+        const count=items.filter(item=>!item.bbox).length;
+        setMessage(t('found','Éléments à vérifier ci-dessous','Items to review below')+' · '+items.length+
+          (count?' — '+t('needsBox','À encadrer','Needs a box')+' · '+count:''));
+      }else{
+        setMessage({
+          missing_image:t('missing','Le modèle indique qu’il n’a pas reçu la photo. Ne relancez pas l’analyse.','The model could not see the photo. Do not retry.'),
+          empty:t('empty','Le modèle n’a renvoyé aucun objet. Vous pouvez tracer vos cadres sur la photo.','The model returned no objects. You can draw boxes on the photo.'),
+          duplicate:t('duplicate','Ces éléments sont déjà dans les sélections ou les références enregistrées.','These items are already selected or saved.'),
+          invalid:t('invalid','Résultat incomplet. Les fiches existantes sont conservées.','Incomplete result. Existing cards are preserved.')
+        }[status]);
+      }
     }catch(error){
       setMessage(error.status===402?t('creditsLow','Crédits insuffisants.','Insufficient credits.'):
         t('failed','Analyse indisponible. Vos sélections sont conservées.','Analysis unavailable. Your selections are preserved.'));
@@ -49,7 +65,7 @@ export function AnalyzeSet({source,existing,onAdd,disabled,busy,setBusy}) {
       disabled={disabled||busy||price.data==null||price.isFetching} onClick={analyze}>
       {busy?<Loader2 size={16} className="animate-spin"/>:<ScanSearch size={17}/>}
       {busy?t('running','Analyse en cours…','Analyzing…'):t('action','Analyser le décor','Analyze set')}
-      {price.data!=null&&' · '+price.data+' '+t('credits','crédits','credits')}
+      {price.data!=null&&' · '+price.data+' '+(price.data===1?t('credit','crédit','credit'):t('credits','crédits','credits'))}
     </button>
     {price.isError&&<button className="text-sm underline" type="button" onClick={()=>price.refetch()}>{t('retry','Tarif indisponible · Réessayer','Price unavailable · Retry')}</button>}
     <p className="max-w-xl text-xs leading-5 text-white/75">{t('help','Vérifiez les cadres et les positions proposés avant d’ajouter les références. Les distances sont estimées.','Review suggested boxes and placements before adding references. Distances are estimates.')}</p>
