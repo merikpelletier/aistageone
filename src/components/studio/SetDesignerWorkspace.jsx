@@ -1,3 +1,4 @@
+import {wallCount} from '@/lib/setWalls';
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Layers, Loader2, Plus } from 'lucide-react';
@@ -90,7 +91,7 @@ export default function SetDesignerWorkspace({ userEmail }) {
             {projects.map((project) => {
               const images = Array.isArray(project.images) ? project.images : [];
               const hero = images[0];
-              const viewCount = images.filter(Boolean).length;
+              const viewCount = wallCount(images);
               return (
                 <button key={project.id} type="button" onClick={() => openProject(project)} className="overflow-hidden border border-white/10 bg-[#17191d] text-left transition hover:border-[#23c7be]/55">
                   <div className="aspect-[16/10] bg-black">
@@ -98,7 +99,7 @@ export default function SetDesignerWorkspace({ userEmail }) {
                   </div>
                   <div className="p-4">
                     <p className="truncate text-sm font-black text-white">{project.name || t('setdesigner.workspace.untitled', 'Untitled set')}</p>
-                    <p className="mt-1 text-[11px] font-bold text-white/40">{viewCount}/8 {t('setdesigner.workspace.views', 'production views')}</p>
+                    <p className="mt-1 text-[11px] font-bold text-white/40">{viewCount}/4 {t('setdesigner.walls.count',{fr:'vues du décor',en:'set views'})}</p>
                     <p className="mt-3 text-[10px] font-black uppercase tracking-[0.16em] text-[#8ee9e4]" >{t('setdesigner.workspace.open', 'Open Set Designer')}</p>
                   </div>
                 </button>

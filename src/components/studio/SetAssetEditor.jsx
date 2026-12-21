@@ -1,3 +1,4 @@
+import {extraSlots,roles as IMAGE_ROLES,addSetImage,savedViews} from '@/lib/setWalls';
 import SetColorDialog from './SetColorDialog';
 import SetMasterPass from './SetMasterPass';
 import {nextMaster,passChain} from '@/lib/setMasterPass';
@@ -13,7 +14,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { base44 } from '@/api/base44Client';
 import { supabase } from '@/api/supabaseClient';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { X, Bookmark, Check, Loader2, ShoppingBag, Upload, Sparkles, ImagePlus, Camera, Sun, Moon, Eye, Download } from 'lucide-react';
+import { X, Bookmark, Check, Loader2, ShoppingBag, Upload, Sparkles, Eye, Camera } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import VaultPickerModal from '@/components/studio/VaultPickerModal';
 import ImageCropModal from '@/components/studio/ImageCropModal';
@@ -37,7 +38,7 @@ const LIGHTING_OPTIONS = ['Natural', 'Soft Studio', 'High Contrast', 'Neon', 'Mo
 const TIME_OPTIONS = ['Dawn', 'Day', 'Golden Hour', 'Dusk', 'Night'];
 const WEATHER_OPTIONS = ['Clear', 'Cloudy', 'Rain', 'Snow', 'Fog', 'Storm'];
 const REALISM_OPTIONS = ['Photoreal', 'Cinematic', 'Stylized', 'Theatrical'];
-const IMAGE_ROLES = ['Hero / Establishing', 'Wide', 'Reverse', 'Left', 'Right', 'Detail', 'Day', 'Night'];
+
 
 const fieldPattern = label => new RegExp(`^${label.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')}:.*$`, 'mi');
 const readBriefField = (text, label) => {
@@ -166,7 +167,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   const [tagInput, setTagInput] = useState('');
   const [images, setImages] = useState(asset?.images || []);
   const [viewVariants, setViewVariants] = useState(asset?.reference_sheet?.view_variants || {});
-  const [zoneShots, setZoneShots] = useState(Array.isArray(asset?.reference_sheet?.zone_shots) ? asset.reference_sheet.zone_shots : []);
+  const [zoneShots] = useState(Array.isArray(asset?.reference_sheet?.zone_shots) ? asset.reference_sheet.zone_shots : []);
   const [compositionElements, setCompositionElements] = useState(Array.isArray(asset?.composition_elements) ? asset.composition_elements : []);
   const [referenceSheet, setReferenceSheet] = useState(asset?.reference_sheet || null);
   const [detectedElements, setDetectedElements] = useState(()=>
@@ -287,11 +288,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
     try {
       const { file_url } = await base44.integrations.Core.UploadFile({ file });
       setImages(prev => {
-        const next = [...prev];
-        const emptyIndex = next.findIndex(value => !value);
-        if (emptyIndex >= 0) next[emptyIndex] = file_url;
-        else next.push(file_url);
-        return next.slice(0, 8);
+        return addSetImage(prev,file_url);
       });
       setVaultSaveUrl(file_url);
     } finally {
@@ -309,11 +306,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
     setImages(current => {
       if (current.includes(url)) return current.map(image => image === url ? null : image);
       if (current.filter(Boolean).length >= 8) { toast.error(t("setdesigner.editor.status.max_images","A set can contain up to 8 images")); return current; }
-      const next = [...current];
-      const emptyIndex = next.findIndex(value => !value);
-      if (emptyIndex >= 0) next[emptyIndex] = url;
-      else next.push(url);
-      return next.slice(0, 8);
+      return addSetImage(current,url);
     });
   };
 
@@ -323,11 +316,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
     try {
       const { file_url } = await base44.integrations.Core.UploadFile({ file: blob });
       setImages(prev => {
-        const next = [...prev];
-        const emptyIndex = next.findIndex(value => !value);
-        if (emptyIndex >= 0) next[emptyIndex] = file_url;
-        else next.push(file_url);
-        return next.slice(0, 8);
+        return addSetImage(prev,file_url);
       });
       toast.success(t("setdesigner.editor.status.image_added","Image added to set"), { icon: <Check size={16} /> });
     } finally {
@@ -335,11 +324,14 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
     }
   };
 
-  const removeImage = (idx) => setImages(prev => {
-    const next = [...prev];
-    next[idx] = null;
-    return next;
-  });
+  const removeImage = (idx) => {
+    if(idx===0&&!window.confirm(t('setdesigner.walls.removeHero',{fr:'Retirer le plan principal de ce décor ?',en:'Remove the main view from this set?'})))return;
+    setImages(prev => {
+      const next = [...prev];
+      next[idx] = null;
+      return next;
+    });
+  };
   const addTag = (e) => {
     e.preventDefault();
     const t = tagInput.trim();
@@ -552,7 +544,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   });
 
   const buildReferenceSheet = () => {
-    const views = IMAGE_ROLES.map((role, index) => ({ role, url: images[index] })).filter((item) => Boolean(item.url));
+    const views = savedViews(images);
     if (!views.length) throw new Error(t("setdesigner.editor.status.need_reference","Add at least one set reference image before creating the sheet."));
     const elements = compositionElements.filter((item) => item?.image_url || item?.name).map((item) => ({
       id: item.id, image_url: item.image_url || '', name: item.name || '',
@@ -649,7 +641,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         tags,
         images:masterImages??images,
         composition_elements: compositionElements,
-        reference_sheet: { ...(newSheet ?? referenceSheet ?? {}), ...(groupDraft!==null?{reference_groups:groupDraft}:{}), view_variants: masterImages?newSheet.view_variants:viewVariants, zone_shots: zoneShots },
+        reference_sheet: { ...(newSheet ?? referenceSheet ?? {}), views:savedViews(masterImages??images), ...(groupDraft!==null?{reference_groups:groupDraft}:{}), view_variants: masterImages?newSheet.view_variants:viewVariants, zone_shots: zoneShots },
         updated_date: new Date().toISOString(),
       };
 
@@ -736,6 +728,14 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   const heroImage = images[0];
   const continuity = setContinuity(referenceSheet,heroImage);
   const referenceCount = images.filter(Boolean).length;
+  const archive=[
+    ...extraSlots.flatMap(index=>{
+      const role=IMAGE_ROLES[index];
+      return [{url:images[index],index},{url:viewVariants[role]?.night}];
+    }),
+    ...(!heroImage?[3,4,2].map(index=>({url:images[index],index})):[]),
+    ...zoneShots.flatMap(shot=>[shot.day,shot.night].map(url=>({url,name:shot.label})))
+  ].filter(item=>item.url);
 
   return (
     <motion.div
@@ -770,7 +770,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
           {heroImage&&<SetGroups onPass={openPass} history={referenceSheet?.master_passes} source={heroImage} items={savedReferenceDraft}
             groups={groupDraft??referenceSheet?.reference_groups??[]} onChange={setGroupDraft}
             dirty={hasEdits||baseline.current?.images?.[0]!==heroImage} onSave={saveProject} disabled={viewBusy||saving||extracting||analyzing||!!referenceUploadingId}/>}
-          <SetGeneratorPanel onBusy={setViewBusy} guides={boardGuides(referenceSheet,heroImage)} continuity={continuity} name={name} description={description} setDescription={setDescription} images={images} setImages={setImages} viewVariants={viewVariants} setViewVariants={setViewVariants} zoneShots={zoneShots} setZoneShots={setZoneShots} compositionElements={compositionElements} />
+          <SetGeneratorPanel onBusy={setViewBusy} guides={boardGuides(referenceSheet,heroImage)} continuity={continuity} name={name} description={description} setDescription={setDescription} images={images} setImages={setImages} viewVariants={viewVariants} setViewVariants={setViewVariants} onDownload={downloadImage} onVault={setVaultSaveUrl} onRemove={removeImage} compositionElements={compositionElements} />
 
           <details key={heroImage ? 'master-ready' : 'master-empty'} defaultOpen={!heroImage} className="border border-white/10 bg-[#17191d]">
             <summary className="cursor-pointer p-4 text-sm font-black uppercase tracking-wider text-[#23c7be]">{t('setdesigner.details.heading', 'Master Set Details & Creative Direction')} — {heroImage ? t('setdesigner.details.expand', 'Expand to edit') : t('setdesigner.details.required', 'Required for creation')}</summary>
@@ -792,7 +792,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                 </div>
                 <div className="absolute bottom-4 left-4 right-4 flex flex-wrap gap-2">
                   {referenceCount < 8 && <label className="flex cursor-pointer items-center gap-2 bg-[#23c7be] px-4 py-2.5 text-xs font-black text-[#071211] transition hover:bg-[#35d8cf]"><Upload size={14} />{t("setdesigner.editor.hero.import","Import reference")}<input type="file" accept="image/*" className="hidden" onChange={handleUpload} /></label>}
-                  {referenceCount < 8 && <button type="button" onClick={() => setVaultPickerOpen(true)} className="flex items-center gap-2 border border-white/15 bg-black/65 px-4 py-2.5 text-xs font-bold text-white backdrop-blur hover:bg-black/80"><Bookmark size={14} />Vault</button>}
+                  {referenceCount < 8 && <button type="button" onClick={() => setVaultPickerOpen(true)} className="flex items-center gap-2 border border-white/15 bg-black/65 px-4 py-2.5 text-xs font-bold text-white backdrop-blur hover:bg-black/80"><Bookmark size={14} />{t('setdesigner.walls.vault',{fr:'Voûte',en:'Vault'})}</button>}
                   <button type="button" onClick={() => setOloPickerOpen(true)} className="flex items-center gap-2 border border-[#23c7be]/35 bg-black/65 px-4 py-2.5 text-xs font-bold text-[#8ee9e4] backdrop-blur hover:bg-black/80"><ShoppingBag size={14} />{t("setdesigner.editor.hero.assets","Assets Shop")}</button>
                 </div>
               </div>
@@ -850,28 +850,23 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
 
           <CompositionElementsPanel userEmail={userEmail} elements={compositionElements} setElements={setCompositionElements} />
 
-          <section className="border border-white/10 bg-[#17191d] p-5 sm:p-6">
-            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-              <div><div className="flex items-center gap-2 text-[#23c7be]"><ImagePlus size={16} /><p className="text-[10px] font-black uppercase tracking-[0.18em]">{t("setdesigner.editor.board.title","Visual Continuity Board")}</p></div><h3 className="mt-1 text-lg font-black">{t("setdesigner.editor.board.headline","Eight references, eight production purposes")}</h3><p className="mt-1 text-xs text-white/40">{t("setdesigner.editor.board.help","The order gives each image a role. The first image is the visual anchor for the whole set.")}</p></div>
-              <span className="text-xs font-black text-white/45">{referenceCount}/8 {t("setdesigner.editor.board.references","references")}</span>
+          {!!archive.length&&<details className="rounded border border-white/15 bg-[#17191d] p-4">
+            <summary className="cursor-pointer text-sm font-semibold text-white/75">
+              {t('setdesigner.walls.archive',{fr:'Images complémentaires conservées',en:'Saved additional images'})} · {archive.length}
+            </summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {archive.map(({url,index,name:caption},i)=><div key={url+i} className="space-y-2 rounded bg-black/25 p-2">
+                <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={caption||name} loading="lazy" className="aspect-video w-full object-contain"/></a>
+                {caption&&<p className="text-sm">{caption}</p>}
+                <div className="flex flex-wrap gap-3 text-xs text-teal-200">
+                  <button type="button" onClick={()=>downloadImage(url,'archive-'+(i+1))}>{t('setdesigner.walls.download',{fr:'Télécharger',en:'Download'})}</button>
+                  <button type="button" onClick={()=>setVaultSaveUrl(url)}>{t('setdesigner.walls.vault',{fr:'Voûte',en:'Vault'})}</button>
+                  {index!=null&&<button type="button" onClick={()=>removeImage(index)}>{t('setdesigner.walls.remove',{fr:'Retirer',en:'Remove'})}</button>}
+                </div>
+              </div>)}
             </div>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              {IMAGE_ROLES.map((role, idx) => {
-                const url = images[idx];
-                return (
-                  <div key={role} className={`relative aspect-[4/3] overflow-hidden border ${url ? 'border-white/10 bg-black' : 'border-dashed border-white/15 bg-black/15'}`}>
-                    {url ? <img src={url} alt={`${role} set reference`} className="h-full w-full object-cover" /> : <div className="flex h-full flex-col items-center justify-center px-3 text-center text-white/25"><Camera size={18} /><span className="mt-2 text-[10px] font-bold">{t("setdesigner.editor.board.add","Add reference")}</span></div>}
-                    <div className="absolute bottom-0 left-0 right-0 flex items-center justify-between gap-2 bg-black/80 px-2.5 py-2 backdrop-blur"><span className="truncate text-[9px] font-black uppercase tracking-[0.08em] text-white/75">{idx + 1}. {t('setdesigner.choice.option.' + role, role)}</span>{url && <button type="button" onClick={() => removeImage(idx)} className="flex h-5 w-5 flex-shrink-0 items-center justify-center bg-white/10 text-white hover:bg-white/20"><X size={10} /></button>}</div>
-                    {url && <div className="absolute left-2 top-2 flex gap-1.5">
-                      <button type="button" onClick={() => downloadImage(url, role)} className="flex h-7 items-center gap-1 border border-white/20 bg-black/80 px-2 text-[9px] font-black text-white backdrop-blur hover:bg-black"><Download size={11} />{t("setdesigner.editor.board.download","Download")}</button>
-                      <button type="button" onClick={() => setVaultSaveUrl(url)} className="flex h-7 items-center gap-1 border border-[#23c7be]/35 bg-black/80 px-2 text-[9px] font-black text-[#8ee9e4] backdrop-blur hover:bg-black"><Bookmark size={11} />VAULT</button>
-                    </div>}
-                  </div>
-                );
-              })}
-            </div>
-            {uploading && <div className="mt-3 flex items-center gap-2 text-xs font-bold text-[#8ee9e4]"><Loader2 size={14} className="animate-spin" />{t("setdesigner.editor.board.adding","Adding reference...")}</div>}
-          </section>
+          </details>}
+          {uploading&&<p role="status">{t('setdesigner.editor.board.adding','Adding reference...')}</p>}
 
           <section ref={sheetRef} className="scroll-mt-20 border border-white/10 bg-[#17191d] p-4 sm:p-5">
             <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#23c7be]">{t("setdesigner.editor.sheet.title",{fr:'Fiche de référence du décor',en:'Set Reference Sheet'})}</p>
@@ -1037,11 +1032,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
             </div>}
           </section>
 
-          <section className="grid gap-3 sm:grid-cols-3">
-            <div className="border border-white/10 bg-[#17191d] p-4"><Sun size={17} className="text-[#23c7be]" /><p className="mt-3 text-sm font-black">{t("setdesigner.editor.info.daynight","Day / Night continuity")}</p><p className="mt-1 text-xs leading-5 text-white/40">{t("setdesigner.editor.info.daynight_help","Use slots 7 and 8 to keep the same environment readable across lighting changes.")}</p></div>
-            <div className="border border-white/10 bg-[#17191d] p-4"><Camera size={17} className="text-[#23c7be]" /><p className="mt-3 text-sm font-black">{t("setdesigner.editor.info.angles","Camera-ready angles")}</p><p className="mt-1 text-xs leading-5 text-white/40">{t("setdesigner.editor.info.angles_help","Wide, reverse and side references make the location useful beyond a single hero image.")}</p></div>
-            <div className="border border-white/10 bg-[#17191d] p-4"><Moon size={17} className="text-[#23c7be]" /><p className="mt-3 text-sm font-black">{t("setdesigner.editor.info.world","One world, many shots")}</p><p className="mt-1 text-xs leading-5 text-white/40">{t("setdesigner.editor.info.world_help","The brief and reference board stay together as one reusable production set.")}</p></div>
-          </section>
+
         </div>
 
         <div className="sticky bottom-0 z-10 border-t border-white/10 bg-[#17191d]/95 px-5 py-3 backdrop-blur">
