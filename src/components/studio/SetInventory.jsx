@@ -73,12 +73,17 @@ export function AnalyzeSet({source,existing,onAdd,disabled,busy,setBusy}) {
   </div>;
 }
 
-export function ObjectPlacement({item,onChange}) {
+export function useObjectRoles() {
   const t=useLabels();
-  const roles=[
+  return [
     t('furniture','Meuble','Furniture'),t('prop','Accessoire','Prop'),t('dressing','Décoration','Set dressing'),
     t('background','Arrière-plan','Background'),t('architecture','Architecture','Architecture'),t('lighting','Éclairage','Lighting')
   ];
+}
+
+export function ObjectPlacement({item,onChange}) {
+  const t=useLabels();
+  const roles=useObjectRoles();
   const input='mt-1 block w-full min-w-0 rounded border border-white/20 bg-black p-2 text-sm text-white';
   return <details className="rounded border border-white/10 p-2 text-xs text-white/80">
     <summary className="cursor-pointer py-1 font-semibold text-teal-200">{t('placement','Fiche et placement','Details and placement')}</summary>
@@ -95,7 +100,7 @@ export function ObjectPlacement({item,onChange}) {
         ['orientation','Vers quoi est-il orienté ?','Which way does it face?'],
         ['dimensions','Quelle taille ou quelles dimensions ?','What size or dimensions?']
       ].map(([key,fr,en])=><label key={key}>{t(key,fr,en)}
-        <input className={input} maxLength={180} value={item[key]||''} onChange={e=>onChange({[key]:e.target.value})}/>
+        <textarea rows={2} style={{fieldSizing:'content'}} className={input+' min-h-16 resize-y'} maxLength={180} value={item[key]||''} onChange={e=>onChange({[key]:e.target.value})}/>
       </label>)}
       <label className="flex items-start gap-2 text-sm"><input className="mt-1 accent-teal-400" type="checkbox" checked={!!item.continuity}
         onChange={e=>onChange({continuity:e.target.checked})}/>{t('use','Guider les autres angles après enregistrement','Guide other camera angles after saving')}</label>

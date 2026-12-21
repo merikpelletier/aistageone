@@ -1,3 +1,4 @@
+import SetObjectSheet from './SetObjectSheet';
 import {AnalyzeSet,ObjectPlacement} from './SetInventory';
 import {copyToComposition,cropBounds,setContinuity,validBox} from '@/lib/setInventory';
 import React, { useMemo, useRef, useState } from 'react';
@@ -756,13 +757,14 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {detectedElements.map((item, index) => {
-                  const [l,topCoord,r,b] = item.bbox || [0,0,1000,1000];
-                  return <div key={item.id} className={`space-y-2 border border-white/15 p-3 ${item.bbox && item.included === false ? 'opacity-50' : ''}`}>
+
+                  return <div key={item.id} className={`min-w-0 space-y-2 border border-white/15 p-3 ${item.bbox && item.included === false ? 'opacity-50' : ''}`}>
                     <div className="flex items-center justify-between gap-2">
                       <label className="flex items-center gap-2 text-xs text-white"><input type="checkbox" disabled={!item.bbox} checked={item.included !== false} onChange={event => { setReferencesDirty(true); setDetectedElements(current => current.map(el => el.id === item.id ? { ...el, included: event.target.checked } : el)); }} / >{t("setdesigner.editor.sheet.include",{fr:'Inclure',en:'Include'})}</label>
                       <button type="button" onClick={() => { setReferencesDirty(true); setDetectedElements(current => current.filter(el => el.id !== item.id)); }} className="text-xs text-red-300/75 hover:text-red-300">{t("setdesigner.editor.sheet.remove","Remove")}</button>
                     </div>
                     <input value={item.name} placeholder={`${t("setdesigner.editor.sheet.name_selection","Name selection")} ${index+1}`} aria-label={`${t("setdesigner.editor.sheet.selection","Selection")} ${index+1} name`} onChange={event => { setReferencesDirty(true); setDetectedElements(current => current.map(el => el.id === item.id ? { ...el, name: event.target.value } : el)); }} className="w-full border border-white/15 bg-black px-2 py-2 text-xs text-white" />
+                    {item.bbox && <SetObjectSheet item={item} source={item.source_image_url || images[0]}/>}
                     <ObjectPlacement item={item} onChange={patch=>{
                       setReferencesDirty(true);
                       setDetectedElements(current=>current.map(el=>el.id===item.id?{...el,...patch}:el));
@@ -773,14 +775,9 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                       {item.bbox?t('setdesigner.inventory.redraw',{fr:'Redessiner le cadre',en:'Redraw box'})
                         :t('setdesigner.inventory.draw',{fr:'Tracer le cadre manquant',en:'Draw missing box'})}
                     </button>}
-                    {item.bbox&&<><p className="text-[11px] text-white/45">{t("setdesigner.editor.sheet.area",{fr:'Zone dans l’image originale',en:'Area in original image'})}</p>
-                    <div className="relative aspect-video overflow-hidden bg-black">
-                      <img src={item.source_image_url || images[0]} alt={item.name || t("setdesigner.editor.sheet.area",{fr:'Zone dans l’image originale',en:'Area in original image'})} className="h-full w-full object-fill" />
-                      <div className="pointer-events-none absolute border-2 border-[#23c7be]" style={{left:`${l/10}%`,top:`${topCoord/10}%`,width:`${(r-l)/10}%`,height:`${(b-topCoord)/10}%`}} />
-                    </div>
-                    <div className="grid grid-cols-4 gap-1">
+                    {item.bbox&&<div className="grid grid-cols-4 gap-1">
                       {['L','T','R','B'].map((label, coordinate) => <label key={label} className="text-[10px] text-white/45">{label}<input type="number" min="0" max="1000" value={item.bbox?.[coordinate] ?? 0} onChange={event => { setReferencesDirty(true); setDetectedElements(current => current.map(el => el.id === item.id ? { ...el, bbox: el.bbox.map((v,i) => i===coordinate ? Math.max(0,Math.min(1000,Number(event.target.value))) : v), image_url:'', replacement:false } : el)); }} className="mt-1 w-full border border-white/15 bg-black px-1 py-1 text-xs text-white" /></label>)}
-                    </div></>}
+                    </div>}
                   </div>;
                 })}
               </div>
@@ -831,9 +828,11 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
               </div>}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {savedReferenceDraft.map((item,index) => <div key={item.id || index} className="min-w-0 space-y-2 border border-white/15 bg-black/25 p-3">
-                  <div className="aspect-[4/3] bg-black">
-                    <img src={item.image_url} alt={item.name} className="h-full w-full object-contain" />
-                  </div>
+                  {item.bbox && item.source_image_url
+                    ? <SetObjectSheet item={item} source={item.source_image_url}/>
+                    : <div className="aspect-[4/3] bg-black">
+                        <img src={item.image_url} alt={item.name} className="h-full w-full object-contain" />
+                      </div>}
                   <input aria-label={`${t("setdesigner.editor.sheet.saved","Saved Reference Sheet")} ${index+1} name`} value={item.name || ''} onChange={event => updateSavedReference(item.id, { name: event.target.value })}
                     className="w-full border border-white/15 bg-black px-2 py-2 text-xs font-semibold text-white" />
                   {item.bbox && item.source_image_url===heroImage &&
