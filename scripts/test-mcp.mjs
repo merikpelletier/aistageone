@@ -606,3 +606,75 @@ test('Narration worker pauses on a blocker, retries transient failures and rejec
   assert.equal(status.blocked[0].reason,'worker_error');
   await consume(job,()=>progress(store,'batch',job,()=>({blocked:[{reason:'price_changed'}],remaining:4})),()=>assert.fail('must not continue'));
 });
+
+function setFixture(){
+  const projectUrl='https://example.test';
+  const media=projectUrl+'/storage/v1/object/public/media/u/';
+  const user={id:'u',email:'owner@example.test'};
+  let record=null,conflict=false;
+  const db={from(table){
+    assert.equal(table,'set_designer_project');
+    let write,insert,scoped=false,conditions={};
+    const read=()=>{
+      assert.ok(insert||scoped);
+      if(!insert&&(!record||Object.entries(conditions).some(([k,v])=>record[k]!==v)))return null;
+      if(write){
+        if(conflict)return null;
+        if(!insert)assert.ok(conditions.updated_date&&conditions.id);
+        record={...record,...structuredClone(write),id:'salon'};
+      }
+      return structuredClone(record);
+    };
+    return {
+      select(){return this;},order(){return this;},eq(k,v){conditions[k]=v;return this;},
+      or(filter){assert.equal(filter,'created_by_id.eq."u",and(created_by_id.is.null,user_email.eq."owner@example.test")');scoped=true;return this;},
+      insert(p){write=p;insert=true;return this;},update(p){write=p;return this;},
+      ilike(k,q){assert.equal(k,'name');assert.equal(q,'%salon%');return this;},
+      range(){return {data:[read()]};},maybeSingle(){return {data:read()};}
+    };
+  }};
+  const ctx={db,user,projectUrl};
+  return {ctx,media,call:(name,args)=>callTool(name,args,ctx),conflict:()=>{conflict=true;}};
+}
+test('Décors connector saves, reopens and patches one object while preserving the rest',async()=>{
+  const {call,media,conflict}=setFixture();
+  const fields={name:'salon',views:[{slot:0,url:media+'hero.jpg'}],variants:[{view:'Hero',time:'night',url:media+'night.jpg'}],items:[
+    {section:'extracted_elements',id:'sofa',fields:{name:'Canapé',source_image_url:media+'hero.jpg',bbox:[1,2,700,900],board:{url:media+'sheet.jpg',crop:media+'crop.jpg'}}},
+    {section:'pending_elements',id:'rug',fields:{name:'Tapis'}},
+    {section:'zone_shots',id:'fire',fields:{day:media+'mantel.jpg'}},
+    {section:'composition_elements',id:'prop',fields:{image_url:media+'vase.jpg'}}
+  ]};
+  const created=await call('create_set_project',{fields});
+  const list=await call('list_set_projects',{query:'salon'});
+  assert.deepEqual(list.records,[created.summary]);
+  for(const key of ['saved','pending','boards','composition','zones','images'])assert.equal(created.summary[key],1);
+  const id=created.summary.id;
+  const {data:before}=await call('get_set_project',{id});
+  const args={id,expected_updated_date:before.updated_date,fields:{items:[{section:'extracted_elements',id:'sofa',fields:{appearance:'velours'}}]}};
+  await assert.rejects(call('update_set_project',{...args,expected_updated_date:'stale'}),/changed/);
+  const saved=await call('update_set_project',args);
+  assert.ok(saved.verified);
+  const {data:after}=await call('get_set_project',{id});
+  before.reference_sheet.extracted_elements[0].appearance='velours';
+  assert.deepEqual(after.reference_sheet.extracted_elements,before.reference_sheet.extracted_elements);
+  for(const key of ['pending_elements','zone_shots','view_variants','views'])assert.deepEqual(after.reference_sheet[key],before.reference_sheet[key]);
+  assert.deepEqual(after.composition_elements,before.composition_elements);
+  args.expected_updated_date=after.updated_date;
+  await assert.rejects(call('update_set_project',{...args,fields:{items:[{section:'extracted_elements',id:'sofa',remove:true}]}}),/confirmation/);
+  conflict();
+  await assert.rejects(call('update_set_project',args),/not confirmed/);
+});
+test('Décors tools isolate projects and validate references and payment consent',async()=>{
+  const {call,ctx,media}=setFixture();
+  await assert.rejects(call('create_set_project',{fields:{user_email:'other',name:'test'}}),/not allowed/);
+  await assert.rejects(call('create_set_project',{fields:{name:'test',views:[{slot:0,url:'https://external.test/image'}]}}),/storage/);
+  await assert.rejects(callTool('list_set_projects',{},{}),/Authentication/);
+  await call('create_set_project',{fields:{name:'test',views:[{slot:0,url:media+'hero.jpg'}]}});
+  await assert.rejects(call('get_set_project',{id:'unowned'}),/not accessible/);
+  const args={prompt:'test',set_references:{id:'salon',urls:[media+'hero.jpg']}};
+  await assert.rejects(call('generate_image',args),/required/);
+  Object.assign(args,{confirmed:true,request_id:'12345678-abcd-4321-8abc-123456789012'});
+  await assert.rejects(call('generate_image',{...args,set_references:{id:'salon',urls:[media+'other.jpg']}}),/not in this set/);
+  ctx.db.functions={invoke:async(name,{body})=>{assert.equal(name,'generate-image');assert.deepEqual(body.reference_image_urls,args.set_references.urls);return {data:{file_url:media+'new.jpg'}};}};
+  await call('generate_image',args);
+});
