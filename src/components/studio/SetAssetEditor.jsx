@@ -1,3 +1,4 @@
+import SetColorDialog from './SetColorDialog';
 import SetMasterPass from './SetMasterPass';
 import {nextMaster,passChain} from '@/lib/setMasterPass';
 import SetGroups from './SetGroups';
@@ -621,6 +622,14 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
     setPassSession({...session,original:chain[0]?.base||session.group.source,revision:baseline.current.updated_date});
   };
 
+  const applyMasterColor=async(blob,settings)=>{
+    const file=new File([blob],'master-color.png',{type:'image/png'});
+    const stored=await base44.integrations.Core.UploadFile({file,saveToVault:false});
+    if(!stored?.file_url||stored.error)throw Error('PNG');
+    return approvePass({kind:'color',settings,url:stored.file_url,base:passSession.group.source,
+      name:t('setdesigner.color.history',{fr:'Étalonnage',en:'Color grade'}),at:new Date().toISOString()});
+  };
+
   const approvePass=pass=>{
     if(passSession.revision!==baseline.current?.updated_date||hasEdits||saving||viewBusy)throw Error(conflict);
     const next=nextMaster(images,{...referenceSheet,view_variants:viewVariants},pass);
@@ -750,7 +759,14 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
             onClick={()=>sheetRef.current?.scrollIntoView({block:'start'})}>
             <Sparkles size={16}/>{t('setdesigner.inventory.jump',{fr:'Analyser le décor et placer les objets',en:'Analyze set and place objects'})}
           </button>}
-          {passSession&&<SetMasterPass session={passSession} onApprove={approvePass} onClose={()=>setPassSession(null)} saveError={saveError}/>}
+          {heroImage&&<button type="button" disabled={viewBusy||saving||extracting||analyzing||!!referenceUploadingId}
+            onClick={()=>openPass({color:true,group:{source:heroImage}})}
+            className="rounded border border-teal-300/50 px-4 py-2 text-sm font-semibold text-teal-200 disabled:opacity-40">
+            {t('setdesigner.color.title',{fr:'Corriger les couleurs',en:'Correct colors'})}
+          </button>}
+          {passSession?.color?<SetColorDialog source={passSession.group.source} original={passSession.original} master
+            onApply={applyMasterColor} onClose={()=>setPassSession(null)} saveError={saveError}/>:
+            passSession&&<SetMasterPass session={passSession} onApprove={approvePass} onClose={()=>setPassSession(null)} saveError={saveError}/>}
           {heroImage&&<SetGroups onPass={openPass} history={referenceSheet?.master_passes} source={heroImage} items={savedReferenceDraft}
             groups={groupDraft??referenceSheet?.reference_groups??[]} onChange={setGroupDraft}
             dirty={hasEdits||baseline.current?.images?.[0]!==heroImage} onSave={saveProject} disabled={viewBusy||saving||extracting||analyzing||!!referenceUploadingId}/>}

@@ -30,7 +30,7 @@ export function masterRatio(w,h){
 export function nextMaster(images,sheet,pass){
   const source=images[0],url=pass.url;
   if(!source||pass.base!==source||!url||source===url||
-    !sheet?.reference_groups?.some(g=>g.source===source&&g.id===pass.groupId))return null;
+    !sheet||(pass.kind!=='color'&&!sheet.reference_groups?.some(g=>g.source===source&&g.id===pass.groupId)))return null;
   const follow=row=>row.source_image_url===source?{...row,source_image_url:url}:row;
   const variants={...sheet.view_variants};
   if(variants.Hero?.day===source)variants.Hero={...variants.Hero,day:url};
@@ -41,7 +41,7 @@ export function nextMaster(images,sheet,pass){
       view_variants:variants,
       extracted_elements:(sheet.extracted_elements||[]).map(follow),
       pending_elements:(sheet.pending_elements||[]).map(follow),
-      reference_groups:sheet.reference_groups.map(g=>g.source===source?{...g,source:url}:g),
+      reference_groups:(sheet.reference_groups||[]).map(g=>g.source===source?{...g,source:url}:g),
       master_passes:[...(sheet.master_passes||[]),pass]
     }
   };

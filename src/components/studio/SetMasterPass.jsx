@@ -1,3 +1,4 @@
+import SetColorDialog from './SetColorDialog';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {X} from 'lucide-react';
@@ -41,11 +42,14 @@ export default function SetMasterPass({session,onApprove,onClose,saveError}){
   const [busy,setBusy]=useState('');
   const [error,setError]=useState('');
   const [loaded,setLoaded]=useState('');
+  const [colorOpen,setColorOpen]=useState(false);
+  const [grade,setGrade]=useState(null);
   const [local,setLocal]=useState(null);
   const [showOriginal,setShowOriginal]=useState(false);
   const [previews,setPreviews]=useState([]);
   const result=results[index];
-  const after=local?.url||result?.url;
+  const after=local?.url||grade?.url||result?.url;
+  useEffect(()=>()=>{if(grade)URL.revokeObjectURL(grade.url);},[grade]);
   const input=ratio?passInput(group,zones,instructions,ratio,extra):null;
   const core=base44.integrations.Core;
   const failLoad=()=>setError(t('unreadable','Image indisponible. Vérifie le lien avant de continuer.','Image unavailable. Check the link before continuing.'));
@@ -76,22 +80,35 @@ export default function SetMasterPass({session,onApprove,onClose,saveError}){
   const generate=request=>perform(t('progress','Génération en cours…','Generating…'),async()=>{
     const next=await runPass(request,group.source,guides,core);
     setLocal(null);setLoaded('');setShowOriginal(false);
-    setResults([...results,next]);setIndex(results.length);
+    setGrade(null);setResults([...results,next]);setIndex(results.length);
     dialog.current.scrollTop=0;
   },t('failed','Échec de la passe. Le maître reste intact.','Pass failed. Master unchanged.'));
+  const boxes=zones.flatMap(z=>z.entries.flatMap(e=>e.boxes));
+  const applyColor=async(blob,settings)=>{
+    const url=URL.createObjectURL(blob);
+    try{
+      if(local){
+        const merged=await localPass(group.source,url,boxes);
+        setLocal({blob:merged,url:URL.createObjectURL(merged)});
+      }
+      setLoaded('');
+      setGrade({blob,url,settings});
+      return true;
+    }catch(e){URL.revokeObjectURL(url);throw e;}
+  };
   const restrict=()=>perform(t('merging','Assemblage…','Compositing…'),async()=>{
-    const blob=await localPass(group.source,result.url,zones.flatMap(z=>z.entries.flatMap(e=>e.boxes)));
+    const blob=await localPass(group.source,grade?.url||result.url,boxes);
     setLoaded('');setLocal({blob,url:URL.createObjectURL(blob)});
   },t('mergeError','Impossible de limiter le résultat aux cadres.','Unable to restrict output to the boxes.'));
   const approve=()=>perform(t('saving','Enregistrement…','Saving…'),async()=>{
     let url=result.url;
-    if(local){
-      const file=new File([local.blob],'master.png',{type:'image/png'});
+    if(local||grade){
+      const file=new File([(local||grade).blob],'master.png',{type:'image/png'});
       const stored=await core.UploadFile({file,saveToVault:false});
       if(!stored?.file_url||stored.error)throw Error('PNG');
       url=stored.file_url;
     }
-    const saved=await onApprove({...result,url,raw:result.url,local:!!local,base:group.source,
+    const saved=await onApprove({...result,url,raw:result.url,settings:grade?.settings,local:!!local,base:group.source,
       groupId:group.id,name:group.name,at:new Date().toISOString()});
     if(saved)onClose();
     else setError(t('saveFailed','Validation non confirmée. Le résultat reste disponible ici.','Save unconfirmed. The result is still available here.'));
@@ -119,9 +136,26 @@ export default function SetMasterPass({session,onApprove,onClose,saveError}){
           {original!==group.source&&<button type="button" className={button} disabled={!!busy} aria-pressed={showOriginal} onClick={()=>setShowOriginal(!showOriginal)}>
             {t('compare','Comparer à l’original','Compare with original')}</button>}
           {results.length>1&&results.map((r,i)=><button key={i} className={button} type="button" disabled={!!busy} aria-pressed={index===i}
-            onClick={()=>{setIndex(i);setLocal(null);setError('');}}>{t('result','Essai','Attempt')} {i+1}</button>)}
+            onClick={()=>{setIndex(i);setGrade(null);setLocal(null);setError('');}}>{t('result','Essai','Attempt')} {i+1}</button>)}
           <a className={button} href={result.url} target="_blank" rel="noreferrer">{t('open','Ouvrir le résultat brut','Open raw result')}</a>
         </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={button+' text-teal-200'} disabled={!!busy||loaded!==after} onClick={()=>setColorOpen(true)}>
+            {translate('setdesigner.color.title',{fr:'Corriger les couleurs',en:'Correct colors'})}
+          </button>
+          {grade&&<button type="button" className={button} disabled={!!busy}
+            onClick={()=>perform(t('merging','Assemblage…','Compositing…'),async()=>{
+              if(local){
+                const blob=await localPass(group.source,result.url,boxes);
+                setLocal({blob,url:URL.createObjectURL(blob)});
+              }
+              setGrade(null);
+            },t('mergeError','Impossible de limiter le résultat aux cadres.','Unable to restrict output to the boxes.'))}>
+            {t('undoColor','Retirer la correction','Remove correction')}
+          </button>}
+        </div>
+        {colorOpen&&<SetColorDialog source={result.url} original={original} initial={grade?.settings}
+          onApply={applyColor} onClose={()=>setColorOpen(false)}/>}
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-1 accent-teal-400" checked={!!local} disabled={!!busy||loaded!==after}
             onChange={()=>local?setLocal(null):restrict()}/>
