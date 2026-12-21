@@ -51,3 +51,41 @@ test('Pasting a plain reference clears a previous board and keeps a separate cop
   assert.equal(patch.appearance,'pin');
   assert.equal(patch.dimensions,chair.dimensions);
 });
+
+import {applyDesign,profileOf,designInput} from '../src/lib/setObjectBoard.js';
+
+const wallpaper={type:'texture',scale:'25 cm',direction:'vertical',repeat:'horizontal'};
+const left={...chair,id:'l'},right={...chair,id:'r',anchor:'right',board:{url:'board',crop:'right'}};
+const change={image_url:'new',board:{url:'new',crop:'crop'},appearance:'rouge',profile:profileOf(left)};
+
+test('Look edits preserve the current sheet and accept an optional style sample',()=>{
+  const {prompt}=designInput(left,'',profileOf(left),{colors:'rouge'},'sample',true);
+  for(const part of ['rouge','Image 2 is a style sample','exact grid','geometry'])assert.ok(prompt.includes(part));
+});
+test('Texture sheets use motif and detail with no object turnaround, even in camera instructions',()=>{
+  const {prompt}=designInput(left,'',wallpaper,{},'',true);
+  for(const part of ['25 cm','horizontal','vertical','square full sample','magnified detail'])assert.ok(prompt.includes(part));
+  assert.doesNotMatch(prompt,/rear elevation|six equal cells/);
+  const [converted,other]=applyDesign([left,right],left,{profile:wallpaper});
+  assert.equal(other,right);
+  assert.equal(converted.board,left.board);
+  assert.equal(converted.image_url,left.image_url);
+  const {instruction}=viewReferences('room',[],[converted]);
+  assert.match(instruction,/25 cm/);
+  assert.doesNotMatch(instruction,/turnaround/);
+  assert.deepEqual(pasteObjectReference(copyObjectReference(converted),right).profile,wallpaper);
+});
+test('Shared edits are opt-in, preserve local crops and support switching back',()=>{
+  const other={...chair,id:'x',image_url:'other'};
+  assert.equal(applyDesign([left,right],left,change)[1],right);
+  const [a,b,c]=applyDesign([left,right,other],left,change,true);
+  assert.equal(a.image_url,b.image_url);
+  assert.equal(b.board.crop,'right');
+  assert.equal(b.anchor,'right');
+  assert.equal(c,other);
+  const [restored]=applyDesign([b],b,b.variants[0]);
+  assert.equal(restored.image_url,right.image_url);
+  assert.equal(restored.appearance,right.appearance);
+  assert.equal(restored.variants[0].image_url,'new');
+  assert.equal(restored.board.crop,'right');
+});

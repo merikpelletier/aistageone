@@ -1,6 +1,7 @@
 import SetReferenceClipboard from './SetReferenceClipboard';
 import {updatedSheet,confirmedReferences,refreshSetReferences} from '@/lib/setReferenceSave';
-import {boardGuides,copyObjectReference} from '@/lib/setObjectBoard';
+import SetObjectBoard from './SetObjectBoard';
+import {applyDesign,sharesImage,boardGuides,copyObjectReference} from '@/lib/setObjectBoard';
 import SetObjectSheet from './SetObjectSheet';
 import {AnalyzeSet,ObjectPlacement} from './SetInventory';
 import {copyToComposition,cropBounds,setContinuity,validBox} from '@/lib/setInventory';
@@ -526,17 +527,21 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
       }}/>;
   };
 
-  const acceptBoard = (item,board,pending) => {
-    const patch={board,image_url:board.url,replacement:true,continuity:item.continuity??true};
-    if(pending){
-      setDetectedElements(current=>current.map(el=>el.id===item.id?{...el,...patch,included:true}:el));
+  const boardActions=(item,pending=false)=>({
+    matches:[...savedReferenceDraft,...detectedElements].filter(row=>sharesImage(item,row)).length,
+    onBoard:(change,all=false)=>{
+      const update=rows=>applyDesign(rows,item,change,all);
+      if(!pending||all)setSavedReferenceDraft(update);
+      if(pending||all)setDetectedElements(rows=>update(rows).map(row=>
+        pending&&row.id===item.id&&change.image_url?{...row,included:true}:row));
       setReferencesDirty(true);
-      toast.success(t('setdesigner.board.pending',{fr:'Planche prête. Clique sur « Ajouter les références sélectionnées » pour la conserver.',en:'Sheet ready. Click Add Selected References to keep it.'}));
-    }else{
-      updateSavedReference(item.id,patch);
-      toast.success(t('setdesigner.board.savedDraft',{fr:'Planche prête. Enregistre les modifications des références pour la conserver.',en:'Sheet ready. Save reference sheet changes to keep it.'}));
+      if(pending){
+        toast.success(t('setdesigner.board.pending',{fr:'Planche prête. Clique sur « Ajouter les références sélectionnées » pour la conserver.',en:'Sheet ready. Click Add Selected References to keep it.'}));
+      }else{
+        toast.success(t('setdesigner.board.savedDraft',{fr:'Planche prête. Enregistre les modifications des références pour la conserver.',en:'Sheet ready. Save reference sheet changes to keep it.'}));
+      }
     }
-  };
+  });
 
   const buildReferenceSheet = () => {
     const views = IMAGE_ROLES.map((role, index) => ({ role, url: images[index] })).filter((item) => Boolean(item.url));
@@ -871,7 +876,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                     <input value={item.name} placeholder={`${t("setdesigner.editor.sheet.name_selection","Name selection")} ${index+1}`} aria-label={`${t("setdesigner.editor.sheet.selection","Selection")} ${index+1} name`} onChange={event => { setReferencesDirty(true); setDetectedElements(current => current.map(el => el.id === item.id ? { ...el, name: event.target.value } : el)); }} className="w-full border border-white/15 bg-black px-2 py-2 text-xs text-white" />
                     {item.bbox && <SetObjectSheet item={item} source={item.source_image_url || images[0]}
                       disabled={saving||extracting||analyzing||!!referenceUploadingId||item.source_image_url!==images[0]}
-                      prepareCrop={()=>prepareBoardCrop(item,index)} onBoard={board=>acceptBoard(item,board,true)}/>}
+                      prepareCrop={()=>prepareBoardCrop(item,index)} {...boardActions(item,true)}/>}
                     {clipboardFor(item,index,true)}
                     <ObjectPlacement item={item} onOpen={refreshReferences} onChange={patch=>{
                       setReferencesDirty(true);
@@ -939,10 +944,12 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                   {item.bbox && item.source_image_url
                     ? <SetObjectSheet item={item} source={item.source_image_url}
                         disabled={saving||extracting||analyzing||!!referenceUploadingId||!item.image_url}
-                        onBoard={board=>acceptBoard(item,board,false)}/>
-                    : <div className="aspect-[4/3] bg-black">
+                        {...boardActions(item)}/>
+                    : <><div className="aspect-[4/3] bg-black">
                         <img src={item.image_url} alt={item.name} className="h-full w-full object-contain" />
-                      </div>}
+                      </div>
+                      {item.image_url&&<SetObjectBoard item={item} {...boardActions(item)} disabled={saving||extracting||analyzing||!!referenceUploadingId}
+                        preview={<img src={item.image_url} alt={item.name} className="w-full object-contain"/>}/>}</>}
                   <input aria-label={`${t("setdesigner.editor.sheet.saved","Saved Reference Sheet")} ${index+1} name`} value={item.name || ''} onChange={event => updateSavedReference(item.id, { name: event.target.value })}
                     className="w-full border border-white/15 bg-black px-2 py-2 text-xs font-semibold text-white" />
                   {item.image_url && clipboardFor(item,index)}

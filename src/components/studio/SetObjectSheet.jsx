@@ -58,8 +58,19 @@ function SheetDialog({item,source,t,title,onClose}) {
     dialog.showModal();
     return ()=>dialog.close();
   },[]);
+  const profile=item.profile;
+  const axes={
+    free:t('free','Libre','Free'),horizontal:t('horizontal','Horizontal','Horizontal'),
+    vertical:t('vertical','Vertical','Vertical'),both:t('both','Deux axes','Both axes'),none:t('none','Aucun','None')
+  };
   const fields=[
     [t('type','Type','Type'),roles[objectRoles.indexOf(item.role)]],
+    ...(profile?.type==='texture'?[
+      [t('format','Format','Format'),t('texture','Texture et revêtement','Texture and covering')],
+      [t('scale','Échelle du motif','Pattern scale'),profile.scale],
+      [t('directionSurface','Sens de pose','Application direction'),axes[profile.direction]],
+      [t('repeat','Raccords','Repeat axes'),axes[profile.repeat]]
+    ]:[]),
     [t('appearance','Matériaux et couleurs','Materials and colors'),item.appearance],
     [t('size','Dimensions','Dimensions'),item.dimensions],
     [t('anchor','Emplacement et repère','Position and landmark'),item.anchor||item.placement],
@@ -101,7 +112,7 @@ function SheetDialog({item,source,t,title,onClose}) {
   </dialog>,document.body);
 }
 
-export default function SetObjectSheet({item,source,prepareCrop,onBoard,disabled}) {
+export default function SetObjectSheet({item,source,prepareCrop,onBoard,matches,disabled}) {
   const [open,setOpen]=useState(false);
   const translate=useStudioTranslation();
   const t=(key,fr,en)=>translate('setdesigner.objectSheet.'+key,{fr,en});
@@ -113,7 +124,7 @@ export default function SetObjectSheet({item,source,prepareCrop,onBoard,disabled
       {title}<Maximize2 size={16}/>
     </button>
     <Images key={source} item={item} source={source} t={t}/>
-    <SetObjectBoard item={item} source={source} prepareCrop={prepareCrop} accept={onBoard} disabled={disabled}
+    <SetObjectBoard item={item} source={source} prepareCrop={prepareCrop} onBoard={onBoard} matches={matches} disabled={disabled}
       preview={<Images item={item.board?{...item,image_url:item.board.crop}:item} source={source} t={t}/>}/>
     {open&&<SheetDialog item={item} source={source} t={t} title={title} onClose={()=>setOpen(false)}/>}
   </>;

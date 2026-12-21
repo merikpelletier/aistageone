@@ -4,7 +4,8 @@ import {Loader2,Sparkles,X} from 'lucide-react';
 import {base44} from '@/api/base44Client';
 import {useStudioTranslation} from '@/lib/useStudioTranslation';
 import {useAiPriceQuote} from '@/hooks/useAiPriceQuote';
-import {boardInput} from '@/lib/setObjectBoard';
+import SetLookFields,{lookLabels} from './SetLookFields';
+import {designInput,profileOf} from '@/lib/setObjectBoard';
 
 const primary='flex min-h-11 items-center justify-center gap-2 rounded bg-[#23c7be] px-4 py-2 text-sm font-bold text-black disabled:opacity-50';
 
@@ -20,7 +21,7 @@ function Generate({input,t,busy,run}) {
   </button>;
 }
 
-function BoardDialog({item,source,prepareCrop,accept,close,t,preview}) {
+function BoardDialog({item,source,prepareCrop,onBoard,matches,adjust,close,t,preview}) {
   const dialog=useRef(null);
   const lock=useRef(false);
   const [notes,setNotes]=useState(item.board?.notes||'');
@@ -30,7 +31,30 @@ function BoardDialog({item,source,prepareCrop,accept,close,t,preview}) {
   const [size,setSize]=useState('');
   const [zoom,setZoom]=useState(false);
   const [failed,setFailed]=useState(false);
-  const input=boardInput(item,notes);
+  const [profile,setProfile]=useState(()=>profileOf(item));
+  const [all,setAll]=useState(false);
+  const [look,setLook]=useState({});
+  const [visual,setVisual]=useState('');
+  const [appearance,setAppearance]=useState('');
+  const texture=profile.type==='texture';
+  const input=designInput(item,notes,profile,look,visual,adjust);
+  const changed=JSON.stringify(profile)!==JSON.stringify(profileOf(item));
+  const share=matches>1&&<label className="flex items-center gap-2 text-sm">
+    <input type="checkbox" className="h-4 w-4 accent-teal-400" disabled={busy} checked={all} onChange={e=>setAll(e.target.checked)}/>
+    {t('share','Appliquer à tous les éléments partageant cette référence','Apply to all items sharing this reference')} ({matches})
+  </label>;
+  const upload=async file=>{
+    if(lock.current)return;
+    lock.current=true;
+    setBusy(true);
+    setError('');
+    try{
+      const response=await base44.integrations.Core.UploadFile({file});
+      if(!response?.file_url)throw Error(t('uploadFailed','Échec du téléversement.','Upload failed.'));
+      setVisual(response.file_url);
+    }catch(e){setError(e.message);}
+    finally{lock.current=false;setBusy(false);}
+  };
   useLayoutEffect(()=>{
     const el=dialog.current;
     el.showModal();
@@ -44,11 +68,15 @@ function BoardDialog({item,source,prepareCrop,accept,close,t,preview}) {
     try{
       const crop=item.board?.crop || item.image_url || await prepareCrop();
       if(!crop)throw Error(t('missing','Cadrage indisponible.','Crop unavailable.'));
-      const refs=[...new Set([crop,source].filter(Boolean))];
+      const identity=adjust&&item.image_url?item.image_url:crop;
+      const refs=adjust||texture?[identity,...(visual?[visual]:[])]:[...new Set([crop,source].filter(Boolean))];
       const data=await base44.integrations.Core.GenerateImage({...input,reference_image_urls:refs});
       const url=data?.file_url||data?.url;
       if(data?.error||!url)throw Error(data?.error||t('empty','Aucune planche reçue.','No sheet returned.'));
-      setResult({url,crop,notes});
+      const labels=lookLabels(t);
+      const edits=Object.entries(look).filter(([,v])=>v.trim()).map(([k,v])=>labels[k]+' — '+v.trim());
+      setAppearance(edits.join(', ')||item.appearance||'');
+      setResult({url,crop,notes,type:profile.type});
       dialog.current.scrollTop=0;
     }catch(e){
       setError(e.message||t('error','La génération a échoué.','Generation failed.'));
@@ -62,7 +90,7 @@ function BoardDialog({item,source,prepareCrop,accept,close,t,preview}) {
     if(result&&!window.confirm(t('discard','Fermer sans utiliser cette planche générée ?','Close without using this generated sheet?')))return;
     close();
   };
-  const title=t('title','Planche multiangle','Multi-angle sheet');
+  const title=adjust?t('look','Ajuster le look','Adjust look'):texture?t('texture','Texture et revêtement','Texture and covering'):t('title','Planche multiangle','Multi-angle sheet');
   return createPortal(<dialog ref={dialog} aria-label={title} onCancel={e=>{e.preventDefault();cancel();}}
     className="m-auto max-h-[94dvh] w-[96vw] max-w-6xl overflow-y-auto overscroll-contain rounded-xl border border-white/20 bg-[#16181b] text-white backdrop:bg-black/80">
     <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-white/15 bg-[#16181b] p-4">
@@ -72,11 +100,23 @@ function BoardDialog({item,source,prepareCrop,accept,close,t,preview}) {
     </header>
     <div className="grid items-start gap-5 p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
       <div className="min-w-0 space-y-3">
-        {preview}
+        {result&&<p className="text-sm font-bold text-teal-200">{t('before','Avant','Before')}</p>}
+        {(adjust||result)&&item.image_url?<img className="w-full rounded bg-black object-contain" alt={item.name} src={item.image_url}/>:preview}
+        {!result&&!!item.variants?.length&&<details>
+          <summary className="cursor-pointer text-sm text-teal-200">{t('history','Variantes conservées','Saved variants')} ({item.variants.length})</summary>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {item.variants.map(v=><button type="button" key={v.image_url} disabled={busy}
+              className="rounded border border-white/20 p-2 text-xs" onClick={()=>{onBoard(v,false);close();}}>
+              <img src={v.image_url} className="mb-1 h-24 w-full object-contain" alt={v.appearance||item.name}/>
+              {t('restore','Utiliser ici','Use here')}
+            </button>)}
+          </div>
+        </details>}
         <p className="whitespace-pre-wrap break-words text-sm text-white/80">{[item.appearance,item.dimensions].filter(Boolean).join(' · ')}</p>
       </div>
       <div className="min-w-0 space-y-4">
         {result?<React.Fragment>
+          <p className="text-sm font-bold text-teal-200">{t('after','Après','After')}</p>
           <div className="max-h-[60dvh] overflow-auto rounded bg-black">
             <img src={result.url} alt={title} className={zoom?'max-w-none cursor-zoom-out':'w-full cursor-zoom-in'}
               onClick={()=>setZoom(!zoom)} onError={()=>setFailed(true)}
@@ -84,24 +124,39 @@ function BoardDialog({item,source,prepareCrop,accept,close,t,preview}) {
           </div>
           {failed?<a href={result.url} target="_blank" rel="noreferrer" className="text-teal-200 underline">{t('open','Ouvrir l’image','Open image')}</a>:
             <button type="button" className="text-sm text-teal-200" onClick={()=>setZoom(!zoom)}>{size} · {zoom?t('fit','Ajuster','Fit'):t('zoom','Taille réelle','Actual size')}</button>}
-          <p className="text-sm">{t('check','Vérifie les proportions, les détails et les faces reconstituées avant de valider.','Check proportions, details and reconstructed sides before accepting.')}</p>
-          <button type="button" disabled={!size||failed} className={primary} onClick={()=>{accept(result);close();}}>
+          <p className="text-sm">{texture?t('checkTexture','Vérifie le motif, son échelle et les raccords.','Check pattern, scale and seams.'):t('check','Vérifie les proportions, les détails et les faces reconstituées avant de valider.','Check proportions, details and reconstructed sides before accepting.')}</p>
+          <label className="block text-sm">{t('describe','Apparence à conserver pour la continuité','Appearance to keep for continuity')}
+            <textarea rows={2} className="mt-1 w-full rounded bg-black p-2" value={appearance} onChange={e=>setAppearance(e.target.value)}/>
+          </label>
+          {share}
+          {item.image_url&&<p className="text-xs text-white/70">{t('keep','La référence précédente restera disponible dans les variantes.','The previous reference will remain available in variants.')}</p>}
+          <button type="button" disabled={!size||failed} className={primary} onClick={()=>{onBoard({board:result,image_url:result.url,profile,appearance},all);close();}}>
             {t('accept','Utiliser cette planche','Use this sheet')}
           </button>
         </React.Fragment>:<React.Fragment>
+          <SetLookFields {...{t,profile,setProfile,adjust,look,setLook,visual,setVisual,upload,busy}}/>
+          {!texture&&!adjust&&<>
           <p className="text-sm">{t('info','Une seule image sur fond neutre. Les faces cachées seront interprétées.','One image on a neutral background. Hidden sides will be inferred.')}</p>
           <div className="grid grid-cols-3 gap-1 overflow-hidden rounded bg-black/30 p-1 text-center text-xs">
             {[t('front','Face','Front'),t('left','Profil gauche','Left side'),t('rear','Dos','Back'),t('right','Profil droit','Right side'),t('three','Trois quarts','Three-quarter'),t('macro','Détail de finition','Finish detail')].map(label=>
               <span key={label} className="flex min-h-14 items-center justify-center bg-white/10 p-1">{label}</span>)}
           </div>
-          <label className="block text-sm">{t('notes','Précisions facultatives pour la reconstruction','Optional reconstruction notes')}
+          </>}
+          {share}
+          {changed&&<div className="space-y-1 rounded border border-teal-300/30 p-3">
+            <button type="button" disabled={busy} className="font-semibold text-teal-200" onClick={()=>{onBoard({profile},all);close();}}>
+              {t('convert','Appliquer le format sans générer','Apply format without generating')}
+            </button>
+            <p className="text-xs text-white/75">{t('metadata','Seuls le type et les réglages de surface seront conservés. L’image reste intacte.','Only type and surface settings will be kept. The image stays unchanged.')}</p>
+          </div>}
+          <label className="block text-sm">{texture?t('surfaceNotes','Précisions sur la surface','Surface notes'):t('notes','Précisions facultatives pour la reconstruction','Optional reconstruction notes')}
             <textarea className="mt-2 block w-full rounded border border-white/20 bg-black p-3" rows={3} maxLength={500} value={notes} disabled={busy}
-              placeholder={t('hint','Ex. Dos en velours vert uni, quatre pieds en noyer, sans coussins décoratifs.','E.g. Plain green velvet back, four walnut legs, no throw pillows.')}
+              placeholder={texture?t('sampleHint','Ex. Damassé vert forêt, relief satiné.','E.g. Forest green damask with satin relief.'):t('hint','Ex. Dos en velours vert uni, quatre pieds en noyer, sans coussins décoratifs.','E.g. Plain green velvet back, four walnut legs, no throw pillows.')}
               onChange={e=>setNotes(e.target.value)}/>
           </label>
           <p className="text-sm text-white/75">{t('cost','La génération est facturée même si tu ne retiens pas la planche.','Generation is charged even if you discard the sheet.')}</p>
           {error&&<p role="alert" className="text-red-200">{error}</p>}
-          <Generate key={input.prompt} input={input} t={t} busy={busy} run={run}/>
+          <Generate key={input.prompt+visual} input={input} t={t} busy={busy} run={run}/>
         </React.Fragment>}
       </div>
     </div>
@@ -109,13 +164,16 @@ function BoardDialog({item,source,prepareCrop,accept,close,t,preview}) {
 }
 
 export default function SetObjectBoard(props) {
-  const [open,setOpen]=useState(false);
+  const [open,setOpen]=useState(null);
   const translate=useStudioTranslation();
   const t=(key,fr,en)=>translate('setdesigner.board.'+key,{fr,en});
   return <>
-    <button type="button" aria-haspopup="dialog" disabled={props.disabled} className={primary+' w-full'} onClick={()=>setOpen(true)}>
-      <Sparkles size={16}/>{t('title','Planche multiangle','Multi-angle sheet')} · 2K
+    <button type="button" aria-haspopup="dialog" disabled={props.disabled} className={primary+' w-full'} onClick={()=>setOpen("sheet")}>
+      <Sparkles size={16}/>{profileOf(props.item).type==='texture'?t('texture','Texture et revêtement','Texture and covering'):t('title','Planche multiangle','Multi-angle sheet')} · 2K
     </button>
-    {open&&<BoardDialog {...props} t={t} close={()=>setOpen(false)}/>}
+    <button type="button" aria-haspopup="dialog" disabled={props.disabled} className="w-full rounded border border-teal-300/40 py-2 text-sm font-semibold text-teal-200 disabled:opacity-50" onClick={()=>setOpen('look')}>
+      {t('look','Ajuster le look','Adjust look')}
+    </button>
+    {open&&<BoardDialog {...props} adjust={open==='look'} t={t} close={()=>setOpen(false)}/>}
   </>;
 }
