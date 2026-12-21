@@ -20,6 +20,10 @@ export function confirmedReferences(expected,returned) {
 
 const same=(a,b)=>JSON.stringify(stable(a))===JSON.stringify(stable(b));
 
+export function confirmedGroups(groups,sheet){
+  return Array.isArray(sheet?.reference_groups)&&same(groups,sheet.reference_groups);
+}
+
 // The connector may edit a card while the editor is open. Reconcile by ID,
 // including changes typed locally while the read was in flight.
 export function refreshSetReferences(previous,remote,draft,pending,dirty) {
@@ -27,7 +31,7 @@ export function refreshSetReferences(previous,remote,draft,pending,dirty) {
     if(!same(previous?.[key],remote?.[key]))return null;
   }
   const before=previous?.reference_sheet||{}, after=remote?.reference_sheet||{};
-  for(const key of ['zone_shots','view_variants']){
+  for(const key of ['zone_shots','view_variants','reference_groups']){
     if(!same(before[key],after[key]))return null;
   }
   function merge(key,local){

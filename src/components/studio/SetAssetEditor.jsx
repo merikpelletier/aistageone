@@ -1,5 +1,6 @@
+import SetGroups from './SetGroups';
 import SetReferenceClipboard from './SetReferenceClipboard';
-import {updatedSheet,confirmedReferences,refreshSetReferences} from '@/lib/setReferenceSave';
+import {updatedSheet,confirmedGroups,confirmedReferences,refreshSetReferences} from '@/lib/setReferenceSave';
 import SetObjectBoard from './SetObjectBoard';
 import {applyDesign,sharesImage,boardGuides,copyObjectReference} from '@/lib/setObjectBoard';
 import SetObjectSheet from './SetObjectSheet';
@@ -186,12 +187,14 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   const [newReferenceGenerating, setNewReferenceGenerating] = useState(false);
   const [newReferenceUploading, setNewReferenceUploading] = useState(false);
   const [referencesDirty, setReferencesDirty] = useState(false);
+  const [groupDraft,setGroupDraft]=useState(null);
+  const hasEdits=referencesDirty||groupDraft!==null;
   React.useEffect(()=>{
-    if(!referencesDirty)return;
+    if(!hasEdits)return;
     const warn=event=>{event.preventDefault();event.returnValue='';};
     window.addEventListener('beforeunload',warn);
     return ()=>window.removeEventListener('beforeunload',warn);
-  },[referencesDirty]);
+  },[hasEdits]);
   const enhanceTarget = savedReferenceDraft.find(item => item.id === enhanceReferenceId);
   const enhanceInput = useMemo(() => ({
     prompt: enhancePrompt || 'Enhance detail while preserving the original object, colors, shape and composition.',
@@ -615,7 +618,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         tags,
         images,
         composition_elements: compositionElements,
-        reference_sheet: { ...(newSheet ?? referenceSheet ?? {}), view_variants: viewVariants, zone_shots: zoneShots },
+        reference_sheet: { ...(newSheet ?? referenceSheet ?? {}), ...(groupDraft!==null?{reference_groups:groupDraft}:{}), view_variants: viewVariants, zone_shots: zoneShots },
         updated_date: new Date().toISOString(),
       };
 
@@ -638,6 +641,8 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         setProjectId(data.id);
       }
 
+      if(groupDraft!==null&&!confirmedGroups(groupDraft,saved?.reference_sheet))
+        throw Error(t('setdesigner.groups.failed',{fr:'Les groupes n’ont pas été confirmés. Garde le décor ouvert.',en:'Groups were not confirmed. Keep this set open.'}));
       if(newSheet){
         if(!confirmedReferences(newSheet,saved?.reference_sheet))
           throw Error(t('setdesigner.inventory.notConfirmed',{
@@ -648,6 +653,10 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         setSavedReferenceDraft(saved.reference_sheet.extracted_elements);
         setDetectedElements(saved.reference_sheet.pending_elements);
         setReferencesDirty(false);
+      }
+      if(groupDraft!==null){
+        setReferenceSheet(saved.reference_sheet);
+        setGroupDraft(null);
       }
       baseline.current=saved;
       qc.invalidateQueries({ queryKey: ['setDesignerProjects'] });
@@ -703,7 +712,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
             <h2 className="text-xl font-black text-white">{projectId ? t('setdesigner.editor.edit', 'Edit your set') : t('setdesigner.editor.create', 'Create a set')}</h2>
           </div>
           <button disabled={saving||extracting||analyzing||!!referenceUploadingId} onClick={()=>{
-            if(!referencesDirty||window.confirm(t('setdesigner.inventory.leave',{fr:'Quitter sans enregistrer les références modifiées ?',en:'Leave without saving reference changes?'})))onClose();
+            if(!hasEdits||window.confirm(t('setdesigner.inventory.leave',{fr:'Quitter sans enregistrer les références modifiées ?',en:'Leave without saving reference changes?'})))onClose();
           }} className="border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-black text-white hover:bg-white/10">{embedded ? t('setdesigner.editor.my_sets', 'My Sets') : <X size={20} />}</button>
         </div>
 
@@ -712,6 +721,9 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
             onClick={()=>sheetRef.current?.scrollIntoView({block:'start'})}>
             <Sparkles size={16}/>{t('setdesigner.inventory.jump',{fr:'Analyser le décor et placer les objets',en:'Analyze set and place objects'})}
           </button>}
+          {heroImage&&<SetGroups key={heroImage} source={heroImage} items={savedReferenceDraft}
+            groups={groupDraft??referenceSheet?.reference_groups??[]} onChange={setGroupDraft}
+            dirty={hasEdits} onSave={saveProject} disabled={saving||extracting||analyzing||!!referenceUploadingId}/>}
           <SetGeneratorPanel guides={boardGuides(referenceSheet,heroImage)} continuity={continuity} name={name} description={description} setDescription={setDescription} images={images} setImages={setImages} viewVariants={viewVariants} setViewVariants={setViewVariants} zoneShots={zoneShots} setZoneShots={setZoneShots} compositionElements={compositionElements} />
 
           <details key={heroImage ? 'master-ready' : 'master-empty'} defaultOpen={!heroImage} className="border border-white/10 bg-[#17191d]">

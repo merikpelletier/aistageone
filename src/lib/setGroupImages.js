@@ -1,0 +1,100 @@
+// Assemble in the browser. The project stores IDs and settings, never canvas data.
+function decode(url){
+  return new Promise((resolve,reject)=>{
+    const img=new Image();
+    img.crossOrigin='anonymous';
+    img.onload=()=>resolve(img);
+    img.onerror=()=>reject(new Error('image'));
+    img.src=url;
+  });
+}
+
+function surface(width,height){
+  const canvas=document.createElement('canvas');
+  canvas.width=width;
+  canvas.height=height;
+  const ctx=canvas.getContext('2d');
+  ctx.imageSmoothingQuality='high';
+  ctx.fillStyle='#f3f4f4';
+  ctx.fillRect(0,0,width,height);
+  return ctx;
+}
+
+function png(ctx){
+  return new Promise((resolve,reject)=>ctx.canvas.toBlob(blob=>{
+    if(blob)resolve(blob);else reject(new Error('PNG'));
+    ctx.canvas.width=0;
+  },'image/png'));
+}
+
+function badge(ctx,label,x,y,size){
+  ctx.font='bold '+Math.round(size*.66)+'px sans-serif';
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  const width=Math.max(size,ctx.measureText(label).width+size*.4);
+  ctx.fillStyle='#092d32';
+  ctx.fillRect(x,y,width,size);
+  ctx.fillStyle='white';
+  ctx.fillText(label,x+width/2,y+size*.53);
+  return width;
+}
+
+export async function placementImage(source,zones){
+  const img=await decode(source);
+  const scale=Math.min(4096/Math.max(img.width,img.height),Math.max(1,2048/img.width));
+  const w=Math.round(img.width*scale),h=Math.round(img.height*scale);
+  const ctx=surface(w,h);
+  ctx.drawImage(img,0,0,w,h);
+  const size=Math.max(18,Math.round(Math.min(w,h)*.033));
+  const labels=[];
+  for(const zone of zones)for(const entry of zone.entries)for(const [l,t,r,b] of entry.boxes){
+    const x=l*w/1000,y=t*h/1000;
+    for(const [color,weight] of [['#082a30',.16],['#59fff0',.075]]){
+      ctx.lineWidth=Math.max(1,size*weight);
+      ctx.strokeStyle=color;
+      ctx.strokeRect(x,y,(r-l)*w/1000,(b-t)*h/1000);
+    }
+    labels.push([String(zone.number),x,y]);
+  }
+  const placed=[];
+  for(const [label,x,y] of labels){
+    const left=Math.max(0,Math.min(w-size*2,x));
+    let top=Math.min(h-size,y);
+    for(let n=0;n<placed.length&&placed.some(([a,b])=>Math.abs(a-left)<size*1.4&&Math.abs(b-top)<size);n++)
+      top=top+size*1.05>h-size?Math.max(0,y-size*(n+1)):top+size*1.05;
+    if(Math.abs(top-y)>size*.5){
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(left+size/2,top+size/2);ctx.stroke();
+    }
+    badge(ctx,label,left,top,size);
+    placed.push([left,top]);
+  }
+  return png(ctx);
+}
+
+export async function referenceImage(zones,signal){
+  const columns=Math.ceil(Math.sqrt(zones.length*1.35));
+  const cols=Math.min(zones.length,columns),rows=Math.ceil(zones.length/cols);
+  const cell=Math.min(1024,Math.floor(4096/Math.max(cols,rows)));
+  const ctx=surface(cols*cell,rows*cell);
+  for(const [index,zone] of zones.entries()){
+    if(signal.aborted)throw new Error('cancel');
+    const img=await decode(zone.rows[0].image_url);
+    const x=(index%cols)*cell,y=Math.floor(index/cols)*cell;
+    const pad=cell*.016,header=cell*.106;
+    ctx.fillStyle='#ffffff';
+    ctx.fillRect(x+pad,y+pad,cell-pad*2,cell-pad*2);
+    ctx.fillStyle='#092d32';
+    ctx.fillRect(x+pad,y+pad,cell-pad*2,header-pad);
+    badge(ctx,zone.code,x+pad,y+pad,header-pad);
+    const count=zone.views.length,nx=Math.ceil(Math.sqrt(count)),ny=Math.ceil(count/nx);
+    const dx=(cell-2*pad)/nx,dy=(cell-header-pad)/ny;
+    zone.views.forEach(({rect:[l,t,w,h]},i)=>{
+      const sw=img.width*w,sh=img.height*h;
+      const ratio=Math.min((dx-2*pad)/sw,(dy-2*pad)/sh);
+      const dw=sw*ratio,dh=sh*ratio;
+      ctx.drawImage(img,img.width*l,img.height*t,sw,sh,
+        x+pad+i%nx*dx+(dx-dw)/2,y+header+Math.floor(i/nx)*dy+(dy-dh)/2,dw,dh);
+    });
+  }
+  return png(ctx);
+}
