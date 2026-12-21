@@ -1,5 +1,5 @@
 import SetReferenceClipboard from './SetReferenceClipboard';
-import {updatedSheet,confirmedReferences} from '@/lib/setReferenceSave';
+import {updatedSheet,confirmedReferences,refreshSetReferences} from '@/lib/setReferenceSave';
 import {boardGuides,copyObjectReference} from '@/lib/setObjectBoard';
 import SetObjectSheet from './SetObjectSheet';
 import {AnalyzeSet,ObjectPlacement} from './SetInventory';
@@ -229,6 +229,47 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   const [oloPickerOpen, setOloPickerOpen] = useState(false);
   const [cropSource, setCropSource] = useState(null);
   const [vaultSaveUrl, setVaultSaveUrl] = useState(null);
+
+  const baseline=useRef(asset);
+  const request=useRef(0);
+  const latest=useRef(null);
+  latest.current={savedReferenceDraft,detectedElements,referencesDirty,saving,extracting};
+  const conflict=t('setdesigner.inventory.concurrent',{
+    fr:'Le décor a été modifié ailleurs. Sauvegarde interrompue pour protéger les deux versions. Vérifie tes modifications avant de rouvrir le décor.',
+    en:'This set changed elsewhere. Saving stopped to protect both versions. Review your edits before reopening the set.'
+  });
+  const refreshFailed=t('setdesigner.inventory.refreshFailed',{
+    fr:'Impossible de vérifier les références. Les valeurs affichées sont conservées.',
+    en:'Could not check references. Displayed values were kept.'
+  });
+  const refreshReferences=React.useCallback(async()=>{
+    if(!projectId||latest.current.saving||latest.current.extracting)return;
+    const ticket=++request.current;
+    const previous=baseline.current;
+    try{
+      const {data,error}=await supabase.from('set_designer_project')
+        .select('id,updated_date,reference_sheet,name,description,tags,images,composition_elements')
+        .eq('id',projectId).maybeSingle();
+      const current=latest.current;
+      if(ticket!==request.current||previous!==baseline.current||current.saving||current.extracting)return;
+      if(error||!data)throw Error();
+      if(data.updated_date===previous?.updated_date)return;
+      const merged=refreshSetReferences(previous,data,current.savedReferenceDraft,current.detectedElements,current.referencesDirty);
+      if(!merged){setSaveError(conflict);return;}
+      baseline.current=data;
+      setReferenceSheet(data.reference_sheet);
+      setSavedReferenceDraft(merged.saved);
+      setDetectedElements(merged.waiting);
+      setSaveError('');
+    }catch{
+      if(ticket===request.current)toast.error(refreshFailed);
+    }
+  },[projectId,conflict,refreshFailed]);
+  React.useEffect(()=>{
+    refreshReferences();
+    window.addEventListener('focus',refreshReferences);
+    return ()=>{request.current++;window.removeEventListener('focus',refreshReferences);};
+  },[refreshReferences]);
 
   const handleUpload = async (e) => {
     const file = e.target.files[0];
@@ -558,6 +599,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   };
 
   const handleSave = async (newSheet = null) => {
+    request.current++;
     setSaveError('');
     setSaving(true);
     try {
@@ -574,13 +616,11 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
 
       let saved;
       if (projectId) {
-        const { data, error } = await supabase
-          .from('set_designer_project')
-          .update(payload)
-          .eq('id', projectId)
-          .select('*')
-          .single();
-        if (error) throw error;
+        let update=supabase.from('set_designer_project').update(payload).eq('id',projectId);
+        if(baseline.current?.updated_date)update=update.eq('updated_date',baseline.current.updated_date);
+        const {data,error}=await update.select('*').maybeSingle();
+        if(error)throw error;
+        if(!data)throw Error(conflict);
         saved = data;
       } else {
         const { data, error } = await supabase
@@ -604,6 +644,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         setDetectedElements(saved.reference_sheet.pending_elements);
         setReferencesDirty(false);
       }
+      baseline.current=saved;
       qc.invalidateQueries({ queryKey: ['setDesignerProjects'] });
       onSaved?.(saved);
       toast.success(newSheet ? t("setdesigner.editor.status.sheet_saved","Set reference sheet created and saved") : projectId ? t("setdesigner.editor.status.set_updated","Set updated") : t("setdesigner.editor.status.set_saved","Set saved"));
@@ -832,7 +873,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                       disabled={saving||extracting||analyzing||!!referenceUploadingId||item.source_image_url!==images[0]}
                       prepareCrop={()=>prepareBoardCrop(item,index)} onBoard={board=>acceptBoard(item,board,true)}/>}
                     {clipboardFor(item,index,true)}
-                    <ObjectPlacement item={item} onChange={patch=>{
+                    <ObjectPlacement item={item} onOpen={refreshReferences} onChange={patch=>{
                       setReferencesDirty(true);
                       setDetectedElements(current=>current.map(el=>el.id===item.id?{...el,...patch}:el));
                     }}/>
@@ -906,7 +947,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                     className="w-full border border-white/15 bg-black px-2 py-2 text-xs font-semibold text-white" />
                   {item.image_url && clipboardFor(item,index)}
                   {item.bbox && item.source_image_url===heroImage &&
-                    <ObjectPlacement item={item} onChange={patch=>updateSavedReference(item.id,patch)}/>}
+                    <ObjectPlacement item={item} onOpen={refreshReferences} onChange={patch=>updateSavedReference(item.id,patch)}/>}
                   <div className="flex flex-wrap gap-2">
                     <button type="button" disabled={!item.image_url||compositionElements.some(el=>el.image_url===item.image_url)}
                       onClick={()=>{

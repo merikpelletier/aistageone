@@ -17,3 +17,56 @@ export function confirmedReferences(expected,returned) {
     Array.isArray(returned[key]) &&
     JSON.stringify(stable(expected[key]))===JSON.stringify(stable(returned[key])));
 }
+
+const same=(a,b)=>JSON.stringify(stable(a))===JSON.stringify(stable(b));
+
+// The connector may edit a card while the editor is open. Reconcile by ID,
+// including changes typed locally while the read was in flight.
+export function refreshSetReferences(previous,remote,draft,pending,dirty) {
+  for(const key of ['name','description','tags','images','composition_elements']){
+    if(!same(previous?.[key],remote?.[key]))return null;
+  }
+  const before=previous?.reference_sheet||{}, after=remote?.reference_sheet||{};
+  for(const key of ['zone_shots','view_variants']){
+    if(!same(before[key],after[key]))return null;
+  }
+  function merge(key,local){
+    const old=before[key]||[], fresh=after[key]||[];
+    if(!dirty||same(old,local))return fresh;
+    if(same(old,fresh))return local;
+    const byId=new Map(old.map(row=>[row.id,row]));
+    const incoming=new Map(fresh.map(row=>[row.id,row]));
+    const current=new Map(local.map(row=>[row.id,row]));
+    if([byId,incoming,current].some(map=>map.has(undefined)))return null;
+    const result=[];
+    for(const row of local){
+      const base=byId.get(row.id), next=incoming.get(row.id);
+      if(!base){
+        if(next&&!same(next,row))return null;
+        result.push(row);
+      }else if(!next){
+        if(!same(base,row))return null;
+      }else{
+        const merged={...next};
+        for(const field of new Set([...Object.keys(base),...Object.keys(row)])){
+          if(same(base[field],row[field]))continue;
+          if(!same(base[field],next[field])&&!same(row[field],next[field]))return null;
+          if(Object.hasOwn(row,field))merged[field]=row[field];
+          else delete merged[field];
+        }
+        result.push(merged);
+      }
+    }
+    for(const row of fresh){
+      if(current.has(row.id))continue;
+      if(!byId.has(row.id))result.push(row);
+      else if(!same(row,byId.get(row.id)))return null;
+    }
+    return result;
+  }
+  const saved=merge('extracted_elements',draft),waiting=merge('pending_elements',pending);
+  if(!saved||!waiting)return null;
+  const ids=new Set(saved.map(x=>x.id));
+  if(waiting.some(x=>ids.has(x.id)))return null;
+  return {saved,waiting};
+}

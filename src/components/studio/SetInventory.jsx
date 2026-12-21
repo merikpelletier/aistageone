@@ -81,11 +81,11 @@ export function useObjectRoles() {
   ];
 }
 
-export function ObjectPlacement({item,onChange,expanded=false}) {
+export function ObjectPlacement({item,onChange,expanded=false,onOpen}) {
   const t=useLabels();
   const roles=useObjectRoles();
   const input='mt-1 block w-full min-w-0 rounded border border-white/20 bg-black p-2 text-sm text-white';
-  return <details open={expanded||undefined} className="rounded border border-white/10 p-2 text-xs text-white/80">
+  return <details onToggle={e=>{if(e.currentTarget.open)onOpen?.();}} open={expanded||undefined} className="rounded border border-white/10 p-2 text-xs text-white/80">
     <summary className="cursor-pointer py-1 font-semibold text-teal-200">{t('placement','Fiche et placement','Details and placement')}</summary>
     <div className="mt-2 grid gap-3">
       <label>{t('role','Type d’élément','Item type')}
