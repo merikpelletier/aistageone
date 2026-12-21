@@ -98,3 +98,19 @@ export async function referenceImage(zones,signal){
   }
   return png(ctx);
 }
+
+// Optional hard boundary for a local pass. One lossless PNG at the original size.
+export async function localPass(base,result,boxes){
+  const [before,after]=await Promise.all([decode(base),decode(result)]);
+  const w=before.width,h=before.height;
+  const ctx=surface(w,h);
+  ctx.drawImage(before,0,0);
+  ctx.beginPath();
+  for(const [l,t,r,b] of boxes){
+    const x=Math.floor(l*w/1000),y=Math.floor(t*h/1000);
+    ctx.rect(x,y,Math.ceil(r*w/1000)-x,Math.ceil(b*h/1000)-y);
+  }
+  ctx.clip();
+  ctx.drawImage(after,0,0,w,h);
+  return png(ctx);
+}

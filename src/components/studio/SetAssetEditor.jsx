@@ -1,3 +1,5 @@
+import SetMasterPass from './SetMasterPass';
+import {nextMaster,passChain} from '@/lib/setMasterPass';
 import SetGroups from './SetGroups';
 import SetReferenceClipboard from './SetReferenceClipboard';
 import {updatedSheet,confirmedGroups,confirmedReferences,refreshSetReferences} from '@/lib/setReferenceSave';
@@ -187,6 +189,8 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   const [newReferenceGenerating, setNewReferenceGenerating] = useState(false);
   const [newReferenceUploading, setNewReferenceUploading] = useState(false);
   const [referencesDirty, setReferencesDirty] = useState(false);
+  const [passSession,setPassSession]=useState(null);
+  const [viewBusy,setViewBusy]=useState(false);
   const [groupDraft,setGroupDraft]=useState(null);
   const hasEdits=referencesDirty||groupDraft!==null;
   React.useEffect(()=>{
@@ -237,7 +241,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   const baseline=useRef(asset);
   const request=useRef(0);
   const latest=useRef(null);
-  latest.current={savedReferenceDraft,detectedElements,referencesDirty,saving,extracting};
+  latest.current={passSession,savedReferenceDraft,detectedElements,referencesDirty,saving,extracting};
   const conflict=t('setdesigner.inventory.concurrent',{
     fr:'Le décor a été modifié ailleurs. Sauvegarde interrompue pour protéger les deux versions. Vérifie tes modifications avant de rouvrir le décor.',
     en:'This set changed elsewhere. Saving stopped to protect both versions. Review your edits before reopening the set.'
@@ -247,7 +251,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
     en:'Could not check references. Displayed values were kept.'
   });
   const refreshReferences=React.useCallback(async()=>{
-    if(!projectId||latest.current.saving||latest.current.extracting)return;
+    if(!projectId||latest.current.passSession||latest.current.saving||latest.current.extracting)return;
     const ticket=++request.current;
     const previous=baseline.current;
     try{
@@ -255,7 +259,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         .select('id,updated_date,reference_sheet,name,description,tags,images,composition_elements')
         .eq('id',projectId).maybeSingle();
       const current=latest.current;
-      if(ticket!==request.current||previous!==baseline.current||current.saving||current.extracting)return;
+      if(ticket!==request.current||previous!==baseline.current||current.saving||current.extracting||current.passSession)return;
       if(error||!data)throw Error();
       if(data.updated_date===previous?.updated_date)return;
       const merged=refreshSetReferences(previous,data,current.savedReferenceDraft,current.detectedElements,current.referencesDirty);
@@ -606,7 +610,25 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
     finally { setExtracting(false); }
   };
 
-  const handleSave = async (newSheet = null) => {
+  const openPass=session=>{
+    if(hasEdits||!projectId||baseline.current?.images?.[0]!==session.group.source){
+      toast.error(t('setdesigner.pass.saveFirst',{fr:'Enregistre le décor avant cette passe.',en:'Save the set before this pass.'}));
+      return;
+    }
+    request.current++;
+    setSaveError('');
+    const chain=passChain(referenceSheet?.master_passes||[],session.group.source);
+    setPassSession({...session,original:chain[0]?.base||session.group.source,revision:baseline.current.updated_date});
+  };
+
+  const approvePass=pass=>{
+    if(passSession.revision!==baseline.current?.updated_date||hasEdits||saving||viewBusy)throw Error(conflict);
+    const next=nextMaster(images,{...referenceSheet,view_variants:viewVariants},pass);
+    if(!next)throw Error(conflict);
+    return handleSave(next.sheet,next.images);
+  };
+
+  const handleSave = async (newSheet = null,masterImages = null) => {
     request.current++;
     setSaveError('');
     setSaving(true);
@@ -616,9 +638,9 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         name: name.trim(),
         description: description.trim(),
         tags,
-        images,
+        images:masterImages??images,
         composition_elements: compositionElements,
-        reference_sheet: { ...(newSheet ?? referenceSheet ?? {}), ...(groupDraft!==null?{reference_groups:groupDraft}:{}), view_variants: viewVariants, zone_shots: zoneShots },
+        reference_sheet: { ...(newSheet ?? referenceSheet ?? {}), ...(groupDraft!==null?{reference_groups:groupDraft}:{}), view_variants: masterImages?newSheet.view_variants:viewVariants, zone_shots: zoneShots },
         updated_date: new Date().toISOString(),
       };
 
@@ -641,6 +663,9 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         setProjectId(data.id);
       }
 
+      if(masterImages&&(saved.images?.[0]!==masterImages[0]||
+        !confirmedGroups(newSheet.reference_groups,saved.reference_sheet)||
+        saved.reference_sheet?.master_passes?.at(-1)?.url!==masterImages[0]))throw Error(conflict);
       if(groupDraft!==null&&!confirmedGroups(groupDraft,saved?.reference_sheet))
         throw Error(t('setdesigner.groups.failed',{fr:'Les groupes n’ont pas été confirmés. Garde le décor ouvert.',en:'Groups were not confirmed. Keep this set open.'}));
       if(newSheet){
@@ -658,10 +683,14 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         setReferenceSheet(saved.reference_sheet);
         setGroupDraft(null);
       }
+      if(masterImages){
+        setImages(saved.images);
+        setViewVariants(saved.reference_sheet.view_variants);
+      }
       baseline.current=saved;
       qc.invalidateQueries({ queryKey: ['setDesignerProjects'] });
       onSaved?.(saved);
-      toast.success(newSheet ? t("setdesigner.editor.status.sheet_saved","Set reference sheet created and saved") : projectId ? t("setdesigner.editor.status.set_updated","Set updated") : t("setdesigner.editor.status.set_saved","Set saved"));
+      toast.success(masterImages?t('setdesigner.pass.approved',{fr:'Passe validée et maître enregistré.',en:'Pass approved and master saved.'}):newSheet ? t("setdesigner.editor.status.sheet_saved","Set reference sheet created and saved") : projectId ? t("setdesigner.editor.status.set_updated","Set updated") : t("setdesigner.editor.status.set_saved","Set saved"));
       return saved;
     } catch (error) {
       setSaveError(error?.message || t('setdesigner.editor.status.set_save_failed','Set could not be saved. Try again.'));
@@ -721,10 +750,11 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
             onClick={()=>sheetRef.current?.scrollIntoView({block:'start'})}>
             <Sparkles size={16}/>{t('setdesigner.inventory.jump',{fr:'Analyser le décor et placer les objets',en:'Analyze set and place objects'})}
           </button>}
-          {heroImage&&<SetGroups key={heroImage} source={heroImage} items={savedReferenceDraft}
+          {passSession&&<SetMasterPass session={passSession} onApprove={approvePass} onClose={()=>setPassSession(null)} saveError={saveError}/>}
+          {heroImage&&<SetGroups onPass={openPass} history={referenceSheet?.master_passes} source={heroImage} items={savedReferenceDraft}
             groups={groupDraft??referenceSheet?.reference_groups??[]} onChange={setGroupDraft}
-            dirty={hasEdits} onSave={saveProject} disabled={saving||extracting||analyzing||!!referenceUploadingId}/>}
-          <SetGeneratorPanel guides={boardGuides(referenceSheet,heroImage)} continuity={continuity} name={name} description={description} setDescription={setDescription} images={images} setImages={setImages} viewVariants={viewVariants} setViewVariants={setViewVariants} zoneShots={zoneShots} setZoneShots={setZoneShots} compositionElements={compositionElements} />
+            dirty={hasEdits||baseline.current?.images?.[0]!==heroImage} onSave={saveProject} disabled={viewBusy||saving||extracting||analyzing||!!referenceUploadingId}/>}
+          <SetGeneratorPanel onBusy={setViewBusy} guides={boardGuides(referenceSheet,heroImage)} continuity={continuity} name={name} description={description} setDescription={setDescription} images={images} setImages={setImages} viewVariants={viewVariants} setViewVariants={setViewVariants} zoneShots={zoneShots} setZoneShots={setZoneShots} compositionElements={compositionElements} />
 
           <details key={heroImage ? 'master-ready' : 'master-empty'} defaultOpen={!heroImage} className="border border-white/10 bg-[#17191d]">
             <summary className="cursor-pointer p-4 text-sm font-black uppercase tracking-wider text-[#23c7be]">{t('setdesigner.details.heading', 'Master Set Details & Creative Direction')} — {heroImage ? t('setdesigner.details.expand', 'Expand to edit') : t('setdesigner.details.required', 'Required for creation')}</summary>

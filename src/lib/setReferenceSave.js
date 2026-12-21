@@ -31,7 +31,7 @@ export function refreshSetReferences(previous,remote,draft,pending,dirty) {
     if(!same(previous?.[key],remote?.[key]))return null;
   }
   const before=previous?.reference_sheet||{}, after=remote?.reference_sheet||{};
-  for(const key of ['zone_shots','view_variants','reference_groups']){
+  for(const key of ['zone_shots','view_variants','reference_groups','master_passes']){
     if(!same(before[key],after[key]))return null;
   }
   function merge(key,local){

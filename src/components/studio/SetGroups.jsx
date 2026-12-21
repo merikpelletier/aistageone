@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {Layers,Plus,Download} from 'lucide-react';
 import {useStudioTranslation} from '@/lib/useStudioTranslation';
+import {passChain} from '@/lib/setMasterPass';
 import {validBox} from '@/lib/setInventory';
 import {boxesFor,compileGroup,createGroup,groupBox,groupInstructions,inside,suggestGroups} from '@/lib/setGroups';
 import {placementImage,referenceImage} from '@/lib/setGroupImages';
@@ -88,15 +89,15 @@ function Placement({group,rows,zones,patch,t}){
   </div>;
 }
 
-function Outputs({group,zones,t}){
-  const [urls,setUrls]=useState([]);
+function Outputs({group,zones,t,onPass,dirty,onSave}){
+  const [output,setOutput]=useState(null);
   const [failed,setFailed]=useState(false);
   const [retry,setRetry]=useState(0);
   const signature=JSON.stringify([group.source,zones.map(z=>[z.rows[0].image_url,z.entries.map(e=>e.boxes),z.views])]);
   useEffect(()=>{
     const controller=new AbortController();
     const blobs=[];
-    setFailed(false);setUrls([]);
+    setFailed(false);setOutput(null);
     (async()=>{
       try{
         const plan=await placementImage(group.source,zones);
@@ -104,14 +105,14 @@ function Outputs({group,zones,t}){
         const sheet=await referenceImage(zones,controller.signal);
         if(controller.signal.aborted)return;
         blobs.push(URL.createObjectURL(plan),URL.createObjectURL(sheet));
-        setUrls(blobs);
+        setOutput({urls:blobs,guides:[plan,sheet],signature});
       }catch{if(!controller.signal.aborted)setFailed(true);}
     })();
     return ()=>{controller.abort();blobs.forEach(url=>URL.revokeObjectURL(url));};
   },[signature,retry]);
   if(failed)return <p role="alert">{t('fail','Une image ne peut pas être lue. Vérifie les références.','Unable to read an image. Check the references.')} <button className={btn} type="button" onClick={()=>setRetry(retry+1)}>{t('retry','Réessayer','Retry')}</button></p>;
-  if(!urls.length)return <p role="status">{t('working','Assemblage en cours…','Assembling…')}</p>;
-  return <div className="grid gap-3 sm:grid-cols-2">{urls.map((url,i)=>{
+  if(output?.signature!==signature)return <p role="status">{t('working','Assemblage en cours…','Assembling…')}</p>;
+  return <><div className="grid gap-3 sm:grid-cols-2">{output.urls.map((url,i)=>{
     const label=i?t('board','Planche de références','Reference board'):t('map','Plan de placement','Placement plan');
     return <figure key={url} className="min-w-0 rounded border border-white/15 p-2">
       <figcaption className="mb-2 flex items-center justify-between gap-2 text-sm">{label}
@@ -119,7 +120,15 @@ function Outputs({group,zones,t}){
       </figcaption>
       <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={label} className="max-h-[45vh] w-full object-contain"/></a>
     </figure>;
-  })}</div>;
+  })}</div>
+    <div className="flex flex-wrap items-center gap-3">
+      {dirty?<button type="button" className={btn} onClick={onSave}>{t('saveFirst','Enregistrer le décor avant la passe','Save set before the pass')}</button>:
+        <button type="button" className={primary} onClick={()=>onPass({group,zones,guides:output.guides,instructions:groupInstructions(group,zones,t)})}>
+          {t('apply','Appliquer au décor maître','Apply to master set')}
+        </button>}
+      <span className="text-xs text-white/70">{t('priceHint','Le prix sera affiché avant toute génération.','The price will be shown before generation.')}</span>
+    </div>
+  </>;
 }
 
 function Views({zone,group,patch,t}){
@@ -165,7 +174,7 @@ function Views({zone,group,patch,t}){
   </div>;
 }
 
-function Editor({group,groups,rows,onChange,t}){
+function Editor({group,groups,rows,onChange,t,onPass,dirty,onSave}){
   const [preview,setPreview]=useState(false);
   const [filter,setFilter]=useState('');
   const patch=values=>{
@@ -225,18 +234,20 @@ function Editor({group,groups,rows,onChange,t}){
       <button type="button" className={primary} disabled={!!missing.length||!!needs.length} onClick={()=>setPreview(!preview)}>
         {preview?t('hide','Masquer les aperçus','Hide previews'):t('build','Assembler le plan et la planche','Assemble plan and board')}
       </button>
-      {preview&&!missing.length&&!needs.length&&<Outputs {...{group,zones,t}}/>}
+      {preview&&!missing.length&&!needs.length&&<Outputs {...{group,zones,t,onPass,dirty,onSave}}/>}
     </>}
   </div>;
 }
 
-export default function SetGroups({source,items,groups,onChange,disabled,onSave,dirty}){
+export default function SetGroups({source,items,groups,onChange,disabled,onSave,dirty,onPass,history=[]}){
   const translate=useStudioTranslation();
   const t=(key,fr,en)=>translate('setdesigner.groups.'+key,{fr,en});
   const [active,setActive]=useState('');
   const [open,setOpen]=useState(false);
   const rows=items.filter(row=>row.id&&row.image_url&&(row.source_image_url===source||!validBox(row.bbox)));
   const local=groups.filter(g=>g.source===source);
+  const chain=passChain(history,source);
+  const completed=new Set(chain.map(pass=>pass.groupId));
   const current=local.find(g=>g.id===active)||local[0];
   const update=list=>onChange([...groups.filter(g=>g.source!==source),...list]);
   function add(list){
@@ -251,6 +262,16 @@ export default function SetGroups({source,items,groups,onChange,disabled,onSave,
     </summary>
     {open&&<fieldset disabled={disabled} className="min-w-0 space-y-4 border-t border-white/10 p-4">
       <p className="text-sm text-white/75">{t('intro','Un numéro par zone, une lettre par référence. Les objets partageant la même image sont regroupés. Assemblage sans frais, sans modifier le décor maître.','One number per zone, one letter per reference. Items sharing an image are grouped. Assembly is free and leaves the master unchanged.')}</p>
+      {!!chain.length&&<details className="rounded border border-white/15 p-3">
+        <summary className="cursor-pointer text-sm text-teal-200">{t('history','Historique du maître','Master history')} · {chain.length}</summary>
+        <div className="mt-3 flex gap-3 overflow-x-auto pb-2">
+          {[{url:chain[0].base,name:t('original','Original','Original')},...chain].map((entry,i)=>
+            <a key={i} href={entry.url} target="_blank" rel="noreferrer" className="w-44 shrink-0 text-sm">
+              <img className="mb-1 aspect-video w-full rounded bg-black object-contain" loading="lazy" src={entry.url} alt={entry.name}/>
+              {i>0?i+' · ':''}{entry.name}
+            </a>)}
+        </div>
+      </details>}
       {!rows.length&&<p>{t('start','Ajoute des fiches de référence à cette vue pour commencer.','Add reference cards to this view to start.')}</p>}
       <div className="flex flex-wrap gap-2">
         <button type="button" className={primary} disabled={!rows.length} onClick={()=>add([createGroup(t('default','Groupe','Group')+' '+(local.length+1),source)])}><Plus size={16}/>{t('new','Créer un groupe','Create group')}</button>
@@ -258,8 +279,8 @@ export default function SetGroups({source,items,groups,onChange,disabled,onSave,
         <button type="button" className={btn+' ml-auto'} disabled={!dirty} onClick={onSave}>{t('save','Enregistrer le décor','Save set')}</button>
       </div>
       {current&&<>
-        <div className="flex flex-wrap gap-2">{local.map((g,i)=><button type="button" key={g.id} aria-pressed={g===current} className={btn+' max-w-full break-all'} onClick={()=>setActive(g.id)}>{i+1} · {g.name} ({g.ids.length})</button>)}</div>
-        <Editor key={current.id} group={current} groups={local} rows={rows} onChange={update} t={t}/>
+        <div className="flex flex-wrap gap-2">{local.map((g,i)=><button type="button" key={g.id} aria-pressed={g===current} className={btn+' max-w-full break-all'} onClick={()=>setActive(g.id)}>{i+1} · {g.name} ({g.ids.length}){completed.has(g.id)?' ✓':''}</button>)}</div>
+        <Editor key={current.id} group={current} groups={local} rows={rows} onChange={update} t={t} {...{onPass,dirty,onSave}}/>
       </>}
     </fieldset>}
   </details>;

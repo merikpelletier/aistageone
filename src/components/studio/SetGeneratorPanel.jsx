@@ -50,11 +50,12 @@ const EditableImage = ({ label, url, box, onStart, onMove, onEnd, onCancel, onCl
   </div>
 );
 
-export default function SetGeneratorPanel({ guides = [], continuity = '', name, description, setDescription, images, setImages, viewVariants = {}, setViewVariants, zoneShots = [], setZoneShots, compositionElements = [] }) {
+export default function SetGeneratorPanel({ onBusy, guides = [], continuity = '', name, description, setDescription, images, setImages, viewVariants = {}, setViewVariants, zoneShots = [], setZoneShots, compositionElements = [] }) {
   const t = useStudioTranslation();
   const [mode, setMode] = useState(images?.filter(Boolean).length ? 'reference' : 'scratch');
   const [masterOpen, setMasterOpen] = useState(!images?.[0]);
   const [generating, setGenerating] = useState('');
+  React.useEffect(()=>{onBusy?.(!!generating);},[generating,onBusy]);
   const [selectedModel, setSelectedModel] = useState(null);
   const [reverseDirection, setReverseDirection] = useState('');
   const [reverseType, setReverseType] = useState('auto');
