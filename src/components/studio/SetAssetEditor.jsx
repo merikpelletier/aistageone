@@ -1,3 +1,4 @@
+import {updatedSheet,confirmedReferences} from '@/lib/setReferenceSave';
 import {boardGuides} from '@/lib/setObjectBoard';
 import SetObjectSheet from './SetObjectSheet';
 import {AnalyzeSet,ObjectPlacement} from './SetInventory';
@@ -162,7 +163,10 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   const [zoneShots, setZoneShots] = useState(Array.isArray(asset?.reference_sheet?.zone_shots) ? asset.reference_sheet.zone_shots : []);
   const [compositionElements, setCompositionElements] = useState(Array.isArray(asset?.composition_elements) ? asset.composition_elements : []);
   const [referenceSheet, setReferenceSheet] = useState(asset?.reference_sheet || null);
-  const [detectedElements, setDetectedElements] = useState([]);
+  const [detectedElements, setDetectedElements] = useState(()=>
+    Array.isArray(asset?.reference_sheet?.pending_elements)?asset.reference_sheet.pending_elements:[]);
+  const savedSection=useRef(null);
+  const [saveError,setSaveError]=useState('');
   const [analyzing,setAnalyzing] = useState(false);
   const sheetRef = useRef(null);
   const [extracting, setExtracting] = useState(false);
@@ -179,6 +183,12 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   const [newReferenceGenerating, setNewReferenceGenerating] = useState(false);
   const [newReferenceUploading, setNewReferenceUploading] = useState(false);
   const [referencesDirty, setReferencesDirty] = useState(false);
+  React.useEffect(()=>{
+    if(!referencesDirty)return;
+    const warn=event=>{event.preventDefault();event.returnValue='';};
+    window.addEventListener('beforeunload',warn);
+    return ()=>window.removeEventListener('beforeunload',warn);
+  },[referencesDirty]);
   const enhanceTarget = savedReferenceDraft.find(item => item.id === enhanceReferenceId);
   const enhanceInput = useMemo(() => ({
     prompt: enhancePrompt || 'Enhance detail while preserving the original object, colors, shape and composition.',
@@ -382,16 +392,12 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
     setReferencesDirty(true);
   };
 
-  const saveSavedReferences = async (entries = savedReferenceDraft) => {
-    if (!referenceSheet) return;
-    if (entries.some(item => !item.name?.trim() || !item.image_url)) return toast.error(t("setdesigner.editor.status.need_name_image","Each saved reference needs a name and image."));
-    const sheet = { ...referenceSheet, extracted_elements: entries, updated_at: new Date().toISOString() };
-    const saved = await handleSave(sheet);
-    if (saved) {
-      setSavedReferenceDraft(entries);
-      setReferencesDirty(false);
-      toast.success(t("setdesigner.editor.status.references_updated","Saved references updated."));
-    }
+  const saveProject = async () => {
+    if(!referencesDirty)return handleSave();
+    if(savedReferenceDraft.some(item=>!item.name?.trim() || !item.image_url))
+      return toast.error(t("setdesigner.editor.status.need_name_image","Each saved reference needs a name and image."));
+    if(detectedElements.some(item=>item.included!==false))return createReferenceSheet();
+    return handleSave(updatedSheet(referenceSheet,savedReferenceDraft,detectedElements));
   };
 
   const cropSavedReference = async (file) => {
@@ -485,6 +491,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   const createReferenceSheet = async () => {
     if (!name.trim()) return toast.error(t("setdesigner.editor.status.name_first","Name the Set first."));
     if (!images[0]) return toast.error(t("setdesigner.editor.status.hero_first","Add a Hero reference first."));
+    setSaveError('');
     setExtracting(true);
     try {
       const chosen = detectedElements.filter(item => item.included !== false);
@@ -515,24 +522,15 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
       const existing = savedReferenceDraft;
       const existingIds = new Set(existing.map(item => item.id));
       const additions = extracted.filter(item => !existingIds.has(item.id));
-      const sheet = { ...buildReferenceSheet(), extracted_elements: [...existing, ...additions] };
-      const saved = await handleSave(sheet);
-      if (saved) {
-        const pending=detectedElements.filter(item=>!item.bbox);
-        setDetectedElements(pending);
-        setReferencesDirty(pending.length>0);
-      }
+      const pending=detectedElements.filter(item=>item.included===false);
+      const sheet=updatedSheet({...referenceSheet,...buildReferenceSheet()},[...existing,...additions],pending);
+      return await handleSave(sheet);
     } catch (error) { toast.error(error.message || t("setdesigner.editor.status.extraction_failed","Reference sheet extraction failed.")); }
     finally { setExtracting(false); }
   };
 
   const handleSave = async (newSheet = null) => {
-    if (!newSheet && referencesDirty && detectedElements.length) {
-      if (!window.confirm(t('setdesigner.inventory.unconfirmed',{
-        fr:'Les cadres en attente ne seront pas enregistrés avec le décor. Enregistrer le décor seul ?',
-        en:'Pending selections will not be included. Save the set alone?'
-      }))) return null;
-    }
+    setSaveError('');
     setSaving(true);
     try {
       const payload = {
@@ -542,7 +540,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         tags,
         images,
         composition_elements: compositionElements,
-        reference_sheet: { ...(newSheet?.version === 1 ? newSheet : referenceSheet || {}), view_variants: viewVariants, zone_shots: zoneShots },
+        reference_sheet: { ...(newSheet ?? referenceSheet ?? {}), view_variants: viewVariants, zone_shots: zoneShots },
         updated_date: new Date().toISOString(),
       };
 
@@ -567,12 +565,23 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         setProjectId(data.id);
       }
 
-      if (newSheet?.version === 1) { setReferenceSheet(newSheet); setSavedReferenceDraft(Array.isArray(newSheet.extracted_elements) ? newSheet.extracted_elements : []); }
+      if(newSheet){
+        if(!confirmedReferences(newSheet,saved?.reference_sheet))
+          throw Error(t('setdesigner.inventory.notConfirmed',{
+            fr:'Le serveur n’a pas confirmé les références. Garde cette page ouverte et réessaie.',
+            en:'The server did not confirm the references. Keep this page open and try again.'
+          }));
+        setReferenceSheet(saved.reference_sheet);
+        setSavedReferenceDraft(saved.reference_sheet.extracted_elements);
+        setDetectedElements(saved.reference_sheet.pending_elements);
+        setReferencesDirty(false);
+      }
       qc.invalidateQueries({ queryKey: ['setDesignerProjects'] });
       onSaved?.(saved);
-      toast.success(newSheet?.version === 1 ? t("setdesigner.editor.status.sheet_saved","Set reference sheet created and saved") : projectId ? t("setdesigner.editor.status.set_updated","Set updated") : t("setdesigner.editor.status.set_saved","Set saved"));
+      toast.success(newSheet ? t("setdesigner.editor.status.sheet_saved","Set reference sheet created and saved") : projectId ? t("setdesigner.editor.status.set_updated","Set updated") : t("setdesigner.editor.status.set_saved","Set saved"));
       return saved;
     } catch (error) {
+      setSaveError(error?.message || t('setdesigner.editor.status.set_save_failed','Set could not be saved. Try again.'));
       console.error('Set Designer project save failed', error);
       toast.error(error?.message || t("setdesigner.editor.status.set_save_failed","Set could not be saved. Try again."));
       return null;
@@ -619,7 +628,9 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
             <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[#23c7be]">{t('setdesigner.workspace.brand', 'Set Designer')}</p>
             <h2 className="text-xl font-black text-white">{projectId ? t('setdesigner.editor.edit', 'Edit your set') : t('setdesigner.editor.create', 'Create a set')}</h2>
           </div>
-          <button onClick={onClose} className="border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-black text-white hover:bg-white/10">{embedded ? t('setdesigner.editor.my_sets', 'My Sets') : <X size={20} />}</button>
+          <button disabled={saving||extracting||analyzing||!!referenceUploadingId} onClick={()=>{
+            if(!referencesDirty||window.confirm(t('setdesigner.inventory.leave',{fr:'Quitter sans enregistrer les références modifiées ?',en:'Leave without saving reference changes?'})))onClose();
+          }} className="border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-black text-white hover:bg-white/10">{embedded ? t('setdesigner.editor.my_sets', 'My Sets') : <X size={20} />}</button>
         </div>
 
         <div className="mx-auto w-full max-w-7xl flex-1 space-y-5 px-4 py-5 pb-28 sm:px-5">
@@ -734,6 +745,10 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
             <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#23c7be]">{t("setdesigner.editor.sheet.title",{fr:'Fiche de référence du décor',en:'Set Reference Sheet'})}</p>
             <h3 className="mt-1 text-lg font-bold text-white">{t("setdesigner.editor.sheet.headline",{fr:'Choisissez les éléments à extraire',en:'Select exactly what you want to extract'})}</h3>
             <p className="mt-1 text-xs text-white/50">{t("setdesigner.editor.sheet.help","Draw a rectangle on the Hero image to add a new element. Already saved references keep their edited images and can be changed separately below.")}</p>
+            {!!referenceSheet?.extracted_elements?.length && <button type="button"
+              className="mt-3 text-sm font-bold text-teal-200 underline" onClick={()=>savedSection.current?.scrollIntoView({block:'start'})}>
+              {t('setdesigner.inventory.savedCount',{fr:'Voir les objets enregistrés',en:'View saved objects'})} · {referenceSheet.extracted_elements.length}
+            </button>}
             <AnalyzeSet source={heroImage} existing={[...savedReferenceDraft,...detectedElements]}
               busy={analyzing} setBusy={setAnalyzing} disabled={extracting||saving||!!referenceUploadingId}
               onAdd={items=>{setDetectedElements(current=>[...current,...items]);setReferencesDirty(true);}}/>
@@ -804,19 +819,19 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                   </div>;
                 })}
               </div>
-              <button type="button" onClick={createReferenceSheet} disabled={analyzing || extracting || saving || Boolean(referenceUploadingId) || !detectedElements.some(item => item.included !== false)}
+              <button type="button" onClick={saveProject} disabled={analyzing || extracting || saving || Boolean(referenceUploadingId) || !detectedElements.some(item => item.included !== false)}
                 className="inline-flex items-center gap-2 bg-[#23c7be] px-4 py-2.5 text-xs font-bold text-[#071211] disabled:opacity-40">
                 {extracting ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
                 {t("setdesigner.editor.sheet.add_selected",{fr:'Ajouter les références sélectionnées',en:'Add Selected References'})}
               </button>
             </div>}
-            {referenceSheet && <div className="mt-4 space-y-3 border-t border-white/10 pt-4">
+            {referenceSheet && <div ref={savedSection} className="mt-4 space-y-3 border-t border-white/10 pt-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold text-white/70" >{t("setdesigner.editor.sheet.saved","Saved Reference Sheet")} · {savedReferenceDraft.length} {t("setdesigner.editor.sheet.objects","objects")}</p>
                   <p className="mt-1 text-xs text-white/40">{t("setdesigner.editor.sheet.edit_help","Edit each saved image here, not in the object selection above. Changes are saved only when you confirm.")}</p>
                 </div>
-                <button type="button" onClick={() => saveSavedReferences()} disabled={analyzing || extracting || saving || Boolean(referenceUploadingId) || !referencesDirty}
+                <button type="button" onClick={saveProject} disabled={analyzing || extracting || saving || Boolean(referenceUploadingId) || !referencesDirty}
                   className="bg-[#23c7be] px-3 py-2 text-xs font-bold text-black disabled:opacity-40">
                   {saving ? t("setdesigner.editor.sheet.saving","Saving…") : t("setdesigner.editor.sheet.save_changes","Save Reference Sheet Changes")}
                 </button>
@@ -896,7 +911,8 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         <div className="sticky bottom-0 z-10 border-t border-white/10 bg-[#17191d]/95 px-5 py-3 backdrop-blur">
           <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4">
             <p className="hidden text-xs text-white/35 sm:block">{name.trim() ? `${name.trim()} · ${referenceCount} ${t('setdesigner.editor.board.references', 'references')} · ${compositionElements.length} ${t('setdesigner.editor.board.elements_count', 'composition elements')}` : t('setdesigner.editor.name_required', 'Name your set to create it.')}</p>
-            <button onClick={() => referencesDirty && !detectedElements.length && referenceSheet ? saveSavedReferences() : handleSave()} disabled={saving || analyzing || extracting || !!referenceUploadingId || !name.trim()} className="ml-auto min-w-[210px] border border-[#23c7be] bg-[#23c7be] px-5 py-3 text-sm font-black text-[#071211] transition hover:bg-[#35d8cf] disabled:border-white/10 disabled:bg-white/[0.05] disabled:text-white/30">
+            {saveError&&<p role="alert" className="text-sm text-red-200">{saveError}</p>}
+            <button onClick={saveProject} disabled={saving || analyzing || extracting || !!referenceUploadingId || !name.trim()} className="ml-auto min-w-[210px] border border-[#23c7be] bg-[#23c7be] px-5 py-3 text-sm font-black text-[#071211] transition hover:bg-[#35d8cf] disabled:border-white/10 disabled:bg-white/[0.05] disabled:text-white/30">
               {saving ? t('setdesigner.editor.saving', 'Saving...') : t('setdesigner.editor.save', 'Save Set')}
             </button>
           </div>
