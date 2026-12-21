@@ -1,3 +1,5 @@
+import {maxSetInputs,planSetInputs,pageInstructions,prepareInputs} from '@/lib/setReferenceLimit';
+import {stackReferences} from '@/lib/setGroupImages';
 import {wallName,updateWall} from '@/lib/setWalls';
 import {viewReferences} from '@/lib/setObjectBoard';
 import React, { useMemo, useState } from 'react';
@@ -113,7 +115,25 @@ export default function SetGeneratorPanel({ onBusy, guides = [], continuity = ''
   React.useEffect(() => { if (heroImage) setMasterOpen(false); }, [heroImage]);
   const setReferences = (images || []).filter(Boolean).slice(0, 3);
   const compositionRefs = (compositionElements || []).map(item => item?.image_url).filter(Boolean);
-  const viewInput = viewReferences(heroImage,compositionRefs,guides);
+  const viewPlan=planSetInputs([heroImage,...compositionRefs,...guides.map(item=>item.image_url)]);
+  const viewInput=viewReferences(heroImage,compositionRefs,guides,viewPlan.locations);
+  const prepared=React.useRef(null);
+  const limitError=tx('limitError','Impossible de préparer les références. Aucune génération lancée pour cette vue.','Unable to prepare references. No generation started for this view.');
+  const prepare=async plan=>{
+    const key=JSON.stringify(plan.pages);
+    if(prepared.current?.key===key)return prepared.current.refs;
+    try{
+      const refs=await prepareInputs(plan,async(page,index)=>{
+        const blob=await stackReferences(page,index);
+        const file=new File([blob],'set-references-'+index+'.jpg',{type:'image/jpeg'});
+        const result=await base44.integrations.Core.UploadFile({file,saveToVault:false});
+        if(result?.error)throw Error(limitError);
+        return result?.file_url;
+      });
+      prepared.current={key,refs};
+      return refs;
+    }catch{throw Error(limitError);}
+  };
   const referenceCount = mode === 'reference' ? setReferences.length : 0;
   const canGenerateHero = useMemo(() => Boolean(name?.trim() || description?.trim()), [name, description]);
   const heroPrompt = useMemo(() => buildHeroPrompt(name, description, compositionElements) + adjustmentInstruction('Hero'), [name, description, compositionElements, viewAdjustments.Hero]);
@@ -139,6 +159,7 @@ export default function SetGeneratorPanel({ onBusy, guides = [], continuity = ''
 
   const runGeneration = async (prompt, refs = [], ratio = '16:9') => {
     if (!effectiveModel) throw new Error(t("setdesigner.generator.status.no_model","No AI model available for Set Designer"));
+    if(refs.length>maxSetInputs||refs.some(url=>!url))throw Error(limitError);
     const res = await base44.functions.invoke('replicateGenerate', {
       method: 'compose_scene',
       prompt,
@@ -283,7 +304,8 @@ export default function SetGeneratorPanel({ onBusy, guides = [], continuity = ''
 
     setGenerating('Hero');
     try {
-      const url = await runGeneration(heroPrompt, heroRefs);
+      const plan=planSetInputs(heroRefs);
+      const url=await runGeneration(heroPrompt+pageInstructions(plan,compositionRefs,mode==='reference'?setReferences:[]),await prepare(plan));
       setImages(current => {
         const next = [...current];
         next[0] = url;
@@ -312,8 +334,8 @@ export default function SetGeneratorPanel({ onBusy, guides = [], continuity = ''
 
   const renderWall=async (index,label,instruction)=>{
     const prompt=buildViewPrompt(name,description,viewInstruction(label,instruction),compositionElements)
-      +continuity+viewInput.instruction+adjustmentInstruction(label);
-    const url=await runGeneration(prompt,viewInput.refs);
+      +continuity+pageInstructions(viewPlan,compositionRefs)+viewInput.instruction+adjustmentInstruction(label);
+    const url=await runGeneration(prompt,await prepare(viewPlan));
     setViewVariants(current=>updateWall(current,label,'day',url,images[index]));
     setImages(current=>{
       const next=[...current];
@@ -457,6 +479,9 @@ export default function SetGeneratorPanel({ onBusy, guides = [], continuity = ''
             {tx('complete','Générer les deux murs et le contrechamp','Generate both walls and reverse')}{cost(3)}
           </button>
         </div>
+        {viewPlan.packed&&<p className="text-xs text-teal-200">
+          {tx('packed','Références assemblées sans frais','References grouped at no charge')} · {viewPlan.locations.size} → {viewPlan.pages.length} {tx('inputs','images, maître inclus','images including the master')}
+        </p>}
         <div className="grid items-start gap-4 lg:grid-cols-2">
           {[[0,'Hero',''],...VIEW_SPECS].map(([index,label,instruction])=>{
             const day=images[index],url=viewUrl(label,index);

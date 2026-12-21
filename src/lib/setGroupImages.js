@@ -114,3 +114,26 @@ export async function localPass(base,result,boxes){
   ctx.drawImage(after,0,0,w,h);
   return png(ctx);
 }
+
+// Full reference sheets, including all angles and texture panels. Decode one at a time.
+export async function stackReferences(urls,page){
+  const cols=Math.max(1,Math.round(Math.sqrt(urls.length/1.5)));
+  const rows=Math.ceil(urls.length/cols);
+  const width=Math.min(2048,Math.floor(4096/cols),Math.floor(4096*1.4/rows));
+  const height=Math.floor(width/1.4);
+  const header=Math.max(1,Math.floor(height*.06));
+  const ctx=surface(cols*width,rows*height);
+  for(const [i,url] of urls.entries()){
+    const img=await decode(url);
+    const x=i%cols*width,y=Math.floor(i/cols)*height;
+    const scale=Math.min(width/img.width,(height-header)/img.height);
+    const w=img.width*scale,h=img.height*scale;
+    ctx.fillStyle='#092d32';
+    ctx.fillRect(x,y,width,header);
+    badge(ctx,page+'.'+(i+1),x,y,header);
+    ctx.drawImage(img,x+(width-w)/2,y+header+(height-header-h)/2,w,h);
+  }
+  const blob=await new Promise((resolve,reject)=>ctx.canvas.toBlob(b=>b?resolve(b):reject(Error('JPEG')),'image/jpeg',.95));
+  ctx.canvas.width=0;
+  return blob;
+}

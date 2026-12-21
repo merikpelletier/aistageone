@@ -22,12 +22,12 @@ export function boardGuides(sheet,hero) {
     item.image_url && (item.image_url===item.board?.url||profileOf(item).type==='texture'));
 }
 
-export function viewReferences(hero,composition,guides) {
+export function viewReferences(hero,composition,guides,locations) {
   const refs=[hero,...composition];
   const surfaces=[];
   const labels=guides.map(item=>{
     if(!refs.includes(item.image_url))refs.push(item.image_url);
-    const label=[refs.indexOf(item.image_url)+1,item.name,item.bbox];
+    const label=[locations?.get(item.image_url)??refs.indexOf(item.image_url)+1,item.name,item.bbox];
     if(profileOf(item).type==='texture'){
       surfaces.push([...label,profileOf(item)]);
       return null;
