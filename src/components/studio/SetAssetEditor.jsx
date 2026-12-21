@@ -1,3 +1,5 @@
+import {AnalyzeSet,ObjectPlacement} from './SetInventory';
+import {copyToComposition,cropBounds,setContinuity,validBox} from '@/lib/setInventory';
 import React, { useMemo, useRef, useState } from 'react';
 import { base44 } from '@/api/base44Client';
 import { supabase } from '@/api/supabaseClient';
@@ -159,6 +161,8 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   const [compositionElements, setCompositionElements] = useState(Array.isArray(asset?.composition_elements) ? asset.composition_elements : []);
   const [referenceSheet, setReferenceSheet] = useState(asset?.reference_sheet || null);
   const [detectedElements, setDetectedElements] = useState([]);
+  const [analyzing,setAnalyzing] = useState(false);
+  const sheetRef = useRef(null);
   const [extracting, setExtracting] = useState(false);
   const [referenceUploadingId, setReferenceUploadingId] = useState(null);
   const [savedReferenceDraft, setSavedReferenceDraft] = useState(Array.isArray(asset?.reference_sheet?.extracted_elements) ? asset.reference_sheet.extracted_elements : []);
@@ -416,26 +420,17 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
     finally { setEnhancingImage(false); }
   };
 
-  const cropObject = async (source, bbox, index) => {
-    const response = await fetch(source);
-    if (!response.ok) throw new Error(t("setdesigner.editor.status.source_failed","The source image could not be loaded for extraction."));
-    const bitmap = await createImageBitmap(await response.blob());
-    try {
-      const [l,topCoord,r,b] = bbox;
-      const x = Math.floor(bitmap.width * l / 1000);
-      const y = Math.floor(bitmap.height * topCoord / 1000);
-      const w = Math.min(bitmap.width-x, Math.max(1, Math.ceil(bitmap.width * (r-l)/1000)));
-      const h = Math.min(bitmap.height-y, Math.max(1, Math.ceil(bitmap.height * (b-t)/1000)));
-      const canvas = document.createElement('canvas');
-      canvas.width = w; canvas.height = h;
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error(t("setdesigner.editor.status.crop_unavailable","Canvas cropping unavailable."));
-      context.drawImage(bitmap, x, y, w, h, 0, 0, w, h);
-      const blob = await new Promise((resolve,reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('Crop failed')), 'image/png'));
-      const { file_url } = await base44.integrations.Core.UploadFile({ file: new File([blob], `set-object-${index}.png`, { type:'image/png' }) });
-      if (!file_url) throw new Error(t("setdesigner.editor.status.extract_store_failed","Extracted object could not be stored."));
-      return file_url;
-    } finally { bitmap.close(); }
+  const cropObject = async (bitmap, bbox, index) => {
+    const [x,y,w,h] = cropBounds(bbox,bitmap.width,bitmap.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error(t("setdesigner.editor.status.crop_unavailable","Canvas cropping unavailable."));
+    context.drawImage(bitmap, x, y, w, h, 0, 0, w, h);
+    const blob = await new Promise((resolve,reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('Crop failed')), 'image/png'));
+    const { file_url } = await base44.integrations.Core.UploadFile({ file: new File([blob], `set-object-${index}.png`, { type:'image/png' }) });
+    if (!file_url) throw new Error(t("setdesigner.editor.status.extract_store_failed","Extracted object could not be stored."));
+    return file_url;
   };
 
   const buildReferenceSheet = () => {
@@ -467,15 +462,24 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         throw new Error(t("setdesigner.editor.status.different_source","A reference has a different source image. Select it again."));
       if (!chosen.length) throw new Error(t("setdesigner.editor.status.select_object","Select at least one object from the image first."));
       if (chosen.some(item => !item.name?.trim())) throw new Error(t("setdesigner.editor.status.name_objects","Name each selected element before saving."));
+      if (chosen.some(item=>!validBox(item.bbox))) throw new Error(t("setdesigner.editor.status.invalid_box","Invalid bounding box; correct the selected element."));
       const extracted = [];
-      for (let index = 0; index < chosen.length; index++) {
-        const item = chosen[index];
-        if (!Array.isArray(item.bbox) || item.bbox.length !== 4 || item.bbox.some(v => !Number.isFinite(v)) ||
-          item.bbox[2] <= item.bbox[0] || item.bbox[3] <= item.bbox[1]) throw new Error(t("setdesigner.editor.status.invalid_box","Invalid bounding box; correct the selected element."));
-        const url = item.image_url && (item.source_image_url === images[0] || item.replacement)
-          ? item.image_url : await cropObject(images[0], item.bbox, index);
-        extracted.push({ ...item, source_image_url: images[0], image_url: url });
-      }
+      // Decode the master once, even when a full inventory is selected.
+      let bitmap;
+      try {
+        for (const [index,item] of chosen.entries()) {
+          let url = item.image_url;
+          if (!url || (item.source_image_url !== images[0] && !item.replacement)) {
+            if (!bitmap) {
+              const response = await fetch(images[0]);
+              if (!response.ok) throw new Error(t("setdesigner.editor.status.source_failed","The source image could not be loaded for extraction."));
+              bitmap = await createImageBitmap(await response.blob());
+            }
+            url = await cropObject(bitmap,item.bbox,index);
+          }
+          extracted.push({ ...item, source_image_url: images[0], image_url: url });
+        }
+      } finally { bitmap?.close(); }
       // Existing saved references (including their edited images) are authoritative.
       // New selections are added without regenerating or replacing old crops.
       const existing = savedReferenceDraft;
@@ -489,6 +493,12 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   };
 
   const handleSave = async (newSheet = null) => {
+    if (!newSheet && referencesDirty && detectedElements.length) {
+      if (!window.confirm(t('setdesigner.inventory.unconfirmed',{
+        fr:'Les cadres en attente ne seront pas enregistrés avec le décor. Enregistrer le décor seul ?',
+        en:'Pending selections will not be included. Save the set alone?'
+      }))) return null;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -560,6 +570,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   };
 
   const heroImage = images[0];
+  const continuity = setContinuity(referenceSheet,heroImage);
   const referenceCount = images.filter(Boolean).length;
 
   return (
@@ -578,7 +589,11 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         </div>
 
         <div className="mx-auto w-full max-w-7xl flex-1 space-y-5 px-4 py-5 pb-28 sm:px-5">
-          <SetGeneratorPanel name={name} description={description} setDescription={setDescription} images={images} setImages={setImages} viewVariants={viewVariants} setViewVariants={setViewVariants} zoneShots={zoneShots} setZoneShots={setZoneShots} compositionElements={compositionElements} />
+          {heroImage&&<button type="button" className="flex items-center gap-2 text-sm font-semibold text-teal-200 hover:underline"
+            onClick={()=>sheetRef.current?.scrollIntoView({block:'start'})}>
+            <Sparkles size={16}/>{t('setdesigner.inventory.jump',{fr:'Analyser le décor et placer les objets',en:'Analyze set and place objects'})}
+          </button>}
+          <SetGeneratorPanel continuity={continuity} name={name} description={description} setDescription={setDescription} images={images} setImages={setImages} viewVariants={viewVariants} setViewVariants={setViewVariants} zoneShots={zoneShots} setZoneShots={setZoneShots} compositionElements={compositionElements} />
 
           <details key={heroImage ? 'master-ready' : 'master-empty'} defaultOpen={!heroImage} className="border border-white/10 bg-[#17191d]">
             <summary className="cursor-pointer p-4 text-sm font-black uppercase tracking-wider text-[#23c7be]">{t('setdesigner.details.heading', 'Master Set Details & Creative Direction')} — {heroImage ? t('setdesigner.details.expand', 'Expand to edit') : t('setdesigner.details.required', 'Required for creation')}</summary>
@@ -681,10 +696,13 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
             {uploading && <div className="mt-3 flex items-center gap-2 text-xs font-bold text-[#8ee9e4]"><Loader2 size={14} className="animate-spin" />{t("setdesigner.editor.board.adding","Adding reference...")}</div>}
           </section>
 
-          <section className="border border-white/10 bg-[#17191d] p-4 sm:p-5">
-            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#23c7be]">{t("setdesigner.editor.sheet.title","Set Reference Sheet")}</p>
-            <h3 className="mt-1 text-lg font-bold text-white">{t("setdesigner.editor.sheet.headline","Select exactly what you want to extract")}</h3>
+          <section ref={sheetRef} className="scroll-mt-20 border border-white/10 bg-[#17191d] p-4 sm:p-5">
+            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#23c7be]">{t("setdesigner.editor.sheet.title",{fr:'Fiche de référence du décor',en:'Set Reference Sheet'})}</p>
+            <h3 className="mt-1 text-lg font-bold text-white">{t("setdesigner.editor.sheet.headline",{fr:'Choisissez les éléments à extraire',en:'Select exactly what you want to extract'})}</h3>
             <p className="mt-1 text-xs text-white/50">{t("setdesigner.editor.sheet.help","Draw a rectangle on the Hero image to add a new element. Already saved references keep their edited images and can be changed separately below.")}</p>
+            <AnalyzeSet source={heroImage} existing={[...savedReferenceDraft,...detectedElements]}
+              busy={analyzing} setBusy={setAnalyzing} disabled={extracting||saving||!!referenceUploadingId}
+              onAdd={items=>{setDetectedElements(current=>[...current,...items]);setReferencesDirty(true);}}/>
             {images[0] ? (
               <div className="mt-4">
                 <div
@@ -700,7 +718,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                   {detectedElements.filter(item => item.included !== false && item.source_image_url === images[0]).map((item, i) => {
                     const [l,topCoord,r,b] = item.bbox || [0,0,0,0];
                     return <div key={item.id} className="pointer-events-none absolute border border-[#23c7be]/65 bg-[#23c7be]/10" style={{
-                      left:`${l/10}%`,top:`${topCoord/10}%`,width:`${(r-l)/10}%`,height:`${(b-t)/10}%`,
+                      left:`${l/10}%`,top:`${topCoord/10}%`,width:`${(r-l)/10}%`,height:`${(b-topCoord)/10}%`,
                     }}><span className="absolute left-0 top-0 bg-black/80 px-1 text-[10px] text-white">{item.name || `Selection ${i+1}`}</span></div>;
                   })}
                   {selectionPreview && <div className="pointer-events-none absolute border-2 border-[#23c7be] bg-[#23c7be]/20" style={{
@@ -725,14 +743,18 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                   const [l,topCoord,r,b] = item.bbox || [0,0,1000,1000];
                   return <div key={item.id} className={`space-y-2 border border-white/15 p-3 ${item.included === false ? 'opacity-50' : ''}`}>
                     <div className="flex items-center justify-between gap-2">
-                      <label className="flex items-center gap-2 text-xs text-white"><input type="checkbox" checked={item.included !== false} onChange={event => { setReferencesDirty(true); setDetectedElements(current => current.map(el => el.id === item.id ? { ...el, included: event.target.checked } : el)); }} / >{t("setdesigner.editor.sheet.include","Include")}</label>
+                      <label className="flex items-center gap-2 text-xs text-white"><input type="checkbox" checked={item.included !== false} onChange={event => { setReferencesDirty(true); setDetectedElements(current => current.map(el => el.id === item.id ? { ...el, included: event.target.checked } : el)); }} / >{t("setdesigner.editor.sheet.include",{fr:'Inclure',en:'Include'})}</label>
                       <button type="button" onClick={() => { setReferencesDirty(true); setDetectedElements(current => current.filter(el => el.id !== item.id)); }} className="text-xs text-red-300/75 hover:text-red-300">{t("setdesigner.editor.sheet.remove","Remove")}</button>
                     </div>
                     <input value={item.name} placeholder={`${t("setdesigner.editor.sheet.name_selection","Name selection")} ${index+1}`} aria-label={`${t("setdesigner.editor.sheet.selection","Selection")} ${index+1} name`} onChange={event => { setReferencesDirty(true); setDetectedElements(current => current.map(el => el.id === item.id ? { ...el, name: event.target.value } : el)); }} className="w-full border border-white/15 bg-black px-2 py-2 text-xs text-white" />
-                    <p className="text-[11px] text-white/45">{t("setdesigner.editor.sheet.area","Area in original image")}</p>
+                    <ObjectPlacement item={item} onChange={patch=>{
+                      setReferencesDirty(true);
+                      setDetectedElements(current=>current.map(el=>el.id===item.id?{...el,...patch}:el));
+                    }}/>
+                    <p className="text-[11px] text-white/45">{t("setdesigner.editor.sheet.area",{fr:'Zone dans l’image originale',en:'Area in original image'})}</p>
                     <div className="relative aspect-video overflow-hidden bg-black">
-                      <img src={item.source_image_url || images[0]} alt={item.name || t("setdesigner.editor.sheet.area","Area in original image")} className="h-full w-full object-fill" />
-                      <div className="pointer-events-none absolute border-2 border-[#23c7be]" style={{left:`${l/10}%`,top:`${topCoord/10}%`,width:`${(r-l)/10}%`,height:`${(b-t)/10}%`}} />
+                      <img src={item.source_image_url || images[0]} alt={item.name || t("setdesigner.editor.sheet.area",{fr:'Zone dans l’image originale',en:'Area in original image'})} className="h-full w-full object-fill" />
+                      <div className="pointer-events-none absolute border-2 border-[#23c7be]" style={{left:`${l/10}%`,top:`${topCoord/10}%`,width:`${(r-l)/10}%`,height:`${(b-topCoord)/10}%`}} />
                     </div>
                     <div className="grid grid-cols-4 gap-1">
                       {['L','T','R','B'].map((label, coordinate) => <label key={label} className="text-[10px] text-white/45">{label}<input type="number" min="0" max="1000" value={item.bbox?.[coordinate] ?? 0} onChange={event => { setReferencesDirty(true); setDetectedElements(current => current.map(el => el.id === item.id ? { ...el, bbox: el.bbox.map((v,i) => i===coordinate ? Math.max(0,Math.min(1000,Number(event.target.value))) : v), image_url:'', replacement:false } : el)); }} className="mt-1 w-full border border-white/15 bg-black px-1 py-1 text-xs text-white" /></label>)}
@@ -740,10 +762,10 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                   </div>;
                 })}
               </div>
-              <button type="button" onClick={createReferenceSheet} disabled={extracting || saving || Boolean(referenceUploadingId) || !detectedElements.some(item => item.included !== false)}
+              <button type="button" onClick={createReferenceSheet} disabled={analyzing || extracting || saving || Boolean(referenceUploadingId) || !detectedElements.some(item => item.included !== false)}
                 className="inline-flex items-center gap-2 bg-[#23c7be] px-4 py-2.5 text-xs font-bold text-[#071211] disabled:opacity-40">
                 {extracting ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
-                {t("setdesigner.editor.sheet.add_selected","Add Selected References")}
+                {t("setdesigner.editor.sheet.add_selected",{fr:'Ajouter les références sélectionnées',en:'Add Selected References'})}
               </button>
             </div>}
             {referenceSheet && <div className="mt-4 space-y-3 border-t border-white/10 pt-4">
@@ -752,7 +774,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                   <p className="text-xs font-semibold text-white/70" >{t("setdesigner.editor.sheet.saved","Saved Reference Sheet")} · {savedReferenceDraft.length} {t("setdesigner.editor.sheet.objects","objects")}</p>
                   <p className="mt-1 text-xs text-white/40">{t("setdesigner.editor.sheet.edit_help","Edit each saved image here, not in the object selection above. Changes are saved only when you confirm.")}</p>
                 </div>
-                <button type="button" onClick={() => saveSavedReferences()} disabled={saving || Boolean(referenceUploadingId) || !referencesDirty}
+                <button type="button" onClick={() => saveSavedReferences()} disabled={analyzing || extracting || saving || Boolean(referenceUploadingId) || !referencesDirty}
                   className="bg-[#23c7be] px-3 py-2 text-xs font-bold text-black disabled:opacity-40">
                   {saving ? t("setdesigner.editor.sheet.saving","Saving…") : t("setdesigner.editor.sheet.save_changes","Save Reference Sheet Changes")}
                 </button>
@@ -792,7 +814,20 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                   </div>
                   <input aria-label={`${t("setdesigner.editor.sheet.saved","Saved Reference Sheet")} ${index+1} name`} value={item.name || ''} onChange={event => updateSavedReference(item.id, { name: event.target.value })}
                     className="w-full border border-white/15 bg-black px-2 py-2 text-xs font-semibold text-white" />
+                  {item.bbox && item.source_image_url===heroImage &&
+                    <ObjectPlacement item={item} onChange={patch=>updateSavedReference(item.id,patch)}/>}
                   <div className="flex flex-wrap gap-2">
+                    <button type="button" disabled={!item.image_url||compositionElements.some(el=>el.image_url===item.image_url)}
+                      onClick={()=>{
+                        const copy=copyToComposition(item);
+                        setCompositionElements(current=>[...current,copy]);
+                        toast.success(t('setdesigner.inventory.copied',{fr:'Référence copiée dans la composition. Enregistrez le décor pour la conserver.',en:'Reference copied to composition. Save the set to keep it.'}));
+                      }}
+                      className="border border-teal-300/40 px-2 py-1.5 text-xs text-teal-200 disabled:opacity-50">
+                      {compositionElements.some(el=>el.image_url===item.image_url)
+                        ? t('setdesigner.inventory.inComposition',{fr:'Dans la composition',en:'In composition'})
+                        : t('setdesigner.inventory.copy',{fr:'Copier dans la composition',en:'Copy to composition'})}
+                    </button>
                     <button type="button" onClick={() => setEditingSavedReferenceId(item.id)} className="border border-white/20 px-2 py-1.5 text-xs text-white hover:bg-white/10">{t("setdesigner.editor.sheet.crop","Crop / Reframe")}</button>
                     <button type="button" onClick={() => { setEnhanceReferenceId(item.id); setEnhancePrompt('Improve sharpness, clarity and fine detail without changing the actual object or its design.'); setEnhanceModelKey(''); }}
                       className="border border-[#23c7be]/50 px-2 py-1.5 text-xs text-[#8ee9e4] hover:bg-[#23c7be]/10">{t("setdesigner.editor.sheet.ai_edit","AI Edit / Enhance")}</button>
@@ -815,7 +850,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         <div className="sticky bottom-0 z-10 border-t border-white/10 bg-[#17191d]/95 px-5 py-3 backdrop-blur">
           <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4">
             <p className="hidden text-xs text-white/35 sm:block">{name.trim() ? `${name.trim()} · ${referenceCount} ${t('setdesigner.editor.board.references', 'references')} · ${compositionElements.length} ${t('setdesigner.editor.board.elements_count', 'composition elements')}` : t('setdesigner.editor.name_required', 'Name your set to create it.')}</p>
-            <button onClick={() => handleSave()} disabled={saving || !name.trim()} className="ml-auto min-w-[210px] border border-[#23c7be] bg-[#23c7be] px-5 py-3 text-sm font-black text-[#071211] transition hover:bg-[#35d8cf] disabled:border-white/10 disabled:bg-white/[0.05] disabled:text-white/30">
+            <button onClick={() => referencesDirty && !detectedElements.length && referenceSheet ? saveSavedReferences() : handleSave()} disabled={saving || analyzing || extracting || !!referenceUploadingId || !name.trim()} className="ml-auto min-w-[210px] border border-[#23c7be] bg-[#23c7be] px-5 py-3 text-sm font-black text-[#071211] transition hover:bg-[#35d8cf] disabled:border-white/10 disabled:bg-white/[0.05] disabled:text-white/30">
               {saving ? t('setdesigner.editor.saving', 'Saving...') : t('setdesigner.editor.save', 'Save Set')}
             </button>
           </div>

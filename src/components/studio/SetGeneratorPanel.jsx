@@ -49,7 +49,7 @@ const EditableImage = ({ label, url, box, onStart, onMove, onEnd, onCancel, onCl
   </div>
 );
 
-export default function SetGeneratorPanel({ name, description, setDescription, images, setImages, viewVariants = {}, setViewVariants, zoneShots = [], setZoneShots, compositionElements = [] }) {
+export default function SetGeneratorPanel({ continuity = '', name, description, setDescription, images, setImages, viewVariants = {}, setViewVariants, zoneShots = [], setZoneShots, compositionElements = [] }) {
   const t = useStudioTranslation();
   const [mode, setMode] = useState(images?.filter(Boolean).length ? 'reference' : 'scratch');
   const [masterOpen, setMasterOpen] = useState(!images?.[0]);
@@ -420,7 +420,7 @@ export default function SetGeneratorPanel({ name, description, setDescription, i
     if (!heroImage || !effectiveModel) return;
     setGenerating(label);
     try {
-      const prompt = buildViewPrompt(name, description, viewInstruction(label, instruction), compositionElements) + adjustmentInstruction(label);
+      const prompt = buildViewPrompt(name, description, viewInstruction(label, instruction), compositionElements) + continuity + adjustmentInstruction(label);
       const refs = [heroImage, ...compositionRefs];
       const url = await runGeneration(prompt, refs);
       setImages(current => {
@@ -446,7 +446,7 @@ export default function SetGeneratorPanel({ name, description, setDescription, i
         const [label, instruction] = VIEW_SPECS[offset];
         const index = offset + 1;
         setGenerating(label);
-        const prompt = buildViewPrompt(name, description, viewInstruction(label, instruction), compositionElements) + adjustmentInstruction(label);
+        const prompt = buildViewPrompt(name, description, viewInstruction(label, instruction), compositionElements) + continuity + adjustmentInstruction(label);
         const refs = [heroImage, ...compositionRefs];
         const url = await runGeneration(prompt, refs);
         setImages(current => {
