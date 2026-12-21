@@ -1,5 +1,6 @@
+import SetReferenceClipboard from './SetReferenceClipboard';
 import {updatedSheet,confirmedReferences} from '@/lib/setReferenceSave';
-import {boardGuides} from '@/lib/setObjectBoard';
+import {boardGuides,copyObjectReference} from '@/lib/setObjectBoard';
 import SetObjectSheet from './SetObjectSheet';
 import {AnalyzeSet,ObjectPlacement} from './SetInventory';
 import {copyToComposition,cropBounds,setContinuity,validBox} from '@/lib/setInventory';
@@ -170,6 +171,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   const [analyzing,setAnalyzing] = useState(false);
   const sheetRef = useRef(null);
   const [extracting, setExtracting] = useState(false);
+  const [referenceCopy,setReferenceCopy]=useState(null);
   const [referenceUploadingId, setReferenceUploadingId] = useState(null);
   const [savedReferenceDraft, setSavedReferenceDraft] = useState(Array.isArray(asset?.reference_sheet?.extracted_elements) ? asset.reference_sheet.extracted_elements : []);
   const [editingSavedReferenceId, setEditingSavedReferenceId] = useState(null);
@@ -455,6 +457,32 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
     const bitmap=await createImageBitmap(await response.blob());
     try { return await cropObject(bitmap,item.bbox,index); }
     finally { bitmap.close(); }
+  };
+
+  const clipboardFor=(item,index,pending=false)=>{
+    if(!item.id || (pending&&(!validBox(item.bbox)||item.source_image_url!==images[0])))return null;
+    return <SetReferenceClipboard item={item} copy={referenceCopy}
+      disabled={saving||extracting||analyzing||!!referenceUploadingId}
+      onCopy={async()=>{
+        setReferenceUploadingId(item.id);
+        try{
+          const image_url=item.image_url||await prepareBoardCrop(item,index);
+          setReferenceCopy(copyObjectReference({...item,image_url}));
+          toast.success(t('setdesigner.clipboard.ready',{fr:'Référence copiée',en:'Reference copied'})+' · '+item.name);
+        }catch(e){toast.error(e.message);}
+        finally{setReferenceUploadingId(null);}
+      }}
+      onApply={async patch=>{
+        if(pending){
+          setReferenceUploadingId(item.id);
+          try{
+            if(patch.board&&!item.image_url)patch={...patch,board:{...patch.board,crop:await prepareBoardCrop(item,index)}};
+            setDetectedElements(current=>current.map(el=>el.id===item.id?{...el,...patch}:el));
+            setReferencesDirty(true);
+          }finally{setReferenceUploadingId(null);}
+        }else updateSavedReference(item.id,patch);
+        toast.success(t('setdesigner.clipboard.applied',{fr:'Copie appliquée. Enregistre le décor pour la conserver.',en:'Copy applied. Save the set to keep it.'}));
+      }}/>;
   };
 
   const acceptBoard = (item,board,pending) => {
@@ -803,6 +831,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                     {item.bbox && <SetObjectSheet item={item} source={item.source_image_url || images[0]}
                       disabled={saving||extracting||analyzing||!!referenceUploadingId||item.source_image_url!==images[0]}
                       prepareCrop={()=>prepareBoardCrop(item,index)} onBoard={board=>acceptBoard(item,board,true)}/>}
+                    {clipboardFor(item,index,true)}
                     <ObjectPlacement item={item} onChange={patch=>{
                       setReferencesDirty(true);
                       setDetectedElements(current=>current.map(el=>el.id===item.id?{...el,...patch}:el));
@@ -875,6 +904,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                       </div>}
                   <input aria-label={`${t("setdesigner.editor.sheet.saved","Saved Reference Sheet")} ${index+1} name`} value={item.name || ''} onChange={event => updateSavedReference(item.id, { name: event.target.value })}
                     className="w-full border border-white/15 bg-black px-2 py-2 text-xs font-semibold text-white" />
+                  {item.image_url && clipboardFor(item,index)}
                   {item.bbox && item.source_image_url===heroImage &&
                     <ObjectPlacement item={item} onChange={patch=>updateSavedReference(item.id,patch)}/>}
                   <div className="flex flex-wrap gap-2">

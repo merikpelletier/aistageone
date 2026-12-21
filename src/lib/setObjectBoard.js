@@ -28,8 +28,28 @@ export function viewReferences(hero,composition,guides) {
     if(!refs.includes(item.image_url))refs.push(item.image_url);
     return [refs.indexOf(item.image_url)+1,item.name,item.bbox];
   });
+  const repeated=new Set(labels.map(label=>label[0])).size<labels.length;
   const instruction=labels.length
-    ? '\nObject turnarounds [image number, name, original box]: '+JSON.stringify(labels)+'. Each sheet depicts ONE existing object from several angles. Render only its physically visible side in the room. Never reproduce the sheet, grid, background or additional copies.'
+    ? '\nObject turnarounds [image number, name, original box]: '+JSON.stringify(labels)+'. Each sheet depicts ONE existing object from several angles. Render only its physically visible side in the room. Never reproduce the sheet, grid, background or additional copies.'+(repeated?' A repeated image number describes matching objects at distinct boxes. Keep each listed instance at its own position and orientation.':'')
     : '';
   return {refs,instruction};
+}
+
+// Snapshot only the visual identity. The destination owns its frame and placement.
+export function copyObjectReference(item) {
+  return {
+    id:item.id,name:item.name,image_url:item.image_url,
+    role:item.role,appearance:item.appearance,dimensions:item.dimensions,
+    board:item.board?.url && item.board.url===item.image_url?{...item.board}:null
+  };
+}
+
+export function pasteObjectReference(copy,target) {
+  if(!copy.image_url || copy.id===target.id)throw Error('Invalid reference copy');
+  return {
+    image_url:copy.image_url,replacement:true,
+    board:copy.board?{...copy.board,crop:target.board?.crop||target.image_url||copy.board.crop}:null,
+    role:copy.role||target.role,appearance:copy.appearance||target.appearance||'',
+    dimensions:copy.dimensions||target.dimensions||''
+  };
 }
