@@ -1,3 +1,4 @@
+import MimAudience from '@/components/MimAudience';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
 import { publicProfile, useProfileLanguage } from '@/lib/memberProfileTranslations';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
@@ -260,6 +261,7 @@ export default function MemberDashboard({ previewAsGuest, onTogglePreview }) {
                 <TokensMembershipSection userEmail={viewingEmail} variant="details" />
               </motion.div>
 
+              <div className={ownerPanelClass}><MimAudience /></div>
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.18 }} className={ownerPanelClass}>
                 <MemberEconomicsSection ownerId={user?.id} dossiers={dossiers} />
               </motion.div>

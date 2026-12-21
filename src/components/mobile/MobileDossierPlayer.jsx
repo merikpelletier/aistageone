@@ -147,6 +147,16 @@ export default function MobileDossierPlayer() {
   },[mobileId,data?.dossier?.id,user?.id,isAuthenticated]);
   const pageLabel=t('mim.page',{fr:'Page',en:'Page'});
   const locations=React.useMemo(()=>data?.pages?.length?mimLocations(data.pages,data.dossier,pageLabel):[],[data,pageLabel]);
+  const serial=data?.copy?.serial;
+  useEffect(()=>{
+    if(!serial || reading || !data?.dossier) return;
+    const cover=()=>{
+      if(!document.hidden) copyRequest(mobileId,'pulse',{serial,data:{cover:true}}).catch(()=>{});
+    };
+    cover();
+    document.addEventListener('visibilitychange',cover);
+    return ()=>document.removeEventListener('visibilitychange',cover);
+  },[mobileId,serial,!!reading,data?.dossier?.id]);
   const last=React.useRef(null);
   const position=last.current?.copy===data?.copy && data?.copy ? last.current.position : data?.position;
   const resume=findPosition(locations,position);

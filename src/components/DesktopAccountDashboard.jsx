@@ -1,3 +1,4 @@
+import MimAudience from '@/components/MimAudience';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Bot, Edit2, LogOut, User } from 'lucide-react';
@@ -77,6 +78,7 @@ export default function DesktopAccountDashboard({
         <section className="mt-5 grid grid-cols-12 items-start gap-4">
           <DesktopPanel className="col-span-12 xl:col-span-7"><CreatorSubscriptionSection creatorEmail={viewingEmail} isOwnProfile /></DesktopPanel>
           <DesktopPanel className="col-span-12 md:col-span-6 xl:col-span-5"><TokensMembershipSection userEmail={viewingEmail} variant="details" /></DesktopPanel>
+          <DesktopPanel className="col-span-12"><MimAudience /></DesktopPanel>
           <DesktopPanel className="col-span-12 md:col-span-6 xl:col-span-4"><MemberEconomicsSection ownerId={user?.id} dossiers={dossiers} /></DesktopPanel>
           <DesktopPanel className="col-span-12 md:col-span-6 xl:col-span-4"><SponsorsContributorsSection userEmail={viewingEmail} /></DesktopPanel>
           <DesktopPanel className="col-span-12 md:col-span-6 xl:col-span-4"><ProfileLinksSection profile={profile} isOwnProfile userEmail={viewingEmail} /></DesktopPanel>

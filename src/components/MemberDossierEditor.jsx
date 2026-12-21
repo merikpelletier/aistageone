@@ -1,3 +1,4 @@
+import MimAudience from '@/components/MimAudience';
 import { mimUrl } from '@/lib/mimDistribution';
 import { MimLink } from './mobile/MimDistribution';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
@@ -322,6 +323,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
               </div>}
               {form.mobile_enabled && dossier?.mobile_enabled && dossier.status==='published' && dossier.appearance?.mimAuthor?.enabled &&
                 <MimCommunityTools dossier={dossier}/>}
+              {form.mobile_enabled && dossier?.mobile_public_id && <MimAudience key={dossier.id} dossierId={dossier.id}/>}
               {form.mobile_enabled && <MimMusicSettings value={form.appearance?.mimMusic} onChange={changeMusic}
                 userEmail={userEmail} busy={musicBusy} onBusy={setMusicBusy} saving={saveMutation.isPending}/>}
               {form.mobile_enabled && <MimAuthorSettings dossierId={dossier?.id} onUploading={setPosterBusy} saving={saveMutation.isPending} value={author} onChange={setAuthor} userEmail={userEmail} />}

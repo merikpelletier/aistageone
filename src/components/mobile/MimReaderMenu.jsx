@@ -1,3 +1,4 @@
+import {useMimAudience} from './useMimAudience';
 import MimBookmarks,{useReadingPosition} from './MimBookmarks';
 import React,{useEffect,useRef,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
@@ -45,6 +46,7 @@ export default function MimReaderMenu({musicSettings,title,open,setOpen,onCover,
     navigate(item);
     if(hide)close();
   }
+  useMimAudience(id,serial,locations,activeLocation);
   const positionFailed=useReadingPosition(id,serial,activeLocation,onPosition);
   const sound=useListening(id+':'+serial,locations,jump,stopOriginal,musicSettings);
   const recording=sound.recording;
