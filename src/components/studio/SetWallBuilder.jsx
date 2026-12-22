@@ -2,7 +2,7 @@ import React,{useState} from 'react';
 import {useStudioTranslation} from '@/lib/useStudioTranslation';
 import {wallName} from '@/lib/setWalls';
 import {blankWall,wallSource,wallStages,wallSlotsByLabel,wallRows,includeGroup} from '@/lib/setWallPass';
-import {Editor} from './SetGroups';
+import SetWallCanvas from './SetWallCanvas';
 
 const btn='rounded border border-white/20 px-3 py-2 text-sm aria-pressed:border-teal-300 aria-pressed:bg-teal-300/10 aria-pressed:text-teal-200 disabled:opacity-40';
 export default function SetWallBuilder({label,images,variant={},items,composition,groups,onChange,onPass,onSave,dirty,disabled,onLibrary,onClose}){
@@ -20,22 +20,37 @@ export default function SetWallBuilder({label,images,variant={},items,compositio
   const source=wallSource(variant,current);
   const fresh=!source;
   const description=config.description||'';
-  const update=patch=>onChange({...config,...patch});
+  const [history,setHistory]=useState({past:[],future:[]});
+  React.useEffect(()=>{setHistory({past:[],future:[]});},[current]);
+  function update(patch){
+    setHistory({past:[...history.past.slice(-39),{stage,config}],future:[]});
+    onChange({...config,...patch});
+  }
+  function travel(from,to){
+    const entry=history[from].at(-1);
+    if(!entry)return;
+    setHistory({[from]:history[from].slice(0,-1),[to]:[...history[to],{stage,config}]});
+    setStage(entry.stage);
+    onChange(entry.config);
+  }
   const plan=config[stage]||{ids:[],boxes:{},directions:{},views:{},splits:{},notes:''};
   const group={...plan,source:source||blankWall,wall:true,id:label+'-'+stage,name:title+' · '+names[stage]};
   const rows=wallRows(items,composition);
   const selection=(variant.layout||[]).map(r=>r.key.replace(/^ref:/,''));
   function change(next){
-    const {ids,boxes,directions,views,splits,notes}=next;
-    update({[stage]:{ids,boxes,directions,views,splits,notes}});
+    update({[stage]:next});
   }
   function review(session){
     onPass({...session,instructions:[description,session.instructions].filter(Boolean).join('\n'),group:{...group,source:source||images[0]},
-      wall:{label,stage,current,fresh,description}});
+      wall:{label,stage,current,fresh,description,visual:session.visual}});
   }
   return <fieldset disabled={disabled} className="min-w-0 space-y-4 rounded-lg border border-teal-300/40 bg-[#17191d] p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="text-lg font-bold text-teal-200">{title} · {t('progressive','Construction par étapes','Build in stages')}</h3>
+      <div className="flex gap-2">
+        <button type="button" className={btn} disabled={!history.past.length} onClick={()=>travel('past','future')}>↶ {t('undo','Annuler','Undo')}</button>
+        <button type="button" className={btn} disabled={!history.future.length} onClick={()=>travel('future','past')}>↷ {t('redo','Rétablir','Redo')}</button>
+      </div>
       <button type="button" className={btn} onClick={onClose}>{t('closeWall','Fermer','Close')}</button>
     </div>
     <label className="block text-sm">{t('descriptionWall','Description du mur et des parties invisibles','Wall description and unseen areas')}
@@ -66,8 +81,7 @@ export default function SetWallBuilder({label,images,variant={},items,compositio
         {groups.map(g=><option key={g.id} value={g.id}>{g.name} ({g.ids.length})</option>)}
       </select>}
     </div>
-    <p className="text-sm text-white/80">{t('trace','Coche les fiches utiles, choisis un objet au-dessus du plan et trace sa zone. Chaque étape possède ses propres cadres.','Check the cards you need, select an object above the plan and draw its zone. Each stage has its own boxes.')}</p>
-    <Editor key={stage} group={group} groups={[group]} rows={rows} onChange={list=>change(list[0])} t={t} onPass={review} dirty={dirty} onSave={onSave}/>
+    <SetWallCanvas key={stage} {...{group,rows,t,dirty,onSave}} patch={delta=>change({...plan,...delta})} onPass={review}/>
     {!!variant.passes?.length&&<details>
       <summary className="cursor-pointer text-teal-200">{t('passes','Étapes validées','Approved stages')} ({variant.passes.length})</summary>
       <div className="flex gap-3 overflow-auto py-2">{variant.passes.map((pass,i)=><a key={i} className="w-36 shrink-0 text-xs" href={pass.url} target="_blank" rel="noreferrer">

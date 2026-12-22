@@ -9,7 +9,7 @@ export default function SetWallBoxes({rows,boxes,positions,active,index,mode,dra
     const label=positions.get(row.id)+' · '+row.name;
     return <div key={JSON.stringify([row.id,i])} style={frame(rect)} data-item={row.id} data-index={i}
       className={'absolute border border-teal-300 bg-teal-300/10 '+(editing?'cursor-move':'pointer-events-none')+(chosen?' ring-2 ring-inset ring-white':'')}>
-      <span title={label} className="pointer-events-none absolute left-0 top-0 max-w-full truncate rounded-sm bg-[#092d32] px-1 text-xs font-bold text-white">{label}</span>
+      <span title={label} className={'pointer-events-none absolute left-0 max-w-full truncate rounded-sm bg-[#092d32] px-1 text-xs font-bold text-white '+(chosen&&editing?'top-1/2 -translate-y-1/2':'top-0')}>{label}</span>
       {editing&&chosen&&<>
         <button type="button" aria-label={t('eraseBox','Effacer le cadre','Delete box')+' · '+label}
           onPointerDown={e=>e.stopPropagation()} onClick={()=>remove(i)}

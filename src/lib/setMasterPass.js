@@ -57,16 +57,17 @@ export function passChain(history,current){
   return result;
 }
 
-export async function runPass(input,source,guides,core){
+export async function runPass(input,source,guides,core,visual=false){
+  if(guides.length!==2&&!(visual&&guides.length===3))throw Error('Upload');
   const uploaded=await Promise.all(guides.map(async(blob,i)=>{
-    const file=new File([blob],i?'references.png':'placement.png',{type:'image/png'});
+    const file=new File([blob],visual&&i===1?'mockup.png':i?'references.png':'placement.png',{type:'image/png'});
     const res=await core.UploadFile({file,saveToVault:false});
     if(!res?.file_url||res.error)throw Error('Upload');
     return res.file_url;
   }));
-  if(uploaded.length!==2)throw Error('Upload');
+
   const data=await core.GenerateImage({...input,reference_image_urls:[source,...uploaded]});
   const url=data?.file_url||data?.url;
   if(!url||data?.error||url===source)throw Error(data?.error||'Generation');
-  return {url,plan:uploaded[0],board:uploaded[1],prompt:input.prompt,credits:data.credit_cost};
+  return {url,plan:uploaded[0],board:uploaded[visual?2:1],...(visual?{mockup:uploaded[1]}:{}),prompt:input.prompt,credits:data.credit_cost};
 }

@@ -79,7 +79,7 @@ export default function SetMasterPass({session,onApprove,onClose,saveError}){
     finally{lock.current=false;setBusy('');}
   }
   const generate=request=>perform(t('progress','Génération en cours…','Generating…'),async()=>{
-    const next=await runPass(request,group.source,guides,core);
+    const next=await runPass(request,group.source,guides,core,wall?.visual);
     setLocal(null);setLoaded('');setShowOriginal(false);
     setGrade(null);setResults([...results,next]);setIndex(results.length);
     dialog.current.scrollTop=0;
@@ -124,14 +124,19 @@ export default function SetMasterPass({session,onApprove,onClose,saveError}){
       <button type="button" disabled={!!busy} onClick={close} aria-label={t('close','Fermer','Close')}><X/></button>
     </header>
     <div className="space-y-4 p-4">
-      <div className={'grid items-start gap-3 '+(result?'md:grid-cols-2':'md:grid-cols-3')}>
+      <div className={'grid items-start gap-3 '+(result||guides.length===3?'md:grid-cols-2':'md:grid-cols-3')}>
         <Photo label={showOriginal?t('original','Original','Original'):wall?wall.fresh?t('style','Maître de référence','Reference master'):t('wallBefore','Mur actuel','Current wall'):t('before','Maître actuel','Current master')}
           url={showOriginal?original:group.source} onError={failLoad}
           onLoad={e=>{if(!showOriginal)setRatio(masterRatio(e.target.naturalWidth,e.target.naturalHeight));}}/>
         {result?<Photo key={after} label={t('after','Résultat','Result')+' '+(index+1)} url={after}
           onLoad={()=>setLoaded(after)} onError={()=>{setLoaded('');failLoad();}}/>:
-          previews.map((url,i)=><Photo key={url} url={url} label={i?t('refs','Références','References'):t('map','Plan de placement','Placement plan')}/>)}
+          previews.map((url,i)=><Photo key={url} url={url} label={wall?.visual&&i===1?t('mock','Maquette du mur','Wall mockup'):i?t('refs','Références','References'):t('map','Plan de placement','Placement plan')}/>)}
       </div>
+      {!result&&wall?.visual&&<div className="flex flex-wrap gap-2">
+        {previews.map((url,i)=><a key={url} href={url} className={button} download={group.name+'-'+['plan','mockup','references'][i]+'.png'}>
+          ↓ {[t('map','Plan de placement','Placement plan'),t('mock','Maquette du mur','Wall mockup'),t('refs','Références','References')][i]} · PNG
+        </a>)}
+      </div>}
       {result&&<>
         <div className="flex flex-wrap items-center gap-2">
           {original!==group.source&&<button type="button" className={button} disabled={!!busy} aria-pressed={showOriginal} onClick={()=>setShowOriginal(!showOriginal)}>

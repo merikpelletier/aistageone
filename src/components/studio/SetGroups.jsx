@@ -12,9 +12,10 @@ const btn='inline-flex min-h-10 items-center justify-center gap-2 rounded border
 const primary='inline-flex min-h-10 items-center justify-center gap-2 rounded bg-[#23c7be] px-4 py-2 text-sm font-bold text-black disabled:opacity-40';
 const field='block w-full min-w-0 rounded border border-white/20 bg-black/40 p-2 text-sm text-white';
 
-function Placement({group,rows,zones,patch,t}){
+export function Placement({group,rows,zones,patch,t,visual}){
   const [tool,setTool]=useState(group.wall?'edit':'pick');
-  const [target,setTarget]=useState('');
+  const [localTarget,localSetTarget]=useState('');
+  const target=visual?.target??localTarget,setTarget=visual?.select||localSetTarget;
   const [drawing,draw]=useState(null);
   const [zoom,setZoom]=useState(1);
   const [hint,setHint]=useState('');
@@ -32,6 +33,9 @@ function Placement({group,rows,zones,patch,t}){
       setTarget(added[0]);setBoxIndex(0);setTool('edit');
     }
   },[group.ids,group.wall]);
+  useEffect(()=>{
+    if(visual){setBoxIndex(0);setTool('edit');}
+  },[visual?.target]);
   const positions=new Map(zones.flatMap(z=>z.rows.map(row=>[row.id,z.number])));
   const point=e=>{
     const rect=e.currentTarget.getBoundingClientRect();
@@ -50,7 +54,7 @@ function Placement({group,rows,zones,patch,t}){
     setTool('edit');
   }
   function start(e){
-    if(mode==='pan'||!e.isPrimary||e.button!==0||e.currentTarget.closest('fieldset:disabled'))return;
+    if(visual?.clean||mode==='pan'||!e.isPrimary||e.button!==0||e.currentTarget.closest('fieldset:disabled'))return;
     const pos=point(e);
     if(mode==='edit'){
       const hit=e.target.closest('[data-item]');
@@ -101,12 +105,12 @@ function Placement({group,rows,zones,patch,t}){
   }
   const frame=([l,y,r,b])=>({left:l/10+'%',top:y/10+'%',width:(r-l)/10+'%',height:(b-y)/10+'%'});
   return <div className="min-w-0 space-y-2">
-    <div className="flex flex-wrap items-center gap-2">
+    {!visual?.clean&&<><div className="flex flex-wrap items-center gap-2">
       {[...(group.wall?[['edit',t('editBox','Modifier','Edit')]]:[]),['pan',group.wall?t('scrollPlan','Déplacer le plan','Pan plan'):t('pan','Déplacer','Pan')],['pick',t('pick','Sélectionner','Select')],['replace',t('replace','Redessiner','Redraw')],['add',t('add','Ajouter un cadre','Add box')]].filter(([key])=>!group.wall||key!=='pick').map(([key,label])=>
         <button key={key} type="button" className={btn} disabled={key!=='pick'&&key!=='pan'&&(!current||(key==='edit'&&!frames.length))} aria-pressed={mode===key} onClick={()=>{setTool(key);setHint('');}}>{label}</button>)}
       <button type="button" className={btn+' ml-auto'} onClick={()=>setZoom(zoom===3?1:zoom+1)}>{t('zoom','Zoom','Zoom')} ×{zoom}</button>
     </div>
-    {mode==='pan'?<p className="text-xs text-white/75">{t('panHelp','Fais défiler le plan agrandi.','Scroll the enlarged plan.')}</p>:mode==='pick'?<p className="text-xs text-white/75">{t('pickHelp','Clique sur un objet ou encadre les centres de plusieurs objets pour les ajouter.','Click an object or drag around several object centers to add them.')}</p>:
+    {mode==='pan'&&visual&&!current?null:mode==='pan'?<p className="text-xs text-white/75">{t('panHelp','Fais défiler le plan agrandi.','Scroll the enlarged plan.')}</p>:mode==='pick'?<p className="text-xs text-white/75">{t('pickHelp','Clique sur un objet ou encadre les centres de plusieurs objets pour les ajouter.','Click an object or drag around several object centers to add them.')}</p>:
       <div className="flex flex-wrap gap-2">
         <select className={field+' flex-1'} value={current.id} aria-label={t('target','Élément à cadrer','Target item')} onChange={e=>{setTarget(e.target.value);setBoxIndex(0);if(group.wall)setTool('edit');}}>
           {selected.map(row=><option key={row.id} value={row.id} className="bg-zinc-900">{positions.get(row.id)} · {row.name}</option>)}
@@ -119,13 +123,16 @@ function Placement({group,rows,zones,patch,t}){
       {mode==='edit'?t('moveHint','Glisse un cadre pour le déplacer ou tire un coin pour changer sa taille. Le × efface uniquement ce cadre.','Drag a box to move it or pull a corner to resize it. × removes only that box.'):
         t('drawHint','Trace le cadre sur le plan pour','Draw a box on the plan for')+' '+current.name}
     </p>}
+    </>}
     <div className="max-h-[60vh] overflow-auto rounded bg-black">
       <div className={'relative select-none '+(mode==='pan'?'touch-auto':mode==='edit'?'touch-none':'cursor-crosshair touch-none')} style={{width:zoom*100+'%'}}
+        onDragOver={visual?e=>e.preventDefault():undefined}
+        onDrop={visual?e=>{e.preventDefault();if(!e.currentTarget.closest('fieldset:disabled'))visual.drop(e.dataTransfer.getData('application/x-set-row'),...point(e));}:undefined}
         onPointerDown={start}
         onPointerMove={e=>{if(drawing&&e.isPrimary)draw({...drawing,end:point(e)});}}
         onPointerCancel={()=>draw(null)} onPointerUp={e=>{if(e.isPrimary)finish(e);}}>
-        <img src={group.source} alt={t('map','Plan de placement','Placement plan')} draggable={false} className="pointer-events-none block h-auto w-full"/>
-        {group.wall?<SetWallBoxes rows={selected} boxes={group.boxes} active={current?.id} index={activeIndex}
+        {visual?visual.render(drawing):<img src={group.source} alt={t('map','Plan de placement','Placement plan')} draggable={false} className="pointer-events-none block h-auto w-full"/>}
+        {visual?.clean?null:group.wall?<SetWallBoxes rows={selected} boxes={group.boxes} active={current?.id} index={activeIndex}
           remove={removeFrame} {...{positions,mode,drawing,frame,t}}/>:rows.map(row=>boxesFor(group,row).map((box,i)=>{
           const number=positions.get(row.id);
           return <div key={row.id+i} style={frame(box)} className={'pointer-events-none absolute border '+(number?'border-teal-300 bg-teal-300/10':'border-white/35')+(mode!=='pick'&&row===current?' ring-2 ring-white':'')}>
@@ -181,7 +188,7 @@ function Outputs({group,zones,t,onPass,dirty,onSave}){
   </>;
 }
 
-function Views({zone,group,patch,t}){
+export function Views({zone,group,patch,t}){
   const labels={front:t('front','Face','Front'),left:t('left','Gauche','Left'),back:t('back','Dos','Back'),right:t('right','Droite','Right'),
     three:t('three','Trois quarts','Three-quarter'),macro:t('macro','Détail','Detail'),pattern:t('pattern','Motif','Pattern'),
     detail:t('surface','Surface','Surface'),full:t('full','Image entière','Full image')};
