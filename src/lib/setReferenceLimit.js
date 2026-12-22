@@ -20,7 +20,7 @@ export function planSetInputs(urls,limit=maxSetInputs){
 export function pageInstructions(plan,objects=[],anchors=[]){
   if(!plan.packed)return '';
   const ids=urls=>urls.map(url=>plan.locations.get(url));
-  return '\nREFERENCE KEY: Input 1 stays intact. A decimal ID P.S identifies tile S of input image P, in reading order. Each numbered tile is an independent reference, even when it contains several views. Do not show numbers, grid, labels or margins.'
+  return '\nREFERENCE KEY: Input 1 stays intact. A decimal ID P.S identifies tile S of input image P, in reading order. Each unmarked tile is an independent reference, even when it contains several views. Do not show numbers, grid, labels or margins.'
     +(anchors.length?' Set references: '+JSON.stringify(ids(anchors))+'.':'')
     +(objects.length?' Composition references in element order: '+JSON.stringify(ids(objects))+'.':'');
 }

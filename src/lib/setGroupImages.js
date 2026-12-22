@@ -71,7 +71,7 @@ export async function placementImage(source,zones){
   return png(ctx);
 }
 
-export async function referenceImage(zones,signal){
+export async function referenceImage(zones,signal,annotated=true){
   const columns=Math.ceil(Math.sqrt(zones.length*1.35));
   const cols=Math.min(zones.length,columns),rows=Math.ceil(zones.length/cols);
   const cell=Math.min(1024,Math.floor(4096/Math.max(cols,rows)));
@@ -80,12 +80,14 @@ export async function referenceImage(zones,signal){
     if(signal.aborted)throw new Error('cancel');
     const img=await decode(zone.rows[0].image_url);
     const x=(index%cols)*cell,y=Math.floor(index/cols)*cell;
-    const pad=cell*.016,header=cell*.106;
+    const pad=cell*.016,header=annotated?cell*.106:pad;
     ctx.fillStyle='#ffffff';
     ctx.fillRect(x+pad,y+pad,cell-pad*2,cell-pad*2);
-    ctx.fillStyle='#092d32';
-    ctx.fillRect(x+pad,y+pad,cell-pad*2,header-pad);
-    badge(ctx,zone.code,x+pad,y+pad,header-pad);
+    if(annotated){
+      ctx.fillStyle='#092d32';
+      ctx.fillRect(x+pad,y+pad,cell-pad*2,header-pad);
+      badge(ctx,zone.code,x+pad,y+pad,header-pad);
+    }
     const count=zone.views.length,nx=Math.ceil(Math.sqrt(count)),ny=Math.ceil(count/nx);
     const dx=(cell-2*pad)/nx,dy=(cell-header-pad)/ny;
     zone.views.forEach(({rect:[l,t,w,h]},i)=>{
@@ -116,21 +118,18 @@ export async function localPass(base,result,boxes){
 }
 
 // Full reference sheets, including all angles and texture panels. Decode one at a time.
-export async function stackReferences(urls,page){
+export async function stackReferences(urls){
   const cols=Math.max(1,Math.round(Math.sqrt(urls.length/1.5)));
   const rows=Math.ceil(urls.length/cols);
   const width=Math.min(2048,Math.floor(4096/cols),Math.floor(4096*1.4/rows));
   const height=Math.floor(width/1.4);
-  const header=Math.max(1,Math.floor(height*.06));
+  const header=0;
   const ctx=surface(cols*width,rows*height);
   for(const [i,url] of urls.entries()){
     const img=await decode(url);
     const x=i%cols*width,y=Math.floor(i/cols)*height;
     const scale=Math.min(width/img.width,(height-header)/img.height);
     const w=img.width*scale,h=img.height*scale;
-    ctx.fillStyle='#092d32';
-    ctx.fillRect(x,y,width,header);
-    badge(ctx,page+'.'+(i+1),x,y,header);
     ctx.drawImage(img,x+(width-w)/2,y+header+(height-header-h)/2,w,h);
   }
   const blob=await new Promise((resolve,reject)=>ctx.canvas.toBlob(b=>b?resolve(b):reject(Error('JPEG')),'image/jpeg',.95));

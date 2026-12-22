@@ -1,3 +1,4 @@
+import {passDelivery} from './setPassDelivery.js';
 import {updateWall} from './setWalls.js';
 import {validBox} from './setInventory.js';
 
@@ -24,8 +25,8 @@ export function includeGroup(plan,source){
   return next;
 }
 
-export function wallPassInput(wall,group,zones,ratio,extra){
-  const targets=zones.map(z=>({zone:z.number,reference:z.code,action:z.kind,instances:z.entries.map(({row,boxes})=>({
+export function wallPassInput(wall,group,zones,ratio,extra,delivery=passDelivery(zones,[],wall.visual)){
+  const targets=zones.map(z=>({sample:delivery.positions.get(z.number),action:z.kind,instances:z.entries.map(({row,boxes})=>({
     name:row.name,boxes,layer:group.ids.indexOf(row.id)+1,material:row.profile?.type==='texture'?row.profile:undefined,
     direction:group.directions[row.id]
   }))}));
@@ -36,12 +37,13 @@ export function wallPassInput(wall,group,zones,ratio,extra){
   const direction=wall.label==='Reverse'?'opposite wall behind the original camera, facing 180 degrees away from the original view':
     wall.label.toLowerCase()+' wall viewed perpendicular to it, 90 degrees from the original view';
   const task=wall.fresh?
-    'Create a straight-on, level elevation of the '+direction+'. Image 1 is ONLY a scale, materials, lighting and palette reference. Keep matching floor, wainscoting, trim and ceiling. Never copy its layout, decor or fixtures from adjacent walls. Build only the requested stage. Image 2 is a placement diagram, ignore its background colour. Show only ONE wall, no side returns. All doors must lie flush on the front-facing wall.':
-    'Edit image 1, the approved wall. Lock viewpoint, exposure and existing details outside the targets. Keep all previous work including foreground occlusions. Image 2 marks the target areas on that wall.';
+    'Create a straight-on, level elevation of the '+direction+'. Image 1 is ONLY a scale, materials, lighting and palette reference. Keep matching floor, wainscoting, trim and ceiling. Never copy its layout, decor or fixtures from adjacent walls. Build only the requested stage. Show only ONE wall, no side returns. All doors must lie flush on the front-facing wall.':
+    'Edit image 1, the approved wall. Lock viewpoint, exposure and existing details outside the targets. Keep all previous work including foreground occlusions.';
   return {resolution:'2K',aspect_ratio:wall.fresh?'16:9':ratio,prompt:[
     task,'Stage: '+wall.stage+'. Wall description: '+wall.description,
-    wall.visual?'Image 3 is the binding visual mockup. Preserve exact positions, relative dimensions and stacking (higher layer is in front). Harmonize shadows, light and edges. Ignore gray unfilled background. For zones marked create, generate the described object. For empty zones keep the area clear of props.':'',
-    (zones.some(z=>!z.kind)?(wall.visual?'Image 4':'Image 3')+' is the appearance board. Match each referenced zone to its letter exactly. ':'')+'Place one instance per listed item except empty areas at its indicated size and position. Multiple boxes on one item mark parts, never duplicates. Multiple views depict a single asset. Apply materials to the indicated surface only. No other props, no labels, grids, guide lines, people or added text. Return a single photorealistic production still.',
+    wall.visual?'Image 2 is the binding visual mockup. Preserve exact positions, relative dimensions and stacking (higher layer is in front). Harmonize shadows, light and edges. Ignore gray unfilled background. For zones marked create, generate the described object. For empty zones keep the area clear of props.':'',
+    delivery.instruction,
+    'Use each unmarked sample only at its specified coordinates. Place one instance per listed item except empty areas at its indicated size and position. Multiple boxes on one item mark parts, never duplicates. Multiple views depict a single asset. Apply materials to the indicated surface only. No other props, no labels, grids, guide lines, people or added text. Return a single photorealistic production still.',
     'Coordinates [left,top,right,bottom] in 0–1000: '+JSON.stringify(targets),group.notes,extra.trim()
   ].join('\n')};
 }

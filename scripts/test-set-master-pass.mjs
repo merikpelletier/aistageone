@@ -1,3 +1,4 @@
+import {passDelivery} from '../src/lib/setPassDelivery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {passInput,nextMaster,passChain,masterRatio,runPass} from '../src/lib/setMasterPass.js';
@@ -24,15 +25,19 @@ test('One pass carries both placements, only selected zones, and the master aspe
   assert.throws(()=>passInput(group,compileGroup(group,[row]).zones,'','16:9'));
 });
 
-test('A single generation receives the clean master, numbered plan and lettered board in order',async()=>{
+test('A single generation receives the clean master, unmarked reference and no placement diagram',async()=>{
   let calls=0;
-  const result=await runPass(input,'room',[new Blob(['map']),new Blob(['board'])],{
+  const result=await runPass(input,'room',null,passDelivery(zones),{
     UploadFile:async({file,saveToVault})=>{assert.equal(saveToVault,false);return {file_url:await file.text()};},
     GenerateImage:async request=>{
       calls++;
-      assert.deepEqual(request,{...input,reference_image_urls:['room','map','board']});
+      assert.deepEqual(request,{...input,reference_image_urls:['room','board']});
       return {file_url:'new',credit_cost:11};
     }
+  },async(page,signal,annotated)=>{
+    assert.equal(annotated,false);
+    assert.deepEqual(page,zones);
+    return new Blob(['board']);
   });
   assert.equal(calls,1);
   assert.equal(result.credits,11);
@@ -40,11 +45,11 @@ test('A single generation receives the clean master, numbered plan and lettered 
 });
 
 test('Missing upload blocks generation. Missing provider result cannot become a master',async()=>{
-  const guides=[new Blob(),new Blob()];
+  const delivery=passDelivery(zones);
   let called=false;
-  await assert.rejects(runPass(input,'room',guides,{UploadFile:async()=>({}),GenerateImage:()=>{called=true;}}));
+  await assert.rejects(runPass(input,'room',null,delivery,{UploadFile:async()=>({}),GenerateImage:()=>{called=true;}},async()=>new Blob()));
   assert.equal(called,false);
-  await assert.rejects(runPass(input,'room',guides,{UploadFile:async()=>({file_url:'stored'}),GenerateImage:async()=>({})}));
+  await assert.rejects(runPass(input,'room',null,delivery,{UploadFile:async()=>({file_url:'stored'}),GenerateImage:async()=>({})},async()=>new Blob()));
 });
 
 test('Approval advances active references together, without altering the original or other angles',()=>{

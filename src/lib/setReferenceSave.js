@@ -20,6 +20,10 @@ export function confirmedReferences(expected,returned) {
 
 const same=(a,b)=>JSON.stringify(stable(a))===JSON.stringify(stable(b));
 
+export function confirmedMaterials(config,sheet){
+  return same(config,sheet?.materials);
+}
+
 export function confirmedConstruction(variants,sheet){
   return ['Left','Right','Reverse'].every(label=>same(variants[label]?.construction,sheet?.view_variants?.[label]?.construction));
 }
@@ -35,7 +39,7 @@ export function refreshSetReferences(previous,remote,draft,pending,dirty) {
     if(!same(previous?.[key],remote?.[key]))return null;
   }
   const before=previous?.reference_sheet||{}, after=remote?.reference_sheet||{};
-  for(const key of ['zone_shots','view_variants','reference_groups','master_passes']){
+  for(const key of ['zone_shots','view_variants','reference_groups','master_passes','materials']){
     if(!same(before[key],after[key]))return null;
   }
   function merge(key,local){

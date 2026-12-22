@@ -1,3 +1,4 @@
+import {passDelivery} from '../src/lib/setPassDelivery.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {artSpec,placeAt,wallLayers,cutEdges} from '../src/lib/setWallArt.js';
@@ -30,7 +31,7 @@ test('wall combines independent zones, explicit clearances and existing assets',
   assert.deepEqual(zones.map(z=>z.number),[1,2,3]);
   const wall={label:'Left',visual:true,fresh:true};
   const {prompt}=wallPassInput(wall,group,zones,'16:9','');
-  for(const part of ['Image 3 is the binding','Image 4','carved oak bookshelf','"action":"empty"'])assert.ok(prompt.includes(part));
+  for(const part of ['Image 2 is the binding','"sample":{"input":3','carved oak bookshelf','"action":"empty"'])assert.ok(prompt.includes(part));
   assert.throws(()=>wallPassInput(wall,{...group,directions:{}},zones,'16:9',''),/description/);
   const only={...group,ids:['slot']};
   assert.doesNotMatch(wallPassInput(wall,only,wallLayers(only,[]).zones,'16:9','').prompt,/Image 4/);
@@ -38,8 +39,8 @@ test('wall combines independent zones, explicit clearances and existing assets',
 test('ordered visual inputs and no extra image generation',async()=>{
   const calls=[];
   const core={UploadFile:async({file})=>({file_url:file.name}),GenerateImage:async input=>{calls.push(input);return {file_url:'result'};}};
-  const result=await runPass({prompt:'test'},'room',[new Blob(),new Blob(),new Blob()],core,true);
-  assert.deepEqual(calls.map(c=>c.reference_image_urls),[['room','placement.png','mockup.png','references.png']]);
+  const result=await runPass({prompt:'test'},'room',new Blob(),passDelivery([{number:1}],[],true),core,async()=>new Blob());
+  assert.deepEqual(calls.map(c=>c.reference_image_urls),[['room','mockup.png','references-1.png']]);
   assert.equal(result.mockup,'mockup.png');
-  assert.equal(result.board,'references.png');
+  assert.equal(result.board,'references-1.png');
 });

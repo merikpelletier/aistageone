@@ -21,14 +21,14 @@ test('group and standalone selection share assets without master boxes or duplic
   const {zones}=compileGroup({...combined,source:blankWall},rows);
   assert.throws(()=>wallPassInput(wall,combined,zones,'4:3',''),/Incomplete/);
 });
-test('new reverse specifies geometry, letter and number without master anchors',()=>{
+test('new reverse specifies geometry and clean input index without master anchors',()=>{
   const group={...plan,ids:['door'],boxes:{door:[[300,100,600,900]]}};
   const {zones}=compileGroup(group,rows);
   const request=wallPassInput(wall,group,zones,'4:3','');
   assert.equal(request.aspect_ratio,'16:9');
   assert.match(request.prompt,/180 degrees/);
   assert.match(request.prompt,/Dark oak/);
-  assert.match(request.prompt,/"zone":1,"reference":"A"/);
+  assert.match(request.prompt,/"sample":\{"input":2/);
   assert.doesNotMatch(request.prompt,/fireplace|poster/i);
 });
 test('approved passes preserve master, other angles, night and previous plans',()=>{

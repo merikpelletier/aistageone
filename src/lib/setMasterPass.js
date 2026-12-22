@@ -1,8 +1,10 @@
+import {passDelivery} from './setPassDelivery.js';
+export {deliverPass as runPass} from './setPassDelivery.js';
 import {validBox} from './setInventory.js';
 
-export function passInput(group,zones,instructions,ratio,extra=''){
+export function passInput(group,zones,instructions,ratio,extra='',delivery=passDelivery(zones)){
   const targets=zones.map(zone=>({
-    zone:zone.number,reference:zone.code,
+    sample:delivery.positions.get(zone.number),direction:group.directions?.[zone.rows[0].id],
     instances:zone.entries.map(({row,boxes})=>({
       name:row.name,boxes,anchor:row.anchor||row.placement,orientation:row.orientation,
       surface:row.profile?.type==='texture'?row.profile:undefined
@@ -12,10 +14,11 @@ export function passInput(group,zones,instructions,ratio,extra=''){
     targets.some(t=>!t.instances.length||t.instances.some(i=>!i.boxes.length||!i.boxes.every(validBox))))
     throw Error('Incomplete zones');
   return {resolution:'2K',aspect_ratio:ratio,prompt:`Edit image 1, the current approved master. Return one clean production still.
-Image 2 is its placement diagram. Numbers mark target regions. Image 3 is the appearance board. Letters identify assets. Multiple views in one tile depict the same asset. Never show labels, borders, grids or the guide images.
+Use the supplied unmarked appearance images at the coordinates below. Multiple views in one tile depict the same asset. Never show labels, borders, grids or the guide images.
 Lock camera, lens, framing, perspective, architecture, lighting, shadows, reflections, exposure and colour grade. Keep all previously approved edits. Preserve all non-target details, including occluding items within boxes. Do not add, remove or move props.
-For each named instance, adopt the appearance of its assigned letter, fitting the existing position, scale and orientation in image 1. Repeated numbers share an appearance. Multiple boxes for one instance delimit parts of it, not extra copies. For a surface sample, cover only that material on the specified surface, with matching seams, scale and direction. Do not paste the swatch.
+For each named instance, adopt the appearance of its assigned sample, fitting the existing position, scale and orientation in image 1. Instances of a sample share an appearance. Multiple boxes for one instance delimit parts of it, not extra copies. For a surface sample, cover only that material on the specified surface, with matching seams, scale and direction. Do not paste the swatch.
 Placement data [left,top,right,bottom] on a 0–1000 grid: ${JSON.stringify(targets)}
+${delivery.instruction}
 ${instructions}
 ${extra.trim()}`.trim()};
 }
@@ -55,19 +58,4 @@ export function passChain(history,current){
     current=history[i].base;
   }
   return result;
-}
-
-export async function runPass(input,source,guides,core,visual=false){
-  if(guides.length!==2&&!(visual&&guides.length===3))throw Error('Upload');
-  const uploaded=await Promise.all(guides.map(async(blob,i)=>{
-    const file=new File([blob],visual&&i===1?'mockup.png':i?'references.png':'placement.png',{type:'image/png'});
-    const res=await core.UploadFile({file,saveToVault:false});
-    if(!res?.file_url||res.error)throw Error('Upload');
-    return res.file_url;
-  }));
-
-  const data=await core.GenerateImage({...input,reference_image_urls:[source,...uploaded]});
-  const url=data?.file_url||data?.url;
-  if(!url||data?.error||url===source)throw Error(data?.error||'Generation');
-  return {url,plan:uploaded[0],board:uploaded[visual?2:1],...(visual?{mockup:uploaded[1]}:{}),prompt:input.prompt,credits:data.credit_cost};
 }

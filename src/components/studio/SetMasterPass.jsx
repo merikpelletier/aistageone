@@ -1,3 +1,4 @@
+import {passDelivery} from '@/lib/setPassDelivery';
 import {wallPassInput} from '@/lib/setWallPass';
 import SetColorDialog from './SetColorDialog';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
@@ -51,7 +52,8 @@ export default function SetMasterPass({session,onApprove,onClose,saveError}){
   const result=results[index];
   const after=local?.url||grade?.url||result?.url;
   useEffect(()=>()=>{if(grade)URL.revokeObjectURL(grade.url);},[grade]);
-  const input=!ratio?null:wall?wallPassInput(wall,group,zones,ratio,extra):passInput(group,zones,instructions,ratio,extra);
+  const delivery=passDelivery(zones,session.materials,wall?.visual);
+  const input=!ratio?null:wall?wallPassInput(wall,group,zones,ratio,extra,delivery):passInput(group,zones,group.notes||'',ratio,extra,delivery);
   const core=base44.integrations.Core;
   const failLoad=()=>setError(t('unreadable','Image indisponible. Vérifie le lien avant de continuer.','Image unavailable. Check the link before continuing.'));
   useLayoutEffect(()=>{
@@ -79,7 +81,7 @@ export default function SetMasterPass({session,onApprove,onClose,saveError}){
     finally{lock.current=false;setBusy('');}
   }
   const generate=request=>perform(t('progress','Génération en cours…','Generating…'),async()=>{
-    const next=await runPass(request,group.source,guides,core,wall?.visual);
+    const next=await runPass(request,group.source,wall?.visual?guides[1]:null,delivery,core);
     setLocal(null);setLoaded('');setShowOriginal(false);
     setGrade(null);setResults([...results,next]);setIndex(results.length);
     dialog.current.scrollTop=0;
@@ -132,6 +134,11 @@ export default function SetMasterPass({session,onApprove,onClose,saveError}){
           onLoad={()=>setLoaded(after)} onError={()=>{setLoaded('');failLoad();}}/>:
           previews.map((url,i)=><Photo key={url} url={url} label={wall?.visual&&i===1?t('mock','Maquette du mur','Wall mockup'):i?t('refs','Références','References'):t('map','Plan de placement','Placement plan')}/>)}
       </div>
+      {!result&&<p className="text-sm text-teal-200">{t('internal','Les cadres, lettres et numéros sont réservés à cet aperçu. Les images envoyées à l’IA sont sans repères ajoutés.','Boxes, letters and numbers are for preview only. No added markers are sent to the AI.')}</p>}
+      {!result&&!!session.materials?.length&&<div className="flex flex-wrap items-center gap-2 text-sm">
+        {t('materials','Finitions appliquées','Applied finishes')} · {session.materials.length}
+        {delivery.samples.map(url=><a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt={t('sample','Échantillon','Sample')} className="h-12 w-14 rounded object-cover"/></a>)}
+      </div>}
       {!result&&wall?.visual&&<div className="flex flex-wrap gap-2">
         {previews.map((url,i)=><a key={url} href={url} className={button} download={group.name+'-'+['plan','mockup','references'][i]+'.png'}>
           ↓ {[t('map','Plan de placement','Placement plan'),t('mock','Maquette du mur','Wall mockup'),t('refs','Références','References')][i]} · PNG

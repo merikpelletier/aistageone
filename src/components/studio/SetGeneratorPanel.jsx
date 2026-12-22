@@ -1,6 +1,7 @@
+import {materialPlan,materialPrompt} from '@/lib/setMaterials';
 import SetWallLayout from './SetWallLayout';
 import {wallInventory,resolveWall,wallInstructions} from '@/lib/setWallLayout';
-import {maxSetInputs,planSetInputs,pageInstructions,prepareInputs} from '@/lib/setReferenceLimit';
+import {maxSetInputs,pageInstructions,prepareInputs} from '@/lib/setReferenceLimit';
 import {stackReferences} from '@/lib/setGroupImages';
 import {wallName,updateWall} from '@/lib/setWalls';
 import {viewReferences} from '@/lib/setObjectBoard';
@@ -54,7 +55,7 @@ const EditableImage = ({ editing, label, url, box, onStart, onMove, onEnd, onCan
   </div>
 );
 
-export default function SetGeneratorPanel({ onBuildWall, library, onBusy, onLayoutChange, saving, guides = [], continuity = '', name, description, setDescription, images, setImages, viewVariants = {}, setViewVariants, onDownload, onVault, onRemove, compositionElements = [] }) {
+export default function SetGeneratorPanel({ materialsFor=()=>[], materialBusy, onBuildWall, library, onBusy, onLayoutChange, saving, inventoryFor=()=>({guides:[],continuity:''}), name, description, setDescription, images, setImages, viewVariants = {}, setViewVariants, onDownload, onVault, onRemove, compositionElements = [] }) {
   const t = useStudioTranslation();
   const tx=(key,fr,en)=>t('setdesigner.walls.'+key,{fr,en});
   const [mode, setMode] = useState(images?.filter(Boolean).length ? 'reference' : 'scratch');
@@ -100,7 +101,7 @@ export default function SetGeneratorPanel({ onBuildWall, library, onBusy, onLayo
     if (!source || !effectiveModel) return;
     setGenerating(label);
     try {
-      const url = await runGeneration(nightPrompt(label), [source]);
+      const url = await withMaterials(label,nightPrompt(label),source);
       setViewVariants(current=>updateWall(current,label,'night',url,current[label]?.night));
       chooseTime(label, 'night');
       toast.success(`${wallName(label,t)} ${t('setdesigner.generator.status.night_ready','Night version ready. Save the set to keep it.')}`);
@@ -117,14 +118,15 @@ export default function SetGeneratorPanel({ onBuildWall, library, onBusy, onLayo
   React.useEffect(() => { if (heroImage) setMasterOpen(false); }, [heroImage]);
   const setReferences = (images || []).filter(Boolean).slice(0, 3);
   const compositionRefs = (compositionElements || []).map(item => item?.image_url).filter(Boolean);
-  const viewPlan=planSetInputs([heroImage,...compositionRefs,...guides.map(item=>item.image_url)]);
-  const viewInput=viewReferences(heroImage,compositionRefs,guides,viewPlan.locations);
-  const inventory=wallInventory(library||guides,compositionElements);
+  const inventory=wallInventory(library||[],compositionElements);
   const walls=Object.fromEntries(VIEW_SPECS.map(([,label])=>{
     const layout=viewVariants[label]?.layout;
     const {rows,invalid}=resolveWall(inventory,layout||[]);
-    const plan=layout?planSetInputs([heroImage,...rows.map(r=>r.item?.image_url)]):viewPlan;
-    return [label,{layout,rows,invalid,plan}];
+    const materials=materialsFor(label);
+    const {guides,continuity}=inventoryFor(label);
+    const urls=layout?[heroImage,...rows.map(r=>r.item?.image_url)]:[heroImage,...compositionRefs,...guides.map(item=>item.image_url)];
+    const plan=materialPlan(urls,materials);
+    return [label,{layout,rows,invalid,plan,materials,guides,continuity}];
   }));
   const prepared=React.useRef(null);
   const limitError=tx('limitError','Impossible de préparer les références. Aucune génération lancée pour cette vue.','Unable to prepare references. No generation started for this view.');
@@ -143,6 +145,11 @@ export default function SetGeneratorPanel({ onBuildWall, library, onBusy, onLayo
       return refs;
     }catch{throw Error(limitError);}
   };
+  async function withMaterials(label,prompt,source,ratio){
+    const materials=materialsFor(label);
+    const plan=materialPlan([source],materials);
+    return runGeneration(prompt+materialPrompt(materials,plan.locations),await prepare(plan),ratio);
+  }
   const referenceCount = mode === 'reference' ? setReferences.length : 0;
   const canGenerateHero = useMemo(() => Boolean(name?.trim() || description?.trim()), [name, description]);
   const heroPrompt = useMemo(() => buildHeroPrompt(name, description, compositionElements) + adjustmentInstruction('Hero'), [name, description, compositionElements, viewAdjustments.Hero]);
@@ -167,6 +174,7 @@ export default function SetGeneratorPanel({ onBuildWall, library, onBusy, onLayo
   const creditsPerImage = priceQuote?.credits || null;
 
   const runGeneration = async (prompt, refs = [], ratio = '16:9') => {
+    if(materialBusy)throw Error(tx('importWait','Importation en cours.','Upload in progress.'));
     if (!effectiveModel) throw new Error(t("setdesigner.generator.status.no_model","No AI model available for Set Designer"));
     if(refs.length>maxSetInputs||refs.some(url=>!url))throw Error(limitError);
     const res = await base44.functions.invoke('replicateGenerate', {
@@ -261,7 +269,7 @@ export default function SetGeneratorPanel({ onBuildWall, library, onBusy, onLayo
       const cropUrl = await uploadPng(await toBlob(crop), 'set-edit-source.png');
       const ratio = width / height >= 1.55 ? '16:9' : width / height >= 1.15 ? '4:3' : width / height >= 0.85 ? '1:1' : width / height >= 0.65 ? '3:4' : '9:16';
       const prompt = `Edit the supplied image crop, not an entire scene. Preserve the framing, lighting, existing structures, and everything not mentioned. Apply exactly this change to the supplied image crop: ${adjustment}. This image is a portion of a larger approved production set. No new camera angle, no restaging, no additional people, no text.`;
-      const changedUrl = await runGeneration(prompt, [cropUrl], ratio);
+      const changedUrl = await withMaterials(label,prompt,cropUrl,ratio);
       const changed = await loadImage(changedUrl);
       const composite = document.createElement('canvas');
       composite.width = original.naturalWidth;
@@ -313,8 +321,9 @@ export default function SetGeneratorPanel({ onBuildWall, library, onBusy, onLayo
 
     setGenerating('Hero');
     try {
-      const plan=planSetInputs(heroRefs);
-      const url=await runGeneration(heroPrompt+pageInstructions(plan,compositionRefs,mode==='reference'?setReferences:[]),await prepare(plan));
+      const materials=materialsFor('Hero');
+      const plan=materialPlan(heroRefs,materials);
+      const url=await runGeneration(heroPrompt+materialPrompt(materials,plan.locations)+pageInstructions(plan,compositionRefs,mode==='reference'?setReferences:[]),await prepare(plan));
       setImages(current => {
         const next = [...current];
         next[0] = url;
@@ -342,14 +351,15 @@ export default function SetGeneratorPanel({ onBuildWall, library, onBusy, onLayo
   };
 
   const renderWall=async (index,label,instruction)=>{
-    const {layout,rows,plan}=walls[label];
+    const {layout,rows,plan,materials,guides,continuity}=walls[label];
+    const viewInput=viewReferences(heroImage,compositionRefs,guides,plan.locations);
     const direction=viewInstruction(label,instruction);
     const prompt=(layout
       ? buildHeroPrompt(name,'Use input 1 for set identity and lighting.')+'\n'+direction
         +pageInstructions(plan)+wallInstructions(rows,plan.locations)
       : buildViewPrompt(name,description,direction,compositionElements)
         +continuity+pageInstructions(plan,compositionRefs)+viewInput.instruction)
-      +adjustmentInstruction(label);
+      +materialPrompt(materials,plan.locations)+adjustmentInstruction(label);
     const url=await runGeneration(prompt,await prepare(plan));
     setViewVariants(current=>updateWall(current,label,'day',url,images[index]));
     setImages(current=>{
@@ -392,7 +402,7 @@ export default function SetGeneratorPanel({ onBuildWall, library, onBusy, onLayo
   };
 
 
-  const ready=!!effectiveModel&&!modelsLoading&&!priceLoading&&Number(creditsPerImage)>0&&!generating;
+  const ready=!materialBusy&&!!effectiveModel&&!modelsLoading&&!priceLoading&&Number(creditsPerImage)>0&&!generating;
   const cost=n=>creditsPerImage?` · ${Number(creditsPerImage)*n} ${tx('credits','crédits','credits')}`:'';
   const reverseOptions = <div className="mb-4 space-y-3 border border-white/15 bg-black/20 p-4">
             <p className="text-xs font-bold text-white/80">{tx('reverseType','Type de contrechamp','Reverse type')}</p>
