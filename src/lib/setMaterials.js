@@ -1,7 +1,27 @@
 import {planSetInputs} from './setReferenceLimit.js';
 
-export const surfaces=['walls','floor','woodwork','ceiling','openings'];
-const names={walls:'wall finish',floor:'flooring',woodwork:'wainscoting, mouldings and baseboards',ceiling:'ceiling',openings:'door and window finishes'};
+export const surfaces=['walls','floor','woodwork','ceiling','doors','windows'];
+const names={walls:'wall finish',floor:'flooring',woodwork:'wainscoting, mouldings and baseboards',ceiling:'ceiling',doors:'door finishes',windows:'window finishes'};
+
+// Read older combined finishes without rewriting a project just by opening it.
+export function splitOpenings(config={},items=[]){
+  const result={...config};
+  for(const [scope,values] of Object.entries(config)){
+    const legacy=values?.openings;
+    if(!legacy)continue;
+    const name=legacy.id?items.find(item=>item.id===legacy.id)?.name:'';
+    const text=String(name||legacy.description||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+    const door=/\b(portes?|doors?)\b/.test(text);
+    const window=/\b(fenetres?|windows?)\b/.test(text);
+    const next={...values};
+    delete next.openings;
+    // A generic shared finish still applies to both until edited independently.
+    if(door||!window)next.doors??={...legacy};
+    if(window||!door)next.windows??={...legacy};
+    result[scope]=next;
+  }
+  return result;
+}
 
 export function editMaterial(config,view,surface,value){
   const next={...config,[view]:{...config[view]}};

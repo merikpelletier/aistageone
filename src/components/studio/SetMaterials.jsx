@@ -17,7 +17,7 @@ export default function SetMaterials({config,items,onChange,userEmail,disabled,o
   const labels={
     walls:t('walls','Murs','Walls'),floor:t('floor','Plancher','Floor'),
     woodwork:t('woodwork','Boiseries et moulures','Woodwork and trim'),
-    ceiling:t('ceiling','Plafond','Ceiling'),openings:t('openings','Portes et fenêtres','Doors and windows')
+    ceiling:t('ceiling','Plafond','Ceiling'),doors:t('doors','Portes','Doors'),windows:t('windows','Fenêtres','Windows')
   };
   const refs=items.filter(r=>r.id&&r.image_url);
   function update(surface,value){onChange(editMaterial(config,view,surface,value));}
@@ -38,7 +38,7 @@ export default function SetMaterials({config,items,onChange,userEmail,disabled,o
     finally{uploading.current=false;onBusy(false);}
   }
   return <details className="rounded-lg border border-white/15 bg-[#17191d] p-4">
-    <summary className="cursor-pointer font-semibold text-teal-200">{t('title','Matériaux et textures du décor','Set materials and textures')} · {Object.keys(config.shared||{}).length}/5</summary>
+    <summary className="cursor-pointer font-semibold text-teal-200">{t('title','Matériaux et textures du décor','Set materials and textures')} · {Object.keys(config.shared||{}).length}/{surfaces.length}</summary>
     <fieldset disabled={disabled} className="mt-3 min-w-0 space-y-3 text-white">
       <p className="text-sm text-white/75">{t('help','Définis les surfaces communes une fois. Choisis une vue pour y remplacer une finition. Les images déjà créées restent intactes.','Set shared finishes once. Choose a view to override a finish. Existing images stay unchanged.')}</p>
       <div className="flex flex-wrap gap-2">{['shared','Hero','Left','Right','Reverse'].map(key=>

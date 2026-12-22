@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {materialInventory,resolveMaterials,editMaterial,materialPlan,materialPrompt} from '../src/lib/setMaterials.js';
+import {splitOpenings,surfaces,materialInventory,resolveMaterials,editMaterial,materialPlan,materialPrompt} from '../src/lib/setMaterials.js';
 import {confirmedMaterials,refreshSetReferences} from '../src/lib/setReferenceSave.js';
 import {passDelivery,deliverPass} from '../src/lib/setPassDelivery.js';
 
@@ -53,4 +53,31 @@ test('superseded wallpaper stays out of the automatic inventory for that wall on
   assert.deepEqual(materialInventory(sheet,config,'Left').extracted_elements,[]);
   assert.equal(materialInventory(sheet,config,'Right'),sheet);
   assert.equal(sheet.extracted_elements.length,1);
+});
+
+test('door and window samples have independent input positions and overrides',()=>{
+  assert.equal(surfaces.length,6);
+  const config={shared:{doors:{url:'oak'},windows:{url:'glass'}},Left:{doors:{description:'painted'}}};
+  const common=resolveMaterials(config,'Right',[]);
+  const plan=materialPlan(['master'],common);
+  assert.deepEqual(plan.pages,[['master'],['oak'],['glass']]);
+  const prompt=materialPrompt(common,plan.locations);
+  assert.match(prompt,/"surface":"door finishes","sampleInput":2/);
+  assert.match(prompt,/"surface":"window finishes","sampleInput":3/);
+  assert.deepEqual(resolveMaterials(config,'Left',[]).map(m=>m.url),[undefined,'glass']);
+});
+test('legacy named references are scoped to their finish and generic descriptions keep both',()=>{
+  const source={shared:{openings:{id:'a'}},Left:{openings:{id:'b'}},Right:{openings:{description:'Walnut'}}};
+  const result=splitOpenings(source,[{id:'a',name:'Fenêtre gauche'},{id:'b',name:'Right door'}]);
+  assert.deepEqual(result.shared,{windows:{id:'a'}});
+  assert.deepEqual(result.Left,{doors:{id:'b'}});
+  assert.equal(result.Right.doors.description,'Walnut');
+  assert.deepEqual(result.Right.windows,result.Right.doors);
+  assert.equal(source.shared.openings.id,'a');
+  assert.deepEqual(splitOpenings(result),result);
+});
+test('six material images fit alongside mockup and 29 existing references',()=>{
+  const delivery=passDelivery(Array.from({length:29},(_,i)=>({number:i+1})),surfaces.map(surface=>({surface,url:surface})),true);
+  assert.equal(delivery.pages.length+delivery.samples.length+2,14);
+  assert.equal(delivery.positions.size,29);
 });

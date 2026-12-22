@@ -1,5 +1,5 @@
 import SetMaterials from './SetMaterials';
-import {resolveMaterials,materialInventory} from '@/lib/setMaterials';
+import {resolveMaterials,materialInventory,splitOpenings} from '@/lib/setMaterials';
 import {confirmedMaterials} from '@/lib/setReferenceSave';
 import SetWallBuilder from './SetWallBuilder';
 import {approveWall,wallSlotsByLabel} from '@/lib/setWallPass';
@@ -208,7 +208,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   const [groupDraft,setGroupDraft]=useState(null);
   const [materialDraft,setMaterialDraft]=useState(null);
   const [materialBusy,setMaterialBusy]=useState(false);
-  const materials=materialDraft??referenceSheet?.materials??{};
+  const materials=materialDraft??splitOpenings(referenceSheet?.materials??{},savedReferenceDraft);
   const materialsFor=label=>resolveMaterials(materials,label,savedReferenceDraft);
   const [layoutDirty,setLayoutDirty]=useState(false);
   const changeWallLayout=(label,layout)=>{
