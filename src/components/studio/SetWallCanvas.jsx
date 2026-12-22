@@ -1,6 +1,6 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Placement,Views} from './SetGroups';
-import {wallLayers,artSpec,loadArt,paintWall,placeAt} from '@/lib/setWallArt';
+import {duplicateWallLayer,wallLayers,artSpec,loadArt,paintWall,placeAt} from '@/lib/setWallArt';
 import {transformBox} from '@/lib/setWallBoxes';
 import {placementImage,referenceImage} from '@/lib/setGroupImages';
 
@@ -95,9 +95,16 @@ export default function SetWallCanvas({group,rows,patch,t,onPass,dirty,onSave}){
     pick(id);
     patch({ids:[...group.ids,id],free:{...group.free,[id]:{name,kind}}});
   }
+  function duplicate(){
+    const id='copy-'+crypto.randomUUID();
+    const next=duplicateWallLayer(group,selected.id,id);
+    if(!next)return;
+    patch(next);
+    pick(id);
+  }
   function remove(id){
     const delta={ids:group.ids.filter(key=>key!==id)};
-    for(const k of ['free','art','directions','splits','boxes','views']){
+    for(const k of ['free','art','directions','splits','boxes','views','copies']){
       delta[k]={...group[k]};
       delete delta[k][id];
     }
@@ -151,13 +158,15 @@ export default function SetWallCanvas({group,rows,patch,t,onPass,dirty,onSave}){
                 <option value="0">{t('off','Aucun','Off')}</option><option value="225">{t('light','Léger','Light')}</option>
                 <option value="185">Auto</option><option value="160">{t('strong','Fort','Strong')}</option>
               </select></label>)}
+            {!selected.kind&&<button type="button" className={btn+' text-teal-200'} disabled={!group.boxes[selected.id]?.length}
+              onClick={duplicate}>{t('duplicateLayer','Dupliquer','Duplicate')}</button>}
             <button type="button" className={btn+' text-red-200'} onClick={()=>remove(selected.id)}>{t('removeLayer','Retirer de l’étape','Remove from stage')}</button>
           </div>
           {selected.kind?<textarea className={field} rows={2} maxLength={600} value={group.directions[selected.id]||''}
             placeholder={selected.kind==='empty'?t('emptyHelp','Laisser cette surface dégagée. Précisions facultatives.','Keep this area clear. Optional notes.'):t('describeHelp','Décris ce que l’IA doit créer ici.','Describe what the AI should create here.')}
             onChange={e=>patch({directions:{...group.directions,[selected.id]:e.target.value}})}/>:
             <details><summary className="cursor-pointer text-teal-200">{t('viewSettings','Vue et consigne de l’objet','Object view and instructions')}</summary>
-              <Views {...{zone,group,patch,t}}/></details>}
+              <Views active={selected} {...{zone,group,patch,t}}/></details>}
         </div>}
         <details><summary className="cursor-pointer text-sm text-teal-200">{t('stageNotes','Consignes de cette étape','Stage instructions')}</summary>
           <textarea className={field} rows={2} value={group.notes} onChange={e=>patch({notes:e.target.value})}/></details>

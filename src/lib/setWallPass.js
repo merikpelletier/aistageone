@@ -27,7 +27,7 @@ export function includeGroup(plan,source){
 
 export function wallPassInput(wall,group,zones,ratio,extra,delivery=passDelivery(zones,[],wall.visual)){
   const targets=zones.map(z=>({sample:delivery.positions.get(z.number),action:z.kind,instances:z.entries.map(({row,boxes})=>({
-    name:row.name,boxes,layer:group.ids.indexOf(row.id)+1,material:row.profile?.type==='texture'?row.profile:undefined,
+    name:row.referenceName||row.name,boxes,layer:group.ids.indexOf(row.id)+1,material:row.profile?.type==='texture'?row.profile:undefined,
     direction:group.directions[row.id]
   }))}));
   const items=targets.flatMap(z=>z.instances);
@@ -43,7 +43,7 @@ export function wallPassInput(wall,group,zones,ratio,extra,delivery=passDelivery
     task,'Stage: '+wall.stage+'. Wall description: '+wall.description,
     wall.visual?'Image 2 is the binding visual mockup. Preserve exact positions, relative dimensions and stacking (higher layer is in front). Harmonize shadows, light and edges. Ignore gray unfilled background. For zones marked create, generate the described object. For empty zones keep the area clear of props.':'',
     delivery.instruction,
-    'Use each unmarked sample only at its specified coordinates. Place one instance per listed item except empty areas at its indicated size and position. Multiple boxes on one item mark parts, never duplicates. Multiple views depict a single asset. Apply materials to the indicated surface only. No other props, no labels, grids, guide lines, people or added text. Return a single photorealistic production still.',
+    'Use each unmarked sample only at its specified coordinates. Place one instance per listed item except empty areas at its indicated size and position. Each entry in instances is a separate physical object even when several entries share one reference. Multiple boxes within one entry mark parts of that object. Multiple views depict a single asset. Apply materials to the indicated surface only. No other props, no labels, grids, guide lines, people or added text. Return a single photorealistic production still.',
     'Coordinates [left,top,right,bottom] in 0–1000: '+JSON.stringify(targets),group.notes,extra.trim()
   ].join('\n')};
 }

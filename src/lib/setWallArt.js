@@ -1,9 +1,51 @@
+import {transformBox} from './setWallBoxes.js';
 import {viewCells,compileGroup,boxesFor} from './setGroups.js';
+
+// Copies point directly to the library card, never to another layer.
+export function duplicateWallLayer(group,id,newId){
+  const boxes=group.boxes[id];
+  if(!group.ids.includes(id)||!boxes?.length||group.free?.[id]||group.ids.includes(newId))return null;
+  const source=group.copies?.[id]?.source??id;
+  const siblings=group.ids.filter(key=>key===source||group.copies?.[key]?.source===source);
+  const number=1+Math.max(1,...siblings.map(key=>group.copies?.[key]?.number||1));
+  const left=Math.min(...boxes.map(b=>b[0])),right=Math.max(...boxes.map(b=>b[2]));
+  const top=Math.min(...boxes.map(b=>b[1])),bottom=Math.max(...boxes.map(b=>b[3]));
+  const width=right-left,height=bottom-top;
+  const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+  const candidates=[[width+20,0],[-width-20,0],[0,height+20],[0,-height-20],
+    [1000-right,0],[-left,0],[0,1000-bottom],[0,-top]];
+  const occupied=siblings.flatMap(key=>group.boxes[key]||[]);
+  let best=Infinity,offset=[0,0];
+  for(const [x,y] of candidates){
+    const dx=clamp(x,-left,1000-right),dy=clamp(y,-top,1000-bottom);
+    if(!dx&&!dy)continue;
+    const overlap=occupied.reduce((sum,[l,t,r,b])=>sum+
+      Math.max(0,Math.min(right+dx,r)-Math.max(left+dx,l))*
+      Math.max(0,Math.min(bottom+dy,b)-Math.max(top+dy,t)),0);
+    if(overlap<best){best=overlap;offset=[dx,dy];}
+  }
+  const delta={
+    ids:[...group.ids,newId],
+    copies:{...group.copies,[newId]:{source,number}},
+    boxes:{...group.boxes,[newId]:boxes.map(box=>transformBox(box,'move',[0,0],offset))}
+  };
+  for(const key of ['art','splits','views','directions']){
+    if(group[key]?.[id]!=null)delta[key]={...group[key],[newId]:structuredClone(group[key][id])};
+  }
+  return delta;
+}
 
 export function wallLayers(group,rows){
   const free=group.free||{};
   const ids=group.ids.filter(id=>!free[id]);
-  const {zones,missing}=compileGroup({...group,ids},rows);
+  const copies=[];
+  for(const id of ids){
+    const copy=group.copies?.[id];
+    if(!copy)continue;
+    const source=rows.find(row=>row.id===copy.source);
+    if(source)copies.push({...source,id,name:source.name+' ('+copy.number+')',referenceName:source.name});
+  }
+  const {zones,missing}=compileGroup({...group,ids},[...rows,...copies]);
   for(const id of group.ids.filter(id=>free[id])){
     const row={id,...free[id]};
     zones.push({number:zones.length+1,rows:[row],entries:[{row,boxes:boxesFor(group,row)}],kind:row.kind});

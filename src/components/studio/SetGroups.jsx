@@ -188,12 +188,12 @@ function Outputs({group,zones,t,onPass,dirty,onSave}){
   </>;
 }
 
-export function Views({zone,group,patch,t}){
+export function Views({zone,group,patch,t,active}){
   const labels={front:t('front','Face','Front'),left:t('left','Gauche','Left'),back:t('back','Dos','Back'),right:t('right','Droite','Right'),
     three:t('three','Trois quarts','Three-quarter'),macro:t('macro','Détail','Detail'),pattern:t('pattern','Motif','Pattern'),
     detail:t('surface','Surface','Surface'),full:t('full','Image entière','Full image')};
-  const first=zone.rows[0];
-  const update=(key,value)=>patch({[key]:{...group[key],...Object.fromEntries(zone.rows.map(row=>[row.id,value]))}});
+  const first=active||zone.rows[0];
+  const update=(key,value)=>patch({[key]:{...group[key],...Object.fromEntries((active&&key==='directions'?[active]:zone.rows).map(row=>[row.id,value]))}});
   const keys=zone.views.map(cell=>cell.key);
   const texture=zone.cells[0].key==='pattern';
   const split=group.splits?.[first.id]??(texture?66.67:50);
