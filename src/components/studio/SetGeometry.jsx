@@ -16,7 +16,7 @@ export default function SetGeometry({geometry,onChange,disabled,onSave,dirty}){
   const valid=validGeometry(geometry);
   function input(k,title){
     return <label key={k} className="min-w-0 text-sm">{title}
-      <input type="number" min={0.01} step="any" max={bands[k]?30:undefined} placeholder={String(bands[k]??'—')}
+      <input type="number" min={k==='ceiling'?0:0.01} step="any" max={bands[k]!=null?30:undefined} placeholder={String(bands[k]??'—')}
         className="mt-1 block w-full rounded border border-white/20 bg-black/30 p-2" value={geometry[k]??''}
         onChange={e=>{
           const next={...geometry};
@@ -49,7 +49,7 @@ export default function SetGeometry({geometry,onChange,disabled,onSave,dirty}){
         {input('ceiling',t('ceiling','Plafond visible (%)','Visible ceiling (%)'))}
         {input('floor',t('floor','Plancher visible (%)','Visible floor (%)'))}
       </div>
-      {!valid&&<p role="alert" className="text-red-300">{t('error','Vérifie les mesures positives, les hauteurs croissantes du sol au plafond et les bandes de 30 % maximum.','Check positive measurements, increasing heights from floor to ceiling and bands up to 30%.')}</p>}
+      {!valid&&<p role="alert" className="text-red-300">{t('levelError','Vérifie les hauteurs croissantes, les dimensions positives et les bandes de 30 % maximum. Le plafond visible peut être à 0 %.','Check increasing heights, positive dimensions and bands up to 30%. Visible ceiling can be 0%.')}</p>}
       <button type="button" className="rounded border border-white/20 px-3 py-2 text-teal-200 disabled:opacity-40" disabled={!dirty||!valid} onClick={onSave}>{t('save','Enregistrer le décor','Save set')}</button>
     </fieldset>
   </details>;

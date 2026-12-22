@@ -1,8 +1,8 @@
 // Heights are measured from the finished floor. Image coordinates start at the top.
-export const bands={ceiling:8,floor:14};
+export const bands={ceiling:0,floor:14};
 export function validGeometry(g){
   const levels=['rail','door','crown','height'].map(k=>g[k]).filter(v=>v!=null);
-  return Object.values(g).every(v=>Number.isFinite(v)&&v>0)&&
+  return Object.entries(g).every(([key,v])=>Number.isFinite(v)&&(key==='ceiling'?v>=0:v>0))&&
     [g.ceiling,g.floor].every(v=>v==null||v<=30)&&
     levels.every((v,i)=>!i||v>levels[i-1]);
 }
@@ -26,7 +26,9 @@ export function elevation(g={},label,reverse='interior',existing=false){
   const lines=Object.entries(levels).map(([k,y])=>names[k]+' y='+y);
   return '\nINTERIOR WALL ONLY (skip for exteriors). '+(existing?
     'Match the approved wall geometry and seams exactly. Only apply dimensions within editable regions.':
-    'Single flat frontal elevation. Both physical corners coincide with the outermost pixel columns x=0 and x=1000. Zero visible width of either adjacent wall. No receding side planes, vertical corner shadows or wrapping trim. Extend horizontal seams across the full width. Keep ceiling and floor visible. '+lines.join(', ')+' (top y=0, bottom y=1000).')+
+    'Single flat frontal elevation. Both physical corners coincide with the outermost pixel columns x=0 and x=1000. Zero visible width of either adjacent wall. No receding side planes, vertical corner shadows or wrapping trim. Extend horizontal seams across the full width. Keep the floor visible. '+(levels.ceiling===0?
+      'Zero visible ceiling. Start at the upper wall moulding, with no ceiling surface, coffers or beams above it. ':
+      'Show the specified ceiling band. ')+lines.join(', ')+' (top y=0, bottom y=1000).')+
     (measures.length?' Physical dimensions: '+measures.join(', ')+'.':'')+
     ' Keep planned furniture placement. Match trim levels across views. Never add fixtures just to illustrate heights. No printed measurements, guides or annotations.';
 }

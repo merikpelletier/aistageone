@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {wallCrop,cropConstruction} from '../src/lib/setWallCrop.js';
+import {wallCropRect,wallCrop,cropConstruction} from '../src/lib/setWallCrop.js';
 
 test('Cut columns at full resolution, including asymmetric and single sided cuts',()=>{
   assert.deepEqual(wallCrop(2752,10,0),{x:275,kept:2477,width:2752});
@@ -18,4 +18,10 @@ test('All stages keep layers, trim boxes at the new limits and leave original pl
     assert.deepEqual(result[key].ids,['a','b']);
     assert.deepEqual(original[key].boxes.b,[[10,10,80,100]]);
   }
+});
+test('Top only preserves width and bottom. Four cuts project both axes.',()=>{
+  assert.deepEqual(wallCropRect(2752,1536,0,0,11,0),{width:2752,height:1536,x:0,y:169,kept:2752,keptHeight:1367});
+  const rect=wallCropRect(1000,2000,10,10,20,10);
+  const plan={boxes:{a:[[300,270,700,830],[100,10,200,100],[0,0,1000,1000]]}};
+  assert.deepEqual(cropConstruction({decor:plan},rect).decor.boxes.a,[[250,100,750,900],[0,0,1000,1000]]);
 });

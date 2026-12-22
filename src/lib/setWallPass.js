@@ -38,7 +38,7 @@ export function wallPassInput(wall,group,zones,ratio,extra,delivery=passDelivery
   const direction=wall.label==='Reverse'?'opposite wall behind the original camera, facing 180 degrees away from the original view':
     wall.label.toLowerCase()+' wall viewed perpendicular to it, 90 degrees from the original view';
   const task=wall.fresh?
-    'Create a straight-on, level elevation of the '+direction+'. Image 1 is ONLY a scale, materials, lighting and palette reference. Keep matching floor, wainscoting, trim and ceiling. Never copy its layout, decor or fixtures from adjacent walls. Build only the requested stage. Show only ONE wall, no side returns. All doors must lie flush on the front-facing wall.':
+    'Create a straight-on, level elevation of the '+direction+'. Image 1 is ONLY a scale, materials, lighting and palette reference. Keep matching floor, wainscoting, trim and any visible ceiling finishes. Never copy its layout, decor or fixtures from adjacent walls. Build only the requested stage. Show only ONE wall, no side returns. All doors must lie flush on the front-facing wall.':
     'Edit image 1, the approved wall. Lock viewpoint, exposure and existing details outside the targets. Keep all previous work including foreground occlusions.';
   return {resolution:'2K',aspect_ratio:wall.fresh?'16:9':ratio,prompt:[
     task,elevation(wall.geometry,wall.label,'interior',!wall.fresh),'Stage: '+wall.stage+'. Wall description: '+wall.description,

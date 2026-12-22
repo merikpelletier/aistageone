@@ -1,4 +1,4 @@
-import {wallCrop,cropConstruction} from '@/lib/setWallCrop';
+import {wallCropRect,cropConstruction} from '@/lib/setWallCrop';
 import {elevation,validGeometry,edgeInstruction,compositeEdges} from '@/lib/setGeometry';
 import {materialPlan,materialPrompt} from '@/lib/setMaterials';
 import SetWallLayout from './SetWallLayout';
@@ -251,17 +251,17 @@ export default function SetGeneratorPanel({ builderLabel,children,geometry={}, m
     }
     return editRegions[label];
   };
-  const cutEdges=async(label,index,left,right)=>{
+  const cutEdges=async(label,index,left,right,top,bottom)=>{
     const before=images[index];
-    if(!before||saving||generating||(!left&&!right))return;
+    if(!before||saving||generating||(!left&&!right&&!top&&!bottom))return;
     setGenerating(label);
     try{
       const original=await loadImage(before);
-      const crop=wallCrop(original.naturalWidth,left,right);
+      const crop=wallCropRect(original.naturalWidth,original.naturalHeight,left,right,top,bottom);
       const canvas=document.createElement('canvas');
       canvas.width=crop.kept;
-      canvas.height=original.naturalHeight;
-      canvas.getContext('2d').drawImage(original,-crop.x,0);
+      canvas.height=crop.keptHeight;
+      canvas.getContext('2d').drawImage(original,-crop.x,-crop.y);
       const file=new File([await toBlob(canvas)],'wall-crop.png',{type:'image/png'});
       const {file_url:after}=await base44.integrations.Core.UploadFile({file,saveToVault:false});
       if(!after||after===before)throw Error();
@@ -498,7 +498,7 @@ export default function SetGeneratorPanel({ builderLabel,children,geometry={}, m
           </div>;
   const edgeEditor=(label,index,inline=false)=>(
     <EdgeEditor key={images[index]} src={images[index]} tx={tx} cost={cost(1)} inline={inline}
-      ready={ready&&!saving} busy={!!generating||saving} cut={(l,r)=>cutEdges(label,index,l,r)} apply={(l,r)=>fixEdges(label,index,l,r)}/>
+      ready={ready&&!saving} busy={!!generating||saving} cut={(l,r,t,b)=>cutEdges(label,index,l,r,t,b)} apply={(l,r)=>fixEdges(label,index,l,r)}/>
   );
   const builderIndex=VIEW_SPECS.find(([,name])=>name===builderLabel)?.[0];
   const allowEdges=label=>label!=='Reverse'||!['entrance','rear'].includes(reverseType);
@@ -653,7 +653,7 @@ export default function SetGeneratorPanel({ builderLabel,children,geometry={}, m
               <div><p className="mb-2 text-xs text-white/60">{t("setdesigner.generator.original","Original")}</p><img src={editPreview.before} alt="Unchanged original view" className="w-full" /></div>
               <div><p className="mb-2 text-xs text-white/60">{t("setdesigner.generator.preview","Adjusted preview")}</p><img src={editPreview.after} alt="Locally adjusted view" className="w-full" /></div>
             </div>
-            <p className="text-xs text-white/55">{editPreview.crop?tx('cutWarning','La hauteur reste identique. Le mur sera plus étroit. Enregistre le décor après validation.','Height stays unchanged. The wall will be narrower. Save the set after accepting.'):editPreview.whole?tx('wholeWarning','Cette version peut modifier tous les meubles. Le mur actuel reste en place jusqu’à ton accord.','This version can change all furniture. Your current wall stays in place until you accept.'):tx('editWarning','Seule la zone sélectionnée sera remplacée après acceptation.','Only the selected area will change after acceptance.')}</p>
+            <p className="text-xs text-white/55">{editPreview.crop?tx('cropSize','Dimensions après la coupe','Cropped dimensions')+' · '+editPreview.crop.kept+' × '+editPreview.crop.keptHeight+' px':editPreview.whole?tx('wholeWarning','Cette version peut modifier tous les meubles. Le mur actuel reste en place jusqu’à ton accord.','This version can change all furniture. Your current wall stays in place until you accept.'):tx('editWarning','Seule la zone sélectionnée sera remplacée après acceptation.','Only the selected area will change after acceptance.')}</p>
             <div className="flex flex-wrap justify-end gap-3">
               <button type="button" onClick={() => setEditPreview(null)} className="border border-white/20 px-5 py-2 text-sm text-white">{tx('keepCurrent','Garder la version actuelle','Keep current version')}</button>
               <button type="button" onClick={acceptEdit} className="bg-[#23c7be] px-5 py-2 text-sm font-black text-black">{tx('acceptView','Utiliser cette version','Use this version')}</button>
@@ -671,29 +671,35 @@ export default function SetGeneratorPanel({ builderLabel,children,geometry={}, m
 function EdgeEditor({inline,src,tx,cost,ready,busy,apply,cut}){
   const [left,setLeft]=useState(0);
   const [right,setRight]=useState(0);
+  const [top,setTop]=useState(0);
+  const [bottom,setBottom]=useState(0);
+  const [size,setSize]=useState(null);
+  const rect=size&&wallCropRect(size.width,size.height,left,right,top,bottom);
   const [open,setOpen]=useState(false);
   return <div className="space-y-2">
     <button type="button" className="rounded border border-teal-300/40 px-3 py-2 text-sm font-bold text-teal-200" aria-expanded={open} onClick={()=>setOpen(!open)}>{tx('cut','Couper les bords','Crop edges')}</button>
     {!open&&inline&&<img src={src} className="block w-full" alt={tx('dayWall','Mur de jour','Day wall')}/>}
     {open&&<>
-    <p className="my-2 text-sm">{tx('cutHelp','Déplace les curseurs pour couper les côtés. Le centre garde ses proportions.','Slide to trim the sides. The centre keeps its proportions.')}</p>
-    <div className="mx-auto overflow-hidden" style={{width:(100-left-right)+'%'}}>
-      <img className="block max-w-none" src={src} alt={tx('cropPreview','Aperçu de la coupe','Crop preview')}
-        style={{width:10000/(100-left-right)+'%',transform:'translateX(-'+left+'%)'}}/>
+    <p className="my-2 text-sm">{tx('trimHelp','Ajuste les quatre bords. Les pixels conservés gardent leur taille.','Adjust all four edges. Retained pixels stay at their original size.')}</p>
+    <div className="mx-auto overflow-hidden" style={rect?{width:100*rect.kept/rect.width+'%',aspectRatio:rect.kept+'/'+rect.keptHeight}:undefined}>
+      <img className="block h-auto max-w-none" src={src} alt={tx('cropPreview','Aperçu de la coupe','Crop preview')}
+        onLoad={({currentTarget:img})=>setSize({width:img.naturalWidth,height:img.naturalHeight})}
+        style={rect?{width:100*rect.width/rect.kept+'%',transform:'translate('+(-100*rect.x/rect.width)+'%,'+(-100*rect.y/rect.height)+'%)'}:{width:'100%'}}/>
     </div>
-    {[[tx('leftEdge','Bord gauche','Left edge'),left,setLeft],[tx('rightEdge','Bord droit','Right edge'),right,setRight]].map(([title,n,set])=>
+    {[[tx('topEdge','Haut','Top'),top,setTop],[tx('bottomEdge','Bas','Bottom'),bottom,setBottom],
+      [tx('leftEdge','Bord gauche','Left edge'),left,setLeft],[tx('rightEdge','Bord droit','Right edge'),right,setRight]].map(([title,n,set])=>
       <label key={title} className="my-2 flex items-center gap-2 text-sm">
         {title}<input className="min-w-0 flex-1 accent-teal-300" type="range" min="0" max="45" step="0.5" aria-label={title}
           value={n} disabled={busy} onChange={e=>set(e.target.valueAsNumber)}/>{n} %
       </label>)}
     <button type="button" className="rounded bg-teal-300 px-3 py-2 text-sm font-bold text-black disabled:opacity-40"
-      disabled={busy||!(left||right)} onClick={()=>cut(left,right)}>{tx('cutFree','Vérifier la coupe · Gratuit','Review crop · Free')}</button>
-    <details>
+      disabled={busy||!rect||!(left||right||top||bottom)} onClick={()=>cut(left,right,top,bottom)}>{tx('cutFree','Vérifier la coupe · Gratuit','Review crop · Free')}</button>
+    {!top&&!bottom&&<details>
       <summary className="cursor-pointer text-sm text-white/70">{tx('paint','Retoucher avec l’IA en conservant la largeur','Retouch with AI and keep the width')}</summary>
       <p className="text-sm">{tx('paintHelp','Les bandes retirées dans l’aperçu seront repeintes.','The strips removed in the preview will be repainted.')}</p>
       <button type="button" className="rounded border border-white/25 px-3 py-2 text-sm disabled:opacity-40"
         disabled={!ready||!(left||right)} onClick={()=>apply(left,right)}>{tx('repaint','Repeindre les bords','Repaint edges')}{cost}</button>
-    </details>
+    </details>}
     </>}
   </div>;
 }

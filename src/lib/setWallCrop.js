@@ -8,15 +8,21 @@ export function wallCrop(width,left,right){
   return {x,kept,width};
 }
 
-export function cropConstruction(construction,{x,kept,width}){
+export function wallCropRect(width,height,left,right,top,bottom){
+  const vertical=wallCrop(height,top,bottom);
+  return {...wallCrop(width,left,right),height,y:vertical.x,keptHeight:vertical.kept};
+}
+
+export function cropConstruction(construction,{x,kept,width,y=0,height=1,keptHeight=height}){
   const next={...construction,base:'current'};
   const project=n=>Math.max(0,Math.min(1000,Math.round((n*width-1000*x)/kept)));
+  const projectY=n=>Math.max(0,Math.min(1000,Math.round((n*height-1000*y)/keptHeight)));
   for(const stage of ['architecture','decor','furniture']){
     const plan=next[stage];
     if(!plan?.boxes)continue;
     const boxes={};
     for(const [id,rects] of Object.entries(plan.boxes)){
-      boxes[id]=rects.map(([l,t,r,b])=>[project(l),t,project(r),b]).filter(([l,,r])=>r>l);
+      boxes[id]=rects.map(([l,t,r,b])=>[project(l),projectY(t),project(r),projectY(b)]).filter(([l,t,r,b])=>r>l&&b>t);
     }
     next[stage]={...plan,boxes};
   }
