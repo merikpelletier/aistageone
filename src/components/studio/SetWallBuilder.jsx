@@ -5,7 +5,7 @@ import {blankWall,wallSource,wallStages,wallSlotsByLabel,wallRows,includeGroup} 
 import SetWallCanvas from './SetWallCanvas';
 
 const btn='rounded border border-white/20 px-3 py-2 text-sm aria-pressed:border-teal-300 aria-pressed:bg-teal-300/10 aria-pressed:text-teal-200 disabled:opacity-40';
-export default function SetWallBuilder({label,images,variant={},items,composition,groups,onChange,onPass,onSave,dirty,disabled,onLibrary,onClose}){
+export default function SetWallBuilder({geometry={},label,images,variant={},items,composition,groups,onChange,onPass,onSave,dirty,disabled,onLibrary,onClose}){
   const translate=useStudioTranslation();
   const t=(key,fr,en)=>translate('setdesigner.groups.'+key,{fr,en});
   const [stage,setStage]=useState('architecture');
@@ -42,7 +42,7 @@ export default function SetWallBuilder({label,images,variant={},items,compositio
   }
   function review(session){
     onPass({...session,instructions:[description,session.instructions].filter(Boolean).join('\n'),group:{...group,source:source||images[0]},
-      wall:{label,stage,current,fresh,description,visual:session.visual}});
+      wall:{geometry,label,stage,current,fresh,description,visual:session.visual}});
   }
   return <fieldset disabled={disabled} className="min-w-0 space-y-4 rounded-lg border border-teal-300/40 bg-[#17191d] p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -81,7 +81,7 @@ export default function SetWallBuilder({label,images,variant={},items,compositio
         {groups.map(g=><option key={g.id} value={g.id}>{g.name} ({g.ids.length})</option>)}
       </select>}
     </div>
-    <SetWallCanvas key={stage} {...{group,rows,t,dirty,onSave}} patch={delta=>change({...plan,...delta})} onPass={review}/>
+    <SetWallCanvas geometry={fresh?geometry:null} key={stage} {...{group,rows,t,dirty,onSave}} patch={delta=>change({...plan,...delta})} onPass={review}/>
     {!!variant.passes?.length&&<details>
       <summary className="cursor-pointer text-teal-200">{t('passes','Étapes validées','Approved stages')} ({variant.passes.length})</summary>
       <div className="flex gap-3 overflow-auto py-2">{variant.passes.map((pass,i)=><a key={i} className="w-36 shrink-0 text-xs" href={pass.url} target="_blank" rel="noreferrer">

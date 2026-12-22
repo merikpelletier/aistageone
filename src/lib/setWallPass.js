@@ -1,3 +1,4 @@
+import {elevation} from './setGeometry.js';
 import {passDelivery} from './setPassDelivery.js';
 import {updateWall} from './setWalls.js';
 import {validBox} from './setInventory.js';
@@ -40,7 +41,7 @@ export function wallPassInput(wall,group,zones,ratio,extra,delivery=passDelivery
     'Create a straight-on, level elevation of the '+direction+'. Image 1 is ONLY a scale, materials, lighting and palette reference. Keep matching floor, wainscoting, trim and ceiling. Never copy its layout, decor or fixtures from adjacent walls. Build only the requested stage. Show only ONE wall, no side returns. All doors must lie flush on the front-facing wall.':
     'Edit image 1, the approved wall. Lock viewpoint, exposure and existing details outside the targets. Keep all previous work including foreground occlusions.';
   return {resolution:'2K',aspect_ratio:wall.fresh?'16:9':ratio,prompt:[
-    task,'Stage: '+wall.stage+'. Wall description: '+wall.description,
+    task,elevation(wall.geometry,wall.label,'interior',!wall.fresh),'Stage: '+wall.stage+'. Wall description: '+wall.description,
     wall.visual?'Image 2 is the binding visual mockup. Preserve exact positions, relative dimensions and stacking (higher layer is in front). Harmonize shadows, light and edges. Ignore gray unfilled background. For zones marked create, generate the described object. For empty zones keep the area clear of props.':'',
     delivery.instruction,
     'Use each unmarked sample only at its specified coordinates. Place one instance per listed item except empty areas at its indicated size and position. Each entry in instances is a separate physical object even when several entries share one reference. Multiple boxes within one entry mark parts of that object. Multiple views depict a single asset. Apply materials to the indicated surface only. No other props, no labels, grids, guide lines, people or added text. Return a single photorealistic production still.',

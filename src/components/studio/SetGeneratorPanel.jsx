@@ -1,3 +1,4 @@
+import {elevation,validGeometry,edgeInstruction,compositeEdges} from '@/lib/setGeometry';
 import {materialPlan,materialPrompt} from '@/lib/setMaterials';
 import SetWallLayout from './SetWallLayout';
 import {wallInventory,resolveWall,wallInstructions} from '@/lib/setWallLayout';
@@ -55,7 +56,7 @@ const EditableImage = ({ editing, label, url, box, onStart, onMove, onEnd, onCan
   </div>
 );
 
-export default function SetGeneratorPanel({ materialsFor=()=>[], materialBusy, onBuildWall, library, onBusy, onLayoutChange, saving, inventoryFor=()=>({guides:[],continuity:''}), name, description, setDescription, images, setImages, viewVariants = {}, setViewVariants, onDownload, onVault, onRemove, compositionElements = [] }) {
+export default function SetGeneratorPanel({ geometry={}, materialsFor=()=>[], materialBusy, onBuildWall, library, onBusy, onLayoutChange, saving, inventoryFor=()=>({guides:[],continuity:''}), name, description, setDescription, images, setImages, viewVariants = {}, setViewVariants, onDownload, onVault, onRemove, compositionElements = [] }) {
   const t = useStudioTranslation();
   const tx=(key,fr,en)=>t('setdesigner.walls.'+key,{fr,en});
   const [mode, setMode] = useState(images?.filter(Boolean).length ? 'reference' : 'scratch');
@@ -247,6 +248,25 @@ export default function SetGeneratorPanel({ materialsFor=()=>[], materialBusy, o
     }
     return editRegions[label];
   };
+  const fixEdges=async(label,index,left,right)=>{
+    const before=images[index];
+    if(!before||!ready||(!left&&!right))return;
+    setGenerating(label);
+    try{
+      const original=await loadImage(before);
+      const canvas=document.createElement('canvas');
+      canvas.width=original.naturalWidth;
+      canvas.height=original.naturalHeight;
+      const ctx=canvas.getContext('2d');
+      const prompt=edgeInstruction(left,right)+elevation(geometry,label,reverseType,true);
+      const changed=await loadImage(await withMaterials(label,prompt,before,'16:9'));
+      compositeEdges(ctx,original,changed,left,right);
+      const after=await uploadPng(await toBlob(canvas),'wall-edges.png');
+      setEditPreview({label,index,time:'day',before,after});
+    }catch(e){
+      toast.error(e.message||tx('edgeError','Retouche impossible. Le mur reste intact.','Edit failed. The wall is unchanged.'));
+    }finally{setGenerating('');}
+  };
   const localEdit = async (label, index) => {
     const originalUrl = viewUrl(label, index);
     const region = editRegions[label];
@@ -359,7 +379,7 @@ export default function SetGeneratorPanel({ materialsFor=()=>[], materialBusy, o
         +pageInstructions(plan)+wallInstructions(rows,plan.locations)
       : buildViewPrompt(name,description,direction,compositionElements)
         +continuity+pageInstructions(plan,compositionRefs)+viewInput.instruction)
-      +materialPrompt(materials,plan.locations)+adjustmentInstruction(label);
+      +materialPrompt(materials,plan.locations)+elevation(geometry,label,reverseType)+adjustmentInstruction(label);
     const url=await runGeneration(prompt,await prepare(plan));
     setViewVariants(current=>updateWall(current,label,'day',url,images[index]));
     setImages(current=>{
@@ -402,7 +422,7 @@ export default function SetGeneratorPanel({ materialsFor=()=>[], materialBusy, o
   };
 
 
-  const ready=!materialBusy&&!!effectiveModel&&!modelsLoading&&!priceLoading&&Number(creditsPerImage)>0&&!generating;
+  const ready=validGeometry(geometry)&&!materialBusy&&!!effectiveModel&&!modelsLoading&&!priceLoading&&Number(creditsPerImage)>0&&!generating;
   const cost=n=>creditsPerImage?` · ${Number(creditsPerImage)*n} ${tx('credits','crédits','credits')}`:'';
   const reverseOptions = <div className="mb-4 space-y-3 border border-white/15 bg-black/20 p-4">
             <p className="text-xs font-bold text-white/80">{tx('reverseType','Type de contrechamp','Reverse type')}</p>
@@ -538,6 +558,9 @@ export default function SetGeneratorPanel({ materialsFor=()=>[], materialBusy, o
                 <summary className="cursor-pointer text-sm text-teal-200">{tx('reverseOptions','Configurer le contrechamp','Reverse settings')}</summary>
                 {reverseOptions}
               </details>}
+              {index!==0&&day&&!night&&!(label==='Reverse'&&['entrance','rear'].includes(reverseType))&&
+                <EdgeEditor key={day} src={day} tx={tx} cost={cost(1)} ready={ready&&!saving} busy={!!generating}
+                  apply={(l,r)=>fixEdges(label,index,l,r)}/>}
               <details onToggle={event=>{
                 if(event.target!==event.currentTarget)return;
                 const open=event.currentTarget.open;
@@ -570,14 +593,14 @@ export default function SetGeneratorPanel({ materialsFor=()=>[], materialBusy, o
       </div>}
       {editPreview && (
         <div className="fixed inset-0 z-[210] flex items-center justify-center bg-black/90 p-4">
-          <div className="w-full max-w-5xl space-y-4 bg-[#17191d] p-5">
+          <div className="max-h-[90vh] w-full max-w-5xl space-y-4 overflow-auto bg-[#17191d] p-5">
             <h3 className="text-lg font-black text-white">{t('setdesigner.generator.review', 'Review adjustment')} {editPreview.label}</h3>
             <div className="grid gap-3 md:grid-cols-2">
               <div><p className="mb-2 text-xs text-white/60">{t("setdesigner.generator.original","Original")}</p><img src={editPreview.before} alt="Unchanged original view" className="w-full" /></div>
               <div><p className="mb-2 text-xs text-white/60">{t("setdesigner.generator.preview","Adjusted preview")}</p><img src={editPreview.after} alt="Locally adjusted view" className="w-full" /></div>
             </div>
             <p className="text-xs text-white/55">{t("setdesigner.generator.review_help","Only the selected area is replaced. The original remains unchanged until you accept.")}</p>
-            <div className="flex justify-end gap-3">
+            <div className="flex flex-wrap justify-end gap-3">
               <button type="button" onClick={() => setEditPreview(null)} className="border border-white/20 px-5 py-2 text-sm text-white">{t("setdesigner.generator.discard","DISCARD")}</button>
               <button type="button" onClick={acceptEdit} className="bg-[#23c7be] px-5 py-2 text-sm font-black text-black">{t("setdesigner.generator.accept","ACCEPT ADJUSTMENT")}</button>
             </div>
@@ -586,4 +609,26 @@ export default function SetGeneratorPanel({ materialsFor=()=>[], materialBusy, o
       )}
     </section>
   );
+}
+
+
+function EdgeEditor({src,tx,cost,ready,busy,apply}){
+  const [left,setLeft]=useState(0);
+  const [right,setRight]=useState(0);
+  return <details>
+    <summary className="cursor-pointer text-sm font-bold text-teal-200">{tx('edges','Corriger les bords','Correct wall edges')}</summary>
+    <p className="my-2 text-sm">{tx('edgeHelp','Couvre les retours de mur en turquoise. Seules ces bandes seront remplacées. Vérifie les raccords avant d’accepter.','Cover the side returns in teal. Only these strips will be replaced. Check the seams before accepting.')}</p>
+    <div className="relative">
+      <img className="block w-full" src={src} alt=""/>
+      <div className="absolute inset-y-0 left-0 bg-teal-300/40" style={{width:left+'%'}}/>
+      <div className="absolute inset-y-0 right-0 bg-teal-300/40" style={{width:right+'%'}}/>
+    </div>
+    {[[tx('leftEdge','Bord gauche','Left edge'),left,setLeft],[tx('rightEdge','Bord droit','Right edge'),right,setRight]].map(([title,n,set])=>
+      <label key={title} className="my-2 flex items-center gap-2 text-sm">
+        {title}<input className="min-w-0 flex-1 accent-teal-300" type="range" min="0" max="25" step="0.5" aria-label={title}
+          value={n} disabled={busy} onChange={e=>set(e.target.valueAsNumber)}/>{n} %
+      </label>)}
+    <button type="button" className="rounded border border-white/25 px-3 py-2 text-sm disabled:opacity-40"
+      disabled={!ready||!(left||right)} onClick={()=>apply(left,right)}>{tx('edgePreview','Générer un aperçu','Generate preview')}{cost}</button>
+  </details>;
 }

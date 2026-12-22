@@ -1,3 +1,6 @@
+import SetGeometry from './SetGeometry';
+import {validGeometry} from '@/lib/setGeometry';
+import {confirmedGeometry} from '@/lib/setReferenceSave';
 import SetMaterials from './SetMaterials';
 import {resolveMaterials,materialInventory,splitOpenings} from '@/lib/setMaterials';
 import {confirmedMaterials} from '@/lib/setReferenceSave';
@@ -206,6 +209,8 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   const [passSession,setPassSession]=useState(null);
   const [viewBusy,setViewBusy]=useState(false);
   const [groupDraft,setGroupDraft]=useState(null);
+  const [geometryDraft,setGeometryDraft]=useState(null);
+  const geometry=geometryDraft??referenceSheet?.geometry??{};
   const [materialDraft,setMaterialDraft]=useState(null);
   const [materialBusy,setMaterialBusy]=useState(false);
   const materials=materialDraft??splitOpenings(referenceSheet?.materials??{},savedReferenceDraft);
@@ -215,7 +220,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
     setViewVariants(current=>({...current,[label]:{...current[label],layout}}));
     setLayoutDirty(true);
   };
-  const hasEdits=materialBusy||materialDraft!==null||layoutDirty||referencesDirty||groupDraft!==null;
+  const hasEdits=geometryDraft!==null||materialBusy||materialDraft!==null||layoutDirty||referencesDirty||groupDraft!==null;
   React.useEffect(()=>{
     if(!hasEdits)return;
     const warn=event=>{event.preventDefault();event.returnValue='';};
@@ -657,6 +662,10 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   };
 
   const handleSave = async (newSheet = null,masterImages = null,wallUpdate = null) => {
+    if(geometryDraft!==null&&!validGeometry(geometry)){
+      toast.error(t('setdesigner.geometry.check',{fr:'Vérifie les mesures dans Géométrie du décor.',en:'Check measurements in Set geometry.'}));
+      return null;
+    }
     if(materialBusy)return null;
     request.current++;
     setSaveError('');
@@ -669,7 +678,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         tags,
         images:wallUpdate?.images??masterImages??images,
         composition_elements: compositionElements,
-        reference_sheet: { ...(newSheet ?? referenceSheet ?? {}), ...(materialDraft!==null?{materials}:{}), views:savedViews(wallUpdate?.images??masterImages??images), ...(groupDraft!==null?{reference_groups:groupDraft}:{}), view_variants: masterImages?newSheet.view_variants:(wallUpdate?.variants??viewVariants), zone_shots: zoneShots },
+        reference_sheet: { ...(newSheet ?? referenceSheet ?? {}), ...(geometryDraft!==null?{geometry}:{}), ...(materialDraft!==null?{materials}:{}), views:savedViews(wallUpdate?.images??masterImages??images), ...(groupDraft!==null?{reference_groups:groupDraft}:{}), view_variants: masterImages?newSheet.view_variants:(wallUpdate?.variants??viewVariants), zone_shots: zoneShots },
         updated_date: new Date().toISOString(),
       };
 
@@ -692,6 +701,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         setProjectId(data.id);
       }
 
+      if(geometryDraft!==null&&!confirmedGeometry(geometry,saved.reference_sheet))throw Error(conflict);
       if(materialDraft!==null&&!confirmedMaterials(materials,saved.reference_sheet))throw Error(conflict);
       if((layoutDirty||wallUpdate)&&!confirmedConstruction(wallUpdate?.variants??viewVariants,saved.reference_sheet))throw Error(conflict);
       if(wallUpdate){
@@ -735,7 +745,8 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         }
         setLayoutDirty(false);
       }
-      if(materialDraft!==null){
+      if(geometryDraft!==null||materialDraft!==null){
+        setGeometryDraft(null);
         setMaterialDraft(null);
         setReferenceSheet(saved.reference_sheet);
       }
@@ -821,15 +832,17 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
           {passSession?.color?<SetColorDialog source={passSession.group.source} original={passSession.original} master
             onApply={applyMasterColor} onClose={()=>setPassSession(null)} saveError={saveError}/>:
             passSession&&<SetMasterPass session={passSession} onApprove={approvePass} onClose={()=>setPassSession(null)} saveError={saveError}/>}
+          <SetGeometry geometry={geometry} onChange={setGeometryDraft} dirty={geometryDraft!==null} onSave={saveProject}
+            disabled={viewBusy||materialBusy||saving||extracting||analyzing||!!referenceUploadingId}/>
           <SetMaterials userEmail={userEmail} config={materials} items={savedReferenceDraft}
             onChange={setMaterialDraft} onBusy={setMaterialBusy} onSave={saveProject} dirty={materialDraft!==null}
             disabled={viewBusy||materialBusy||saving||extracting||analyzing||!!referenceUploadingId}/>
           {heroImage&&<SetGroups onPass={openPass} history={referenceSheet?.master_passes} source={heroImage} items={savedReferenceDraft}
             groups={groupDraft??referenceSheet?.reference_groups??[]} onChange={setGroupDraft}
             dirty={hasEdits||baseline.current?.images?.[0]!==heroImage} onSave={saveProject} disabled={viewBusy||saving||extracting||analyzing||!!referenceUploadingId}/>}
-          <SetGeneratorPanel materialsFor={materialsFor} materialBusy={materialBusy} onBuildWall={showBuilder} library={savedReferenceDraft} saving={saving} onLayoutChange={changeWallLayout} onBusy={setViewBusy} inventoryFor={inventoryFor} name={name} description={description} setDescription={setDescription} images={images} setImages={setImages} viewVariants={viewVariants} setViewVariants={setViewVariants} onDownload={downloadImage} onVault={setVaultSaveUrl} onRemove={removeImage} compositionElements={compositionElements} />
+          <SetGeneratorPanel geometry={geometry} materialsFor={materialsFor} materialBusy={materialBusy} onBuildWall={showBuilder} library={savedReferenceDraft} saving={saving} onLayoutChange={changeWallLayout} onBusy={setViewBusy} inventoryFor={inventoryFor} name={name} description={description} setDescription={setDescription} images={images} setImages={setImages} viewVariants={viewVariants} setViewVariants={setViewVariants} onDownload={downloadImage} onVault={setVaultSaveUrl} onRemove={removeImage} compositionElements={compositionElements} />
           {wallLabel&&heroImage&&<div className="scroll-mt-20" ref={builderRef}>
-            <SetWallBuilder key={wallLabel} label={wallLabel} images={images} variant={viewVariants[wallLabel]}
+            <SetWallBuilder geometry={geometry} key={wallLabel} label={wallLabel} images={images} variant={viewVariants[wallLabel]}
               items={savedReferenceDraft} composition={compositionElements}
               groups={(groupDraft??referenceSheet?.reference_groups??[]).filter(g=>g.source===heroImage)}
               onChange={construction=>{

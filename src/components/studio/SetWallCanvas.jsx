@@ -1,3 +1,4 @@
+import {WallGuides} from './SetGeometry';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Placement,Views} from './SetGroups';
 import {duplicateWallLayer,wallLayers,artSpec,loadArt,paintWall,placeAt} from '@/lib/setWallArt';
@@ -20,7 +21,7 @@ function Scene({canvas,base,art,layers,group,drawing,label}){
     className="pointer-events-none block h-auto w-full"/>;
 }
 
-export default function SetWallCanvas({group,rows,patch,t,onPass,dirty,onSave}){
+export default function SetWallCanvas({geometry,group,rows,patch,t,onPass,dirty,onSave}){
   const {zones,layers,missing}=wallLayers(group,rows);
   const [target,select]=useState('');
   const [search,filter]=useState('');
@@ -145,7 +146,8 @@ export default function SetWallCanvas({group,rows,patch,t,onPass,dirty,onSave}){
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <div className="min-w-0 space-y-3">
         <Placement rows={layers} {...{group,zones,patch,t}} visual={{target,select,drop:insert,clean,
-          render:drawing=><Scene {...{layers,group,drawing,canvas}} base={loaded?.base} art={loaded?.art} label={t('mock','Maquette du mur','Wall mockup')}/>}}/>
+          render:drawing=><><Scene {...{layers,group,drawing,canvas}} base={loaded?.base} art={loaded?.art} label={t('mock','Maquette du mur','Wall mockup')}/>
+            {!clean&&geometry&&<WallGuides geometry={geometry}/>}</>}}/>
         {!layers.length&&<p className="text-sm text-teal-100">{t('startWall','Choisis une fiche dans la bibliothèque ou crée une zone à décrire.','Choose a card from the library or describe a new zone.')}</p>}
         {!ready&&!error&&<p role="status">{t('loadingArt','Préparation des images…','Preparing images…')}</p>}
         {error&&<p role="alert">{error} <button type="button" className={btn} onClick={()=>{cache.current.clear();reload(retry+1);}}>{t('retry','Réessayer','Retry')}</button></p>}
