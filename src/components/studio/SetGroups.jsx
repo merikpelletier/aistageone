@@ -1,3 +1,5 @@
+import SetWallBoxes from './SetWallBoxes';
+import {transformBox} from '@/lib/setWallBoxes';
 import React,{useEffect,useState} from 'react';
 import {Layers,Plus,Download} from 'lucide-react';
 import {useStudioTranslation} from '@/lib/useStudioTranslation';
@@ -11,14 +13,25 @@ const primary='inline-flex min-h-10 items-center justify-center gap-2 rounded bg
 const field='block w-full min-w-0 rounded border border-white/20 bg-black/40 p-2 text-sm text-white';
 
 function Placement({group,rows,zones,patch,t}){
-  const [tool,setTool]=useState(group.wall?'replace':'pick');
+  const [tool,setTool]=useState(group.wall?'edit':'pick');
   const [target,setTarget]=useState('');
   const [drawing,draw]=useState(null);
   const [zoom,setZoom]=useState(1);
   const [hint,setHint]=useState('');
   const selected=rows.filter(r=>group.ids.includes(r.id));
   const current=selected.find(r=>r.id===target)||selected[0];
-  const mode=current||tool==='pan'?tool:group.wall?'pan':'pick';
+  const [boxIndex,setBoxIndex]=useState(0);
+  const frames=current?boxesFor(group,current):[];
+  const activeIndex=Math.min(boxIndex,Math.max(0,frames.length-1));
+  const mode=!current&&group.wall?'pan':tool==='edit'&&!frames.length?'replace':current||tool==='pan'?tool:'pick';
+  const previousIds=React.useRef(group.ids);
+  useEffect(()=>{
+    const added=group.ids.filter(id=>!previousIds.current.includes(id));
+    previousIds.current=group.ids;
+    if(group.wall&&added.length){
+      setTarget(added[0]);setBoxIndex(0);setTool('edit');
+    }
+  },[group.ids,group.wall]);
   const positions=new Map(zones.flatMap(z=>z.rows.map(row=>[row.id,z.number])));
   const point=e=>{
     const rect=e.currentTarget.getBoundingClientRect();
@@ -30,12 +43,43 @@ function Placement({group,rows,zones,patch,t}){
     else delete boxes[current.id];
     patch({boxes});
   }
+  function removeFrame(index){
+    const next=frames.filter((_,i)=>i!==index);
+    updateBoxes(next.length?next:null);
+    setBoxIndex(Math.max(0,index-1));
+    setTool('edit');
+  }
+  function start(e){
+    if(mode==='pan'||!e.isPrimary||e.button!==0||e.currentTarget.closest('fieldset:disabled'))return;
+    const pos=point(e);
+    if(mode==='edit'){
+      const hit=e.target.closest('[data-item]');
+      if(!hit)return;
+      const row=selected.find(r=>String(r.id)===hit.dataset.item);
+      if(!row)return;
+      const index=Number(hit.dataset.index);
+      setTarget(row.id);setBoxIndex(index);
+      draw({start:pos,end:pos,handle:e.target.closest('[data-handle]')?.dataset.handle||'move',id:row.id,index});
+    }else draw({start:pos,end:pos});
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
   function finish(e){
     if(!drawing||mode==='pan')return;
     draw(null);
+    if(drawing.handle){
+      const {id,index,handle,start}=drawing;
+      if(current?.id!==id||!frames[index])return;
+      const end=point(e);
+      if(end[0]!==start[0]||end[1]!==start[1])
+        updateBoxes(frames.map((box,i)=>i===index?transformBox(box,handle,start,end):box));
+      return;
+    }
     const rect=groupBox(drawing.start,point(e));
     if(mode!=='pick'){
-      if(validBox(rect))updateBoxes([...(mode==='add'?boxesFor(group,current):[]),rect]);
+      if(validBox(rect)){
+        updateBoxes([...(mode==='add'?frames:[]),rect]);
+        if(group.wall){setBoxIndex(mode==='add'?frames.length:0);setTool('edit');}
+      }
       return;
     }
     const hits=rows.filter(r=>boxesFor(group,r).some(b=>inside(rect,b)));
@@ -58,31 +102,37 @@ function Placement({group,rows,zones,patch,t}){
   const frame=([l,y,r,b])=>({left:l/10+'%',top:y/10+'%',width:(r-l)/10+'%',height:(b-y)/10+'%'});
   return <div className="min-w-0 space-y-2">
     <div className="flex flex-wrap items-center gap-2">
-      {[['pan',t('pan','Déplacer','Pan')],['pick',t('pick','Sélectionner','Select')],['replace',t('replace','Redessiner','Redraw')],['add',t('add','Ajouter un cadre','Add box')]].filter(([key])=>!group.wall||key!=='pick').map(([key,label])=>
-        <button key={key} type="button" className={btn} disabled={key!=='pick'&&key!=='pan'&&!current} aria-pressed={mode===key} onClick={()=>{setTool(key);setHint('');}}>{label}</button>)}
+      {[...(group.wall?[['edit',t('editBox','Modifier','Edit')]]:[]),['pan',group.wall?t('scrollPlan','Déplacer le plan','Pan plan'):t('pan','Déplacer','Pan')],['pick',t('pick','Sélectionner','Select')],['replace',t('replace','Redessiner','Redraw')],['add',t('add','Ajouter un cadre','Add box')]].filter(([key])=>!group.wall||key!=='pick').map(([key,label])=>
+        <button key={key} type="button" className={btn} disabled={key!=='pick'&&key!=='pan'&&(!current||(key==='edit'&&!frames.length))} aria-pressed={mode===key} onClick={()=>{setTool(key);setHint('');}}>{label}</button>)}
       <button type="button" className={btn+' ml-auto'} onClick={()=>setZoom(zoom===3?1:zoom+1)}>{t('zoom','Zoom','Zoom')} ×{zoom}</button>
     </div>
     {mode==='pan'?<p className="text-xs text-white/75">{t('panHelp','Fais défiler le plan agrandi.','Scroll the enlarged plan.')}</p>:mode==='pick'?<p className="text-xs text-white/75">{t('pickHelp','Clique sur un objet ou encadre les centres de plusieurs objets pour les ajouter.','Click an object or drag around several object centers to add them.')}</p>:
       <div className="flex flex-wrap gap-2">
-        <select className={field+' flex-1'} value={current.id} aria-label={t('target','Élément à cadrer','Target item')} onChange={e=>setTarget(e.target.value)}>
+        <select className={field+' flex-1'} value={current.id} aria-label={t('target','Élément à cadrer','Target item')} onChange={e=>{setTarget(e.target.value);setBoxIndex(0);if(group.wall)setTool('edit');}}>
           {selected.map(row=><option key={row.id} value={row.id} className="bg-zinc-900">{positions.get(row.id)} · {row.name}</option>)}
         </select>
-        <button className={btn} type="button" disabled={!group.boxes[current.id]} onClick={()=>updateBoxes(null)}>{t('reset','Cadre initial','Original box')}</button>
-        {boxesFor(group,current).length>1&&<button type="button" className={btn} onClick={()=>updateBoxes(boxesFor(group,current).slice(0,-1))}>{t('undoBox','Retirer le dernier cadre','Remove last box')}</button>}
+        {group.wall?<button className={btn+' text-red-200'} type="button" disabled={!frames.length} onClick={()=>removeFrame(activeIndex)}>{t('eraseBox','Effacer le cadre','Delete box')}</button>:
+        <button className={btn} type="button" disabled={!group.boxes[current.id]} onClick={()=>updateBoxes(null)}>{t('reset','Cadre initial','Original box')}</button>}
+        {!group.wall&&frames.length>1&&<button type="button" className={btn} onClick={()=>updateBoxes(boxesFor(group,current).slice(0,-1))}>{t('undoBox','Retirer le dernier cadre','Remove last box')}</button>}
       </div>}
+    {group.wall&&current&&mode!=='pan'&&<p className="text-sm text-teal-100">
+      {mode==='edit'?t('moveHint','Glisse un cadre pour le déplacer ou tire un coin pour changer sa taille. Le × efface uniquement ce cadre.','Drag a box to move it or pull a corner to resize it. × removes only that box.'):
+        t('drawHint','Trace le cadre sur le plan pour','Draw a box on the plan for')+' '+current.name}
+    </p>}
     <div className="max-h-[60vh] overflow-auto rounded bg-black">
-      <div className={'relative select-none '+(mode==='pan'?'touch-auto':'cursor-crosshair touch-none')} style={{width:zoom*100+'%'}}
-        onPointerDown={e=>{if(mode==='pan'||!e.isPrimary||e.button!==0)return;e.currentTarget.setPointerCapture(e.pointerId);draw({start:point(e),end:point(e)});}}
+      <div className={'relative select-none '+(mode==='pan'?'touch-auto':mode==='edit'?'touch-none':'cursor-crosshair touch-none')} style={{width:zoom*100+'%'}}
+        onPointerDown={start}
         onPointerMove={e=>{if(drawing&&e.isPrimary)draw({...drawing,end:point(e)});}}
         onPointerCancel={()=>draw(null)} onPointerUp={e=>{if(e.isPrimary)finish(e);}}>
         <img src={group.source} alt={t('map','Plan de placement','Placement plan')} draggable={false} className="pointer-events-none block h-auto w-full"/>
-        {(group.wall?selected:rows).map(row=>boxesFor(group,row).map((box,i)=>{
+        {group.wall?<SetWallBoxes rows={selected} boxes={group.boxes} active={current?.id} index={activeIndex}
+          remove={removeFrame} {...{positions,mode,drawing,frame,t}}/>:rows.map(row=>boxesFor(group,row).map((box,i)=>{
           const number=positions.get(row.id);
           return <div key={row.id+i} style={frame(box)} className={'pointer-events-none absolute border '+(number?'border-teal-300 bg-teal-300/10':'border-white/35')+(mode!=='pick'&&row===current?' ring-2 ring-white':'')}>
             {number&&<span className="absolute left-0 top-0 rounded-sm bg-[#092d32] px-1 text-xs font-bold text-white">{number}</span>}
           </div>;
         }))}
-        {drawing&&<div className="pointer-events-none absolute border-2 border-white bg-white/15" style={frame(groupBox(drawing.start,drawing.end))}/>}
+        {drawing&&!drawing.handle&&<div className="pointer-events-none absolute border-2 border-white bg-white/15" style={frame(groupBox(drawing.start,drawing.end))}/>}
       </div>
     </div>
     {hint&&<p role="status" className="text-xs text-teal-200">{hint}</p>}
