@@ -20,6 +20,10 @@ export function confirmedReferences(expected,returned) {
 
 const same=(a,b)=>JSON.stringify(stable(a))===JSON.stringify(stable(b));
 
+export function confirmedConstruction(variants,sheet){
+  return ['Left','Right','Reverse'].every(label=>same(variants[label]?.construction,sheet?.view_variants?.[label]?.construction));
+}
+
 export function confirmedGroups(groups,sheet){
   return Array.isArray(sheet?.reference_groups)&&same(groups,sheet.reference_groups);
 }

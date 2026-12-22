@@ -79,11 +79,11 @@ export function suggestGroups(rows,source,labels){
 }
 
 export function groupInstructions(group,zones,t){
-  const lines=[t('preserve','Conserve le cadrage, la perspective, les proportions, les orientations, la lumière et tous les éléments hors des zones indiquées. Ne reproduis ni chiffres, ni cadres, ni lettres.','Preserve framing, perspective, proportions, orientations, lighting and everything outside the indicated zones. Do not render numbers, boxes or letters.')];
+  const lines=[group.wall?t('placeWall','Place chaque référence dans sa zone numérotée.','Place each reference in its numbered zone.'):t('preserve','Conserve le cadrage, la perspective, les proportions, les orientations, la lumière et tous les éléments hors des zones indiquées. Ne reproduis ni chiffres, ni cadres, ni lettres.','Preserve framing, perspective, proportions, orientations, lighting and everything outside the indicated zones. Do not render numbers, boxes or letters.')];
   for(const zone of zones){
     const row=zone.rows[0],texture=row.profile?.type==='texture';
     const names=zone.rows.map(r=>r.name).join(', ');
-    const action=texture?t('cover','Applique la texture','Apply texture'):t('use','Remplace les éléments indiqués par la référence','Replace the marked items with reference');
+    const action=texture?t('cover','Applique la texture','Apply texture'):group.wall?t('insert','Place la référence','Place reference'):t('use','Remplace les éléments indiqués par la référence','Replace the marked items with reference');
     const axes={free:t('free','libre','free'),none:t('none','aucun','none'),horizontal:'horizontal',vertical:'vertical',both:t('both','deux axes','both axes')};
     const settings=texture?[row.profile.scale,t('dir','Sens','Direction')+' '+axes[row.profile.direction],t('seams','Raccords','Repeat')+' '+axes[row.profile.repeat]].filter(Boolean).join(' · '):'';
     lines.push(['Zone '+zone.number+' — '+action+' '+zone.code+' ('+names+').',settings,group.directions[row.id]].filter(Boolean).join(' '));

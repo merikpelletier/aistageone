@@ -11,14 +11,14 @@ const primary='inline-flex min-h-10 items-center justify-center gap-2 rounded bg
 const field='block w-full min-w-0 rounded border border-white/20 bg-black/40 p-2 text-sm text-white';
 
 function Placement({group,rows,zones,patch,t}){
-  const [tool,setTool]=useState('pick');
+  const [tool,setTool]=useState(group.wall?'replace':'pick');
   const [target,setTarget]=useState('');
   const [drawing,draw]=useState(null);
   const [zoom,setZoom]=useState(1);
   const [hint,setHint]=useState('');
   const selected=rows.filter(r=>group.ids.includes(r.id));
   const current=selected.find(r=>r.id===target)||selected[0];
-  const mode=current||tool==='pan'?tool:'pick';
+  const mode=current||tool==='pan'?tool:group.wall?'pan':'pick';
   const positions=new Map(zones.flatMap(z=>z.rows.map(row=>[row.id,z.number])));
   const point=e=>{
     const rect=e.currentTarget.getBoundingClientRect();
@@ -58,7 +58,7 @@ function Placement({group,rows,zones,patch,t}){
   const frame=([l,y,r,b])=>({left:l/10+'%',top:y/10+'%',width:(r-l)/10+'%',height:(b-y)/10+'%'});
   return <div className="min-w-0 space-y-2">
     <div className="flex flex-wrap items-center gap-2">
-      {[['pan',t('pan','Déplacer','Pan')],['pick',t('pick','Sélectionner','Select')],['replace',t('replace','Redessiner','Redraw')],['add',t('add','Ajouter un cadre','Add box')]].map(([key,label])=>
+      {[['pan',t('pan','Déplacer','Pan')],['pick',t('pick','Sélectionner','Select')],['replace',t('replace','Redessiner','Redraw')],['add',t('add','Ajouter un cadre','Add box')]].filter(([key])=>!group.wall||key!=='pick').map(([key,label])=>
         <button key={key} type="button" className={btn} disabled={key!=='pick'&&key!=='pan'&&!current} aria-pressed={mode===key} onClick={()=>{setTool(key);setHint('');}}>{label}</button>)}
       <button type="button" className={btn+' ml-auto'} onClick={()=>setZoom(zoom===3?1:zoom+1)}>{t('zoom','Zoom','Zoom')} ×{zoom}</button>
     </div>
@@ -76,7 +76,7 @@ function Placement({group,rows,zones,patch,t}){
         onPointerMove={e=>{if(drawing&&e.isPrimary)draw({...drawing,end:point(e)});}}
         onPointerCancel={()=>draw(null)} onPointerUp={e=>{if(e.isPrimary)finish(e);}}>
         <img src={group.source} alt={t('map','Plan de placement','Placement plan')} draggable={false} className="pointer-events-none block h-auto w-full"/>
-        {rows.map(row=>boxesFor(group,row).map((box,i)=>{
+        {(group.wall?selected:rows).map(row=>boxesFor(group,row).map((box,i)=>{
           const number=positions.get(row.id);
           return <div key={row.id+i} style={frame(box)} className={'pointer-events-none absolute border '+(number?'border-teal-300 bg-teal-300/10':'border-white/35')+(mode!=='pick'&&row===current?' ring-2 ring-white':'')}>
             {number&&<span className="absolute left-0 top-0 rounded-sm bg-[#092d32] px-1 text-xs font-bold text-white">{number}</span>}
@@ -124,7 +124,7 @@ function Outputs({group,zones,t,onPass,dirty,onSave}){
     <div className="flex flex-wrap items-center gap-3">
       {dirty?<button type="button" className={btn} onClick={onSave}>{t('saveFirst','Enregistrer le décor avant la passe','Save set before the pass')}</button>:
         <button type="button" className={primary} onClick={()=>onPass({group,zones,guides:output.guides,instructions:groupInstructions(group,zones,t)})}>
-          {t('apply','Appliquer au décor maître','Apply to master set')}
+          {group.wall?t('reviewWall','Vérifier la passe du mur','Review wall pass'):t('apply','Appliquer au décor maître','Apply to master set')}
         </button>}
       <span className="text-xs text-white/70">{t('priceHint','Le prix sera affiché avant toute génération.','The price will be shown before generation.')}</span>
     </div>
@@ -174,7 +174,7 @@ function Views({zone,group,patch,t}){
   </div>;
 }
 
-function Editor({group,groups,rows,onChange,t,onPass,dirty,onSave}){
+export function Editor({group,groups,rows,onChange,t,onPass,dirty,onSave}){
   const [preview,setPreview]=useState(false);
   const [filter,setFilter]=useState('');
   const patch=values=>{
@@ -193,12 +193,12 @@ function Editor({group,groups,rows,onChange,t,onPass,dirty,onSave}){
     onChange(next);
   }
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center gap-2">
+    {!group.wall&&<div className="flex flex-wrap items-center gap-2">
       <input className={field+' flex-1 basis-48'} aria-label={t('name','Nom du groupe','Group name')} maxLength={100} value={group.name} onChange={e=>patch({name:e.target.value})}/>
       <button type="button" className={btn} disabled={!position} onClick={()=>reorder(-1)}>{t('earlier','← Avant','← Earlier')}</button>
       <button type="button" className={btn} disabled={position===groups.length-1} onClick={()=>reorder(1)}>{t('later','Après →','Later →')}</button>
       <button type="button" className={btn+' text-red-200'} onClick={()=>{if(window.confirm(t('confirm','Supprimer ce groupe en conservant toutes les fiches ?','Delete this group and keep all cards?')))onChange(groups.filter(g=>g.id!==group.id));}}>{t('delete','Supprimer le groupe','Delete group')}</button>
-    </div>
+    </div>}
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(17rem,1fr)]">
       <Placement {...{group,rows,zones,patch,t}}/>
       <div className="min-w-0 space-y-2">
@@ -221,9 +221,9 @@ function Editor({group,groups,rows,onChange,t,onPass,dirty,onSave}){
     {!!needs.length&&<p role="alert" className="text-orange-200">{t('needs','Cadre à tracer pour','Draw a box for')} {needs.join(', ')}</p>}
     <h4 className="text-sm font-semibold text-teal-200">{group.ids.length} {t('items','éléments','items')} · {zones.length} {t('refs','références','references')}</h4>
     {!!zones.length&&<>
-      <p className="text-sm text-white/75">{t('views','Choisis les vues utiles à ce groupe. Vérifie les découpes et les numéros avant l’assemblage.','Choose views for this group. Check the crops and numbers before assembly.')}</p>
+      <p className="text-sm text-white/75">{group.wall?t('wallViews','Choisis les vues à montrer pour cette étape.','Choose the views for this stage.'):t('views','Choisis les vues utiles à ce groupe. Vérifie les découpes et les numéros avant l’assemblage.','Choose views for this group. Check the crops and numbers before assembly.')}</p>
       <div className="grid items-start gap-3 lg:grid-cols-2">{zones.map(z=><Views key={z.rows[0].id} zone={z} {...{group,patch,t}}/>)}</div>
-      <label className="block text-sm">{t('notes','Consignes du groupe','Group instructions')}
+      <label className="block text-sm">{group.wall?t('stageNotes','Consignes de cette étape','Stage instructions'):t('notes','Consignes du groupe','Group instructions')}
         <textarea rows={2} className={field+' mt-1'} value={group.notes} onChange={e=>patch({notes:e.target.value})}/>
       </label>
       <details className="rounded bg-black/30 p-3 text-sm">

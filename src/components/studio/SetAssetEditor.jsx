@@ -1,3 +1,6 @@
+import SetWallBuilder from './SetWallBuilder';
+import {approveWall,wallSlotsByLabel} from '@/lib/setWallPass';
+import {confirmedConstruction} from '@/lib/setReferenceSave';
 import {extraSlots,roles as IMAGE_ROLES,addSetImage,savedViews} from '@/lib/setWalls';
 import SetColorDialog from './SetColorDialog';
 import SetMasterPass from './SetMasterPass';
@@ -172,6 +175,12 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   const [referenceSheet, setReferenceSheet] = useState(asset?.reference_sheet || null);
   const [detectedElements, setDetectedElements] = useState(()=>
     Array.isArray(asset?.reference_sheet?.pending_elements)?asset.reference_sheet.pending_elements:[]);
+  const builderRef=useRef(null);
+  const [wallLabel,setWallLabel]=useState('');
+  const showBuilder=label=>{
+    setWallLabel(label);
+    requestAnimationFrame(()=>builderRef.current?.scrollIntoView({block:'start'}));
+  };
   const savedSection=useRef(null);
   const [saveError,setSaveError]=useState('');
   const [analyzing,setAnalyzing] = useState(false);
@@ -609,7 +618,8 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   };
 
   const openPass=session=>{
-    if(hasEdits||!projectId||baseline.current?.images?.[0]!==session.group.source){
+    if(hasEdits||!projectId||baseline.current?.images?.[0]!==heroImage||
+      (session.wall?(baseline.current.images[wallSlotsByLabel[session.wall.label]]||null)!==session.wall.current:heroImage!==session.group.source)){
       toast.error(t('setdesigner.pass.saveFirst',{fr:'Enregistre le décor avant cette passe.',en:'Save the set before this pass.'}));
       return;
     }
@@ -629,12 +639,17 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
 
   const approvePass=pass=>{
     if(passSession.revision!==baseline.current?.updated_date||hasEdits||saving||viewBusy)throw Error(conflict);
+    if(passSession.wall){
+      const next=approveWall(images,viewVariants,passSession.wall,pass);
+      if(!next)throw Error(conflict);
+      return handleSave(null,null,next);
+    }
     const next=nextMaster(images,{...referenceSheet,view_variants:viewVariants},pass);
     if(!next)throw Error(conflict);
     return handleSave(next.sheet,next.images);
   };
 
-  const handleSave = async (newSheet = null,masterImages = null) => {
+  const handleSave = async (newSheet = null,masterImages = null,wallUpdate = null) => {
     request.current++;
     setSaveError('');
     setSaving(true);
@@ -644,9 +659,9 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         name: name.trim(),
         description: description.trim(),
         tags,
-        images:masterImages??images,
+        images:wallUpdate?.images??masterImages??images,
         composition_elements: compositionElements,
-        reference_sheet: { ...(newSheet ?? referenceSheet ?? {}), views:savedViews(masterImages??images), ...(groupDraft!==null?{reference_groups:groupDraft}:{}), view_variants: masterImages?newSheet.view_variants:viewVariants, zone_shots: zoneShots },
+        reference_sheet: { ...(newSheet ?? referenceSheet ?? {}), views:savedViews(wallUpdate?.images??masterImages??images), ...(groupDraft!==null?{reference_groups:groupDraft}:{}), view_variants: masterImages?newSheet.view_variants:(wallUpdate?.variants??viewVariants), zone_shots: zoneShots },
         updated_date: new Date().toISOString(),
       };
 
@@ -669,6 +684,15 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         setProjectId(data.id);
       }
 
+      if((layoutDirty||wallUpdate)&&!confirmedConstruction(wallUpdate?.variants??viewVariants,saved.reference_sheet))throw Error(conflict);
+      if(wallUpdate){
+        const url=wallUpdate.images[wallUpdate.index];
+        if(saved.images?.[0]!==images[0]||saved.images?.[wallUpdate.index]!==url||
+          saved.reference_sheet?.view_variants?.[passSession.wall.label]?.passes?.at(-1)?.url!==url)throw Error(conflict);
+        setImages(saved.images);
+        setViewVariants(saved.reference_sheet.view_variants);
+        setReferenceSheet(saved.reference_sheet);
+      }
       if(masterImages&&(saved.images?.[0]!==masterImages[0]||
         !confirmedGroups(newSheet.reference_groups,saved.reference_sheet)||
         saved.reference_sheet?.master_passes?.at(-1)?.url!==masterImages[0]))throw Error(conflict);
@@ -784,7 +808,21 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
           {heroImage&&<SetGroups onPass={openPass} history={referenceSheet?.master_passes} source={heroImage} items={savedReferenceDraft}
             groups={groupDraft??referenceSheet?.reference_groups??[]} onChange={setGroupDraft}
             dirty={hasEdits||baseline.current?.images?.[0]!==heroImage} onSave={saveProject} disabled={viewBusy||saving||extracting||analyzing||!!referenceUploadingId}/>}
-          <SetGeneratorPanel saving={saving} onLayoutChange={changeWallLayout} onBusy={setViewBusy} guides={boardGuides(referenceSheet,heroImage)} continuity={continuity} name={name} description={description} setDescription={setDescription} images={images} setImages={setImages} viewVariants={viewVariants} setViewVariants={setViewVariants} onDownload={downloadImage} onVault={setVaultSaveUrl} onRemove={removeImage} compositionElements={compositionElements} />
+          <SetGeneratorPanel onBuildWall={showBuilder} library={savedReferenceDraft} saving={saving} onLayoutChange={changeWallLayout} onBusy={setViewBusy} guides={boardGuides(referenceSheet,heroImage)} continuity={continuity} name={name} description={description} setDescription={setDescription} images={images} setImages={setImages} viewVariants={viewVariants} setViewVariants={setViewVariants} onDownload={downloadImage} onVault={setVaultSaveUrl} onRemove={removeImage} compositionElements={compositionElements} />
+          {wallLabel&&heroImage&&<div className="scroll-mt-20" ref={builderRef}>
+            <SetWallBuilder key={wallLabel} label={wallLabel} images={images} variant={viewVariants[wallLabel]}
+              items={savedReferenceDraft} composition={compositionElements}
+              groups={(groupDraft??referenceSheet?.reference_groups??[]).filter(g=>g.source===heroImage)}
+              onChange={construction=>{
+                setViewVariants(prev=>({...prev,[wallLabel]:{...prev[wallLabel],construction}}));
+                setLayoutDirty(true);
+              }}
+              onClose={()=>setWallLabel('')} onPass={openPass} onSave={saveProject}
+              onLibrary={()=>savedSection.current?.scrollIntoView({block:'start'})}
+              disabled={viewBusy||saving||extracting||analyzing||!!referenceUploadingId||newReferenceGenerating||newReferenceUploading}
+              dirty={hasEdits||!projectId||baseline.current?.images?.[0]!==heroImage||
+                (baseline.current?.images?.[wallSlotsByLabel[wallLabel]]||null)!==(images[wallSlotsByLabel[wallLabel]]||null)}/>
+          </div>}
 
           <details key={heroImage ? 'master-ready' : 'master-empty'} defaultOpen={!heroImage} className="border border-white/10 bg-[#17191d]">
             <summary className="cursor-pointer p-4 text-sm font-black uppercase tracking-wider text-[#23c7be]">{t('setdesigner.details.heading', 'Master Set Details & Creative Direction')} — {heroImage ? t('setdesigner.details.expand', 'Expand to edit') : t('setdesigner.details.required', 'Required for creation')}</summary>
@@ -967,7 +1005,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                 {t("setdesigner.editor.sheet.add_selected",{fr:'Ajouter les références sélectionnées',en:'Add Selected References'})}
               </button>
             </div>}
-            {referenceSheet && <div ref={savedSection} className="mt-4 space-y-3 border-t border-white/10 pt-4">
+            {(referenceSheet||heroImage) && <div ref={savedSection} className="scroll-mt-20 mt-4 space-y-3 border-t border-white/10 pt-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold text-white/70" >{t("setdesigner.editor.sheet.saved","Saved Reference Sheet")} · {savedReferenceDraft.length} {t("setdesigner.editor.sheet.objects","objects")}</p>
@@ -979,6 +1017,9 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
                 </button>
               </div>
               <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
+                {wallLabel&&<button type="button" className="text-sm text-teal-200 underline" onClick={()=>showBuilder(wallLabel)}>
+                  {t('setdesigner.walls.return',{fr:'Retour au plan du mur',en:'Back to wall plan'})}
+                </button>}
                 <span className="mr-2 text-xs font-semibold text-white/65">{t("setdesigner.editor.sheet.add_reference","Add Reference")}</span>
                 <label className="cursor-pointer border border-white/20 px-3 py-2 text-xs text-white hover:bg-white/10">
                   {newReferenceUploading ? t("setdesigner.editor.sheet.uploading","Uploading…") : t("setdesigner.editor.sheet.upload","Upload")}

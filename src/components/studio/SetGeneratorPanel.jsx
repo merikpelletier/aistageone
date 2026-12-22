@@ -54,7 +54,7 @@ const EditableImage = ({ editing, label, url, box, onStart, onMove, onEnd, onCan
   </div>
 );
 
-export default function SetGeneratorPanel({ onBusy, onLayoutChange, saving, guides = [], continuity = '', name, description, setDescription, images, setImages, viewVariants = {}, setViewVariants, onDownload, onVault, onRemove, compositionElements = [] }) {
+export default function SetGeneratorPanel({ onBuildWall, library, onBusy, onLayoutChange, saving, guides = [], continuity = '', name, description, setDescription, images, setImages, viewVariants = {}, setViewVariants, onDownload, onVault, onRemove, compositionElements = [] }) {
   const t = useStudioTranslation();
   const tx=(key,fr,en)=>t('setdesigner.walls.'+key,{fr,en});
   const [mode, setMode] = useState(images?.filter(Boolean).length ? 'reference' : 'scratch');
@@ -119,7 +119,7 @@ export default function SetGeneratorPanel({ onBusy, onLayoutChange, saving, guid
   const compositionRefs = (compositionElements || []).map(item => item?.image_url).filter(Boolean);
   const viewPlan=planSetInputs([heroImage,...compositionRefs,...guides.map(item=>item.image_url)]);
   const viewInput=viewReferences(heroImage,compositionRefs,guides,viewPlan.locations);
-  const inventory=wallInventory(guides,compositionElements);
+  const inventory=wallInventory(library||guides,compositionElements);
   const walls=Object.fromEntries(VIEW_SPECS.map(([,label])=>{
     const layout=viewVariants[label]?.layout;
     const {rows,invalid}=resolveWall(inventory,layout||[]);
@@ -513,6 +513,10 @@ export default function SetGeneratorPanel({ onBusy, onLayoutChange, saving, guid
                 <button type="button" onClick={()=>onVault(url)}>{tx('vault','Voûte','Vault')}</button>
                 {!night&&<button type="button" disabled={!!generating} className="ml-auto text-red-200" onClick={()=>onRemove(index)}>{tx('remove','Retirer','Remove')}</button>}
               </div>}
+              {!night&&index!==0&&onBuildWall&&<button type="button" disabled={saving||!!generating} onClick={()=>onBuildWall(label)}
+                className="w-full rounded border border-teal-300/40 px-3 py-2 text-sm font-semibold text-teal-200 disabled:opacity-40">
+                {tx('buildStages','Construire par étapes','Build in stages')}
+              </button>}
               {!night&&index!==0&&(inventory.size>0||walls[label].layout)&&<>
                 <SetWallLayout tx={tx} label={label} inventory={inventory} {...walls[label]}
                   disabled={saving||!!generating} onChange={layout=>onLayoutChange(label,layout)}/>

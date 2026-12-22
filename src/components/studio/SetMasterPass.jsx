@@ -1,3 +1,4 @@
+import {wallPassInput} from '@/lib/setWallPass';
 import SetColorDialog from './SetColorDialog';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -33,7 +34,7 @@ function Photo({url,label,onLoad,onError}){
 export default function SetMasterPass({session,onApprove,onClose,saveError}){
   const translate=useStudioTranslation();
   const t=(key,fr,en)=>translate('setdesigner.pass.'+key,{fr,en});
-  const {group,zones,guides,instructions,original}=session;
+  const {group,zones,guides,instructions,original,wall}=session;
   const dialog=useRef(null),lock=useRef(false);
   const [ratio,setRatio]=useState('');
   const [extra,setExtra]=useState('');
@@ -50,7 +51,7 @@ export default function SetMasterPass({session,onApprove,onClose,saveError}){
   const result=results[index];
   const after=local?.url||grade?.url||result?.url;
   useEffect(()=>()=>{if(grade)URL.revokeObjectURL(grade.url);},[grade]);
-  const input=ratio?passInput(group,zones,instructions,ratio,extra):null;
+  const input=!ratio?null:wall?wallPassInput(wall,group,zones,ratio,extra):passInput(group,zones,instructions,ratio,extra);
   const core=base44.integrations.Core;
   const failLoad=()=>setError(t('unreadable','Image indisponible. Vérifie le lien avant de continuer.','Image unavailable. Check the link before continuing.'));
   useLayoutEffect(()=>{
@@ -67,7 +68,7 @@ export default function SetMasterPass({session,onApprove,onClose,saveError}){
     return ()=>window.removeEventListener('beforeunload',warn);
   },[busy,results.length]);
   const close=()=>{
-    if(!lock.current&&(!results.length||window.confirm(t('leave','Fermer sans appliquer de résultat au décor maître ?','Close without applying a result to the master?'))))onClose();
+    if(!lock.current&&(!results.length||window.confirm(wall?t('leaveWall','Fermer sans appliquer ce résultat au mur ?','Close without applying this result to the wall?'):t('leave','Fermer sans appliquer de résultat au décor maître ?','Close without applying a result to the master?'))))onClose();
   };
   async function perform(label,fn,message){
     if(lock.current)return;
@@ -117,14 +118,14 @@ export default function SetMasterPass({session,onApprove,onClose,saveError}){
     className="m-auto max-h-[94dvh] w-[96vw] max-w-6xl overflow-y-auto overscroll-contain rounded-xl border border-white/20 bg-[#17191d] text-white backdrop:bg-black/80">
     <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-white/15 bg-[#17191d] p-4">
       <div className="min-w-0">
-        <p className="text-xs font-bold uppercase tracking-wide text-teal-200">{t('title','Décor maître · Passe progressive','Master set · Progressive pass')}</p>
+        <p className="text-xs font-bold uppercase tracking-wide text-teal-200">{wall?t('wallTitle','Mur · Passe progressive','Wall · Progressive pass'):t('title','Décor maître · Passe progressive','Master set · Progressive pass')}</p>
         <h2 className="break-words text-xl font-semibold">{group.name}</h2>
       </div>
       <button type="button" disabled={!!busy} onClick={close} aria-label={t('close','Fermer','Close')}><X/></button>
     </header>
     <div className="space-y-4 p-4">
       <div className={'grid items-start gap-3 '+(result?'md:grid-cols-2':'md:grid-cols-3')}>
-        <Photo label={showOriginal?t('original','Original','Original'):t('before','Maître actuel','Current master')}
+        <Photo label={showOriginal?t('original','Original','Original'):wall?wall.fresh?t('style','Maître de référence','Reference master'):t('wallBefore','Mur actuel','Current wall'):t('before','Maître actuel','Current master')}
           url={showOriginal?original:group.source} onError={failLoad}
           onLoad={e=>{if(!showOriginal)setRatio(masterRatio(e.target.naturalWidth,e.target.naturalHeight));}}/>
         {result?<Photo key={after} label={t('after','Résultat','Result')+' '+(index+1)} url={after}
@@ -156,13 +157,13 @@ export default function SetMasterPass({session,onApprove,onClose,saveError}){
         </div>
         {colorOpen&&<SetColorDialog source={result.url} original={original} initial={grade?.settings}
           onApply={applyColor} onClose={()=>setColorOpen(false)}/>}
-        <label className="flex items-start gap-2 text-sm">
+        {!wall?.fresh&&<label className="flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-1 accent-teal-400" checked={!!local} disabled={!!busy||loaded!==after}
             onChange={()=>local?setLocal(null):restrict()}/>
-          {t('limit','Conserver les pixels du maître hors des cadres. Vérifie les raccords et les objets qui dépassent.','Keep the master pixels outside the boxes. Check seams and objects extending beyond them.')}
-        </label>
+          {wall?t('limitWall','Conserver les pixels du mur hors des cadres. Vérifie les raccords.','Keep wall pixels outside the boxes. Check seams.'):t('limit','Conserver les pixels du maître hors des cadres. Vérifie les raccords et les objets qui dépassent.','Keep the master pixels outside the boxes. Check seams and objects extending beyond them.')}
+        </label>}
         <button type="button" className={primary} disabled={!!busy||loaded!==after} onClick={approve}>
-          {t('approve','Valider et enregistrer comme maître','Approve and save as master')}
+          {wall?t('approveWall','Valider et enregistrer ce mur','Approve and save this wall'):t('approve','Valider et enregistrer comme maître','Approve and save as master')}
         </button>
         <p className="text-xs text-white/70">{t('next','Le résultat validé deviendra la base de la passe suivante. Les autres angles resteront inchangés.','The approved result becomes the base for the next pass. Other camera angles remain unchanged.')}</p>
       </>}
@@ -173,7 +174,7 @@ export default function SetMasterPass({session,onApprove,onClose,saveError}){
       <label className="block text-sm">{t('extra','Précisions pour le prochain essai','Notes for the next attempt')}
         <textarea className="mt-1 block w-full rounded border border-white/20 bg-black/40 p-2" disabled={!!busy} rows={2} maxLength={1200} value={extra} onChange={e=>setExtra(e.target.value)}/>
       </label>
-      <p className="text-sm text-white/80">{t('cost','Chaque génération réussie est facturée, même si tu ne la valides pas. Chaque essai repart du maître actuel.','Each successful generation is billed even if you discard it. Each attempt starts from the current master.')}</p>
+      <p className="text-sm text-white/80">{wall?t('costWall','Chaque génération réussie est facturée. Les essais utilisent la même base jusqu’à validation.','Each successful generation is billed. Attempts use the same base until approval.'):t('cost','Chaque génération réussie est facturée, même si tu ne la valides pas. Chaque essai repart du maître actuel.','Each successful generation is billed even if you discard it. Each attempt starts from the current master.')}</p>
       {input&&<Quote key={input.prompt+ratio} input={input} t={t} retry={!!result} busy={!!busy} run={generate}/>}
       {busy&&<p role="status" className="text-teal-200">{busy}</p>}
       {(error||saveError)&&<p role="alert" className="break-words text-red-200">{error} {saveError}</p>}
