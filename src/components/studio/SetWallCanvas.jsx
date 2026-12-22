@@ -146,7 +146,7 @@ export default function SetWallCanvas({geometry,group,rows,patch,t,onPass,dirty,
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <div className="min-w-0 space-y-3">
         <Placement rows={layers} {...{group,zones,patch,t}} visual={{target,select,drop:insert,clean,
-          render:drawing=><><Scene {...{layers,group,drawing,canvas}} base={loaded?.base} art={loaded?.art} label={t('mock','Maquette du mur','Wall mockup')}/>
+          render:drawing=><><Scene {...{layers,group,drawing,canvas}} key={group.source} base={ready?loaded.base:null} art={ready?loaded.art:null} label={t('mock','Maquette du mur','Wall mockup')}/>
             {!clean&&geometry&&<WallGuides geometry={geometry}/>}</>}}/>
         {!layers.length&&<p className="text-sm text-teal-100">{t('startWall','Choisis une fiche dans la bibliothèque ou crée une zone à décrire.','Choose a card from the library or describe a new zone.')}</p>}
         {!ready&&!error&&<p role="status">{t('loadingArt','Préparation des images…','Preparing images…')}</p>}

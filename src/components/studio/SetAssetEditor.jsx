@@ -220,7 +220,13 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
     setViewVariants(current=>({...current,[label]:{...current[label],layout}}));
     setLayoutDirty(true);
   };
-  const hasEdits=geometryDraft!==null||materialBusy||materialDraft!==null||layoutDirty||referencesDirty||groupDraft!==null;
+  const baseline=useRef(asset);
+  const wallDirty=['Left','Right','Reverse'].some(label=>{
+    const index=wallSlotsByLabel[label];
+    return (images[index]||null)!==(baseline.current?.images?.[index]||null)||
+      viewVariants[label]?.night!==baseline.current?.reference_sheet?.view_variants?.[label]?.night;
+  });
+  const hasEdits=wallDirty||geometryDraft!==null||materialBusy||materialDraft!==null||layoutDirty||referencesDirty||groupDraft!==null;
   React.useEffect(()=>{
     if(!hasEdits)return;
     const warn=event=>{event.preventDefault();event.returnValue='';};
@@ -266,7 +272,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
   const [cropSource, setCropSource] = useState(null);
   const [vaultSaveUrl, setVaultSaveUrl] = useState(null);
 
-  const baseline=useRef(asset);
+
   const request=useRef(0);
   const latest=useRef(null);
   latest.current={passSession,savedReferenceDraft,detectedElements,referencesDirty,saving,extracting};
@@ -701,6 +707,11 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         setProjectId(data.id);
       }
 
+      if(wallDirty&&['Left','Right','Reverse'].some(label=>{
+        const i=wallSlotsByLabel[label];
+        return (saved.images?.[i]||null)!==(payload.images[i]||null)||
+          saved.reference_sheet?.view_variants?.[label]?.night!==payload.reference_sheet.view_variants[label]?.night;
+      }))throw Error(conflict);
       if(geometryDraft!==null&&!confirmedGeometry(geometry,saved.reference_sheet))throw Error(conflict);
       if(materialDraft!==null&&!confirmedMaterials(materials,saved.reference_sheet))throw Error(conflict);
       if((layoutDirty||wallUpdate)&&!confirmedConstruction(wallUpdate?.variants??viewVariants,saved.reference_sheet))throw Error(conflict);
@@ -840,9 +851,9 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
           {heroImage&&<SetGroups onPass={openPass} history={referenceSheet?.master_passes} source={heroImage} items={savedReferenceDraft}
             groups={groupDraft??referenceSheet?.reference_groups??[]} onChange={setGroupDraft}
             dirty={hasEdits||baseline.current?.images?.[0]!==heroImage} onSave={saveProject} disabled={viewBusy||saving||extracting||analyzing||!!referenceUploadingId}/>}
-          <SetGeneratorPanel geometry={geometry} materialsFor={materialsFor} materialBusy={materialBusy} onBuildWall={showBuilder} library={savedReferenceDraft} saving={saving} onLayoutChange={changeWallLayout} onBusy={setViewBusy} inventoryFor={inventoryFor} name={name} description={description} setDescription={setDescription} images={images} setImages={setImages} viewVariants={viewVariants} setViewVariants={setViewVariants} onDownload={downloadImage} onVault={setVaultSaveUrl} onRemove={removeImage} compositionElements={compositionElements} />
-          {wallLabel&&heroImage&&<div className="scroll-mt-20" ref={builderRef}>
-            <SetWallBuilder geometry={geometry} key={wallLabel} label={wallLabel} images={images} variant={viewVariants[wallLabel]}
+          <SetGeneratorPanel builderLabel={wallLabel} geometry={geometry} materialsFor={materialsFor} materialBusy={materialBusy} onBuildWall={showBuilder} library={savedReferenceDraft} saving={saving} onLayoutChange={changeWallLayout} onBusy={setViewBusy} inventoryFor={inventoryFor} name={name} description={description} setDescription={setDescription} images={images} setImages={setImages} viewVariants={viewVariants} setViewVariants={setViewVariants} onDownload={downloadImage} onVault={setVaultSaveUrl} onRemove={removeImage} compositionElements={compositionElements}>
+          {edges=>wallLabel&&heroImage&&<div className="scroll-mt-20" ref={builderRef}>
+            <SetWallBuilder edges={edges} geometry={geometry} key={wallLabel} label={wallLabel} images={images} variant={viewVariants[wallLabel]}
               items={savedReferenceDraft} composition={compositionElements}
               groups={(groupDraft??referenceSheet?.reference_groups??[]).filter(g=>g.source===heroImage)}
               onChange={construction=>{
@@ -855,6 +866,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
               dirty={hasEdits||!projectId||baseline.current?.images?.[0]!==heroImage||
                 (baseline.current?.images?.[wallSlotsByLabel[wallLabel]]||null)!==(images[wallSlotsByLabel[wallLabel]]||null)}/>
           </div>}
+          </SetGeneratorPanel>
 
           <details key={heroImage ? 'master-ready' : 'master-empty'} defaultOpen={!heroImage} className="border border-white/10 bg-[#17191d]">
             <summary className="cursor-pointer p-4 text-sm font-black uppercase tracking-wider text-[#23c7be]">{t('setdesigner.details.heading', 'Master Set Details & Creative Direction')} — {heroImage ? t('setdesigner.details.expand', 'Expand to edit') : t('setdesigner.details.required', 'Required for creation')}</summary>
@@ -1126,7 +1138,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
           <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4">
             <p className="hidden text-xs text-white/35 sm:block">{name.trim() ? `${name.trim()} · ${referenceCount} ${t('setdesigner.editor.board.references', 'references')} · ${compositionElements.length} ${t('setdesigner.editor.board.elements_count', 'composition elements')}` : t('setdesigner.editor.name_required', 'Name your set to create it.')}</p>
             {saveError&&<p role="alert" className="text-sm text-red-200">{saveError}</p>}
-            <button onClick={saveProject} disabled={materialBusy || saving || analyzing || extracting || !!referenceUploadingId || !name.trim()} className="ml-auto min-w-[210px] border border-[#23c7be] bg-[#23c7be] px-5 py-3 text-sm font-black text-[#071211] transition hover:bg-[#35d8cf] disabled:border-white/10 disabled:bg-white/[0.05] disabled:text-white/30">
+            <button onClick={saveProject} disabled={viewBusy || materialBusy || saving || analyzing || extracting || !!referenceUploadingId || !name.trim()} className="ml-auto min-w-[210px] border border-[#23c7be] bg-[#23c7be] px-5 py-3 text-sm font-black text-[#071211] transition hover:bg-[#35d8cf] disabled:border-white/10 disabled:bg-white/[0.05] disabled:text-white/30">
               {saving ? t('setdesigner.editor.saving', 'Saving...') : t('setdesigner.editor.save', 'Save Set')}
             </button>
           </div>

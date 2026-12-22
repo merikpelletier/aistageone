@@ -1,3 +1,4 @@
+import {wallCrop,cropConstruction} from '@/lib/setWallCrop';
 import {elevation,validGeometry,edgeInstruction,compositeEdges} from '@/lib/setGeometry';
 import {materialPlan,materialPrompt} from '@/lib/setMaterials';
 import SetWallLayout from './SetWallLayout';
@@ -36,14 +37,14 @@ const buildHeroPrompt = (name, description, compositionElements = []) => `Create
 const buildViewPrompt = (name, description, instruction, compositionElements = []) => `${buildHeroPrompt(name, description, compositionElements)}\n\nCAMERA CONTINUITY TASK:\nThe supplied Hero image defines a real three-dimensional set. Treat it as a spatial reference, not as a composition to copy. Infer the room geometry, architecture, furniture placement, windows, doors, stairs, fixtures, materials and proportions from it.\n\n${instruction}\n\nNON-NEGOTIABLE CONTINUITY RULES:\n- This must be the exact SAME location and production set, never a redesign.\n- Preserve architecture, dimensions, materials, furniture, fixtures, windows, doors, stairs and object placement.\n- Preserve the visual identity and palette.\n- Preserve the SAME physical placement of all composition elements within the set. Their apparent position, scale, occlusion and visibility must change naturally according to the new camera angle.\n- Required composition elements must not be omitted or substituted.\n- For camera-angle views, physically relocate the virtual camera in the inferred 3D space. Do not fake a new angle by mirroring, cropping, zooming or making a small framing change.\n- EXCEPTION FOR LEFT AND RIGHT: these are orthogonal, straight-on side elevations, NOT cinematic camera angles; obey the requested flat wall-facing composition and avoid all three-quarter framing.\n- The new viewpoint must show correct parallax and reveal/occlude elements according to the new camera position.\n- No people, no added text.\n- 16:9 cinematic production reference image.`;
 
 const EditableImage = ({ editing, label, url, box, onStart, onMove, onEnd, onCancel, onClear, t }) => (
-  <div className="relative aspect-video overflow-hidden border border-white/15 bg-black select-none"
-    style={{ touchAction: editing&&url?'none':'auto', cursor: editing&&url?'crosshair':'default' }}
+  <div className="relative overflow-hidden border border-white/15 bg-black select-none"
+    style={{ aspectRatio:url?'auto':'16/9',touchAction: editing&&url?'none':'auto', cursor: editing&&url?'crosshair':'default' }}
     onPointerDown={event => editing && url && onStart(event, label)}
     onPointerMove={onMove}
     onPointerUp={onEnd}
     onPointerCancel={onCancel}
   >
-    {url ? <img src={url} alt={wallName(label,t)} draggable={false} className="h-full w-full object-contain pointer-events-none" /> :
+    {url ? <img src={url} alt={wallName(label,t)} draggable={false} key={url} className="block h-auto w-full pointer-events-none" /> :
       <div className="flex h-full items-center justify-center text-xs text-white/35">{t('setdesigner.walls.empty',{fr:'Aucune image',en:'No image yet'})}</div>}
     {editing && box && <div className="pointer-events-none absolute border-2 border-[#23c7be] bg-[#23c7be]/15"
       style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` }} />}
@@ -56,7 +57,7 @@ const EditableImage = ({ editing, label, url, box, onStart, onMove, onEnd, onCan
   </div>
 );
 
-export default function SetGeneratorPanel({ geometry={}, materialsFor=()=>[], materialBusy, onBuildWall, library, onBusy, onLayoutChange, saving, inventoryFor=()=>({guides:[],continuity:''}), name, description, setDescription, images, setImages, viewVariants = {}, setViewVariants, onDownload, onVault, onRemove, compositionElements = [] }) {
+export default function SetGeneratorPanel({ builderLabel,children,geometry={}, materialsFor=()=>[], materialBusy, onBuildWall, library, onBusy, onLayoutChange, saving, inventoryFor=()=>({guides:[],continuity:''}), name, description, setDescription, images, setImages, viewVariants = {}, setViewVariants, onDownload, onVault, onRemove, compositionElements = [] }) {
   const t = useStudioTranslation();
   const tx=(key,fr,en)=>t('setdesigner.walls.'+key,{fr,en});
   const [mode, setMode] = useState(images?.filter(Boolean).length ? 'reference' : 'scratch');
@@ -74,7 +75,9 @@ export default function SetGeneratorPanel({ geometry={}, materialsFor=()=>[], ma
     setDrawingRegion(current => current?.label === label ? null : current);
   };
   const [drawingRegion, setDrawingRegion] = useState(null);
-  const [editPreview, setEditPreview] = useState(null);
+  const [reviews,setReviews]=useState([]);
+  const editPreview=reviews[0];
+  const setEditPreview=entry=>setReviews(current=>entry?[...current,entry]:current.slice(1));
   const [activeTimes, setActiveTimes] = useState({});
   const timeFor = label => activeTimes[label] || 'day';
   const viewUrl = (label, index) => {
@@ -248,6 +251,25 @@ export default function SetGeneratorPanel({ geometry={}, materialsFor=()=>[], ma
     }
     return editRegions[label];
   };
+  const cutEdges=async(label,index,left,right)=>{
+    const before=images[index];
+    if(!before||saving||generating||(!left&&!right))return;
+    setGenerating(label);
+    try{
+      const original=await loadImage(before);
+      const crop=wallCrop(original.naturalWidth,left,right);
+      const canvas=document.createElement('canvas');
+      canvas.width=crop.kept;
+      canvas.height=original.naturalHeight;
+      canvas.getContext('2d').drawImage(original,-crop.x,0);
+      const file=new File([await toBlob(canvas)],'wall-crop.png',{type:'image/png'});
+      const {file_url:after}=await base44.integrations.Core.UploadFile({file,saveToVault:false});
+      if(!after||after===before)throw Error();
+      setEditPreview({label,index,time:'day',before,after,crop});
+    }catch{
+      toast.error(tx('cropFailed','Coupe impossible. Le mur reste intact.','Crop failed. The wall is unchanged.'));
+    }finally{setGenerating('');}
+  };
   const fixEdges=async(label,index,left,right)=>{
     const before=images[index];
     if(!before||!ready||(!left&&!right))return;
@@ -310,10 +332,28 @@ export default function SetGeneratorPanel({ geometry={}, materialsFor=()=>[], ma
   };
   const acceptEdit = () => {
     if (!editPreview) return;
+    const {label,index,before,time}=editPreview;
+    if((time==='night'?viewVariants[label]?.night:images[index])!==before){
+      toast.error(tx('staleView','La vue a changé. Aperçu abandonné.','The view changed. Preview discarded.'));
+      setEditPreview(null);
+      return;
+    }
+    chooseTime(label,time);
     if (editPreview.time === 'night') {
       setViewVariants(current=>updateWall(current,editPreview.label,'night',editPreview.after,editPreview.before));
     } else {
-      if(editPreview.index!==0)setViewVariants(current=>updateWall(current,editPreview.label,'day',editPreview.after,editPreview.before));
+      if(index!==0)setViewVariants(current=>{
+        const next=updateWall(current,label,'day',editPreview.after,before);
+        const construction=current[label]?.construction;
+        const wall=next[label];
+        if(construction&&before){
+          wall.previous=wall.previous.map(entry=>entry.url===before?{...entry,construction}:entry);
+        }
+        if(editPreview.crop)wall.construction=cropConstruction(construction,editPreview.crop);
+        else if(editPreview.restore)wall.construction={...editPreview.restore,base:'current'};
+        else if(construction)wall.construction={...construction,base:'current'};
+        return next;
+      });
       setImages(current => {
         const next = [...current];
         next[editPreview.index] = editPreview.after;
@@ -381,6 +421,10 @@ export default function SetGeneratorPanel({ geometry={}, materialsFor=()=>[], ma
         +continuity+pageInstructions(plan,compositionRefs)+viewInput.instruction)
       +materialPrompt(materials,plan.locations)+elevation(geometry,label,reverseType)+adjustmentInstruction(label);
     const url=await runGeneration(prompt,await prepare(plan));
+    if(images[index]){
+      setEditPreview({index,label,before:images[index],after:url,time:'day',whole:true});
+      return;
+    }
     setViewVariants(current=>updateWall(current,label,'day',url,images[index]));
     setImages(current=>{
       const next=[...current];
@@ -412,7 +456,7 @@ export default function SetGeneratorPanel({ geometry={}, materialsFor=()=>[], ma
         setGenerating(label);
         await renderWall(index,label,instruction);
       }
-      toast.success(tx('done','Les trois vues sont prêtes. Enregistre le décor.','All three views are ready. Save the set.'));
+      toast.success(tx('viewsReady','Vérifie les nouvelles vues avant d’enregistrer.','Review new views before saving.'));
     } catch (error) {
       console.error('Set continuity generation failed', error);
       toast.error(error.message?.includes('Insufficient') || error.message?.includes('credits') ? t("setdesigner.generator.status.not_enough_all","Not enough credits to finish all views.") : (error.message || t("setdesigner.generator.status.continuity_failed","Continuity generation failed.")));
@@ -452,7 +496,13 @@ export default function SetGeneratorPanel({ geometry={}, materialsFor=()=>[], ma
             </details>
             <p className="text-[11px] text-white/40">{t("setdesigner.generator.reverse.warning","Unseen areas are inferred by AI and may not exactly match the real architecture.")}</p>
           </div>;
-  return (
+  const edgeEditor=(label,index,inline=false)=>(
+    <EdgeEditor key={images[index]} src={images[index]} tx={tx} cost={cost(1)} inline={inline}
+      ready={ready&&!saving} busy={!!generating||saving} cut={(l,r)=>cutEdges(label,index,l,r)} apply={(l,r)=>fixEdges(label,index,l,r)}/>
+  );
+  const builderIndex=VIEW_SPECS.find(([,name])=>name===builderLabel)?.[0];
+  const allowEdges=label=>label!=='Reverse'||!['entrance','rear'].includes(reverseType);
+  return (<>
     <section className="set-generator-panel border border-white/10 bg-[#17191d] p-5 sm:p-6">
       <button type="button" onClick={() => setMasterOpen(open => !open)} aria-expanded={masterOpen}
         className="flex w-full items-center justify-between gap-3 border-b border-white/10 pb-3 text-left">
@@ -558,9 +608,7 @@ export default function SetGeneratorPanel({ geometry={}, materialsFor=()=>[], ma
                 <summary className="cursor-pointer text-sm text-teal-200">{tx('reverseOptions','Configurer le contrechamp','Reverse settings')}</summary>
                 {reverseOptions}
               </details>}
-              {index!==0&&day&&!night&&!(label==='Reverse'&&['entrance','rear'].includes(reverseType))&&
-                <EdgeEditor key={day} src={day} tx={tx} cost={cost(1)} ready={ready&&!saving} busy={!!generating}
-                  apply={(l,r)=>fixEdges(label,index,l,r)}/>}
+              {index!==0&&day&&!night&&allowEdges(label)&&edgeEditor(label,index)}
               <details onToggle={event=>{
                 if(event.target!==event.currentTarget)return;
                 const open=event.currentTarget.open;
@@ -580,55 +628,72 @@ export default function SetGeneratorPanel({ geometry={}, materialsFor=()=>[], ma
                 {busy?tx('busy','Création…','Creating…'):!day?tx('dayFirst','Créer la vue de jour en premier','Create the day view first'):url?tx('redoNight','Régénérer la nuit','Regenerate night'):tx('night','Générer la nuit','Generate night')}{day&&cost(1)}
               </button>:index!==0&&<button type="button" onClick={()=>generateView(index,label,instruction)} disabled={!ready||walls[label].invalid}
                 className="w-full rounded border border-teal-300/40 bg-teal-300/10 px-2 py-2 text-sm font-semibold text-teal-200 disabled:opacity-40">
-                {busy?tx('busy','Création…','Creating…'):day?tx('redo','Régénérer','Regenerate'):tx('make','Générer','Generate')} · {title}{cost(1)}
+                {busy?tx('busy','Création…','Creating…'):day?tx('redoWhole','Régénérer le mur entier','Regenerate entire wall'):tx('make','Générer','Generate')} · {title}{cost(1)}
               </button>}
               {!!previous.length&&<details><summary className="cursor-pointer text-xs text-white/65">{tx('previous','Versions précédentes','Previous versions')} ({previous.length})</summary>
-                <div className="mt-2 flex gap-2 overflow-auto">{previous.map(entry=><a key={entry.url} href={entry.url} target="_blank" rel="noreferrer" className="w-28 shrink-0 text-xs">
+                <div className="mt-2 flex gap-2 overflow-auto">{previous.map(entry=><div className="w-28 shrink-0" key={entry.url}><a href={entry.url} target="_blank" rel="noreferrer" className="w-28 shrink-0 text-xs">
                   <img className="aspect-video w-full object-contain" src={entry.url} loading="lazy" alt={title}/>{entry.time==='night'?tx('nightLabel','Nuit','Night'):tx('dayLabel','Jour','Day')}
-                </a>)}</div>
+                </a>
+                  {index!==0&&entry.time==='day'&&day&&!night&&entry.url!==day&&
+                    <button type="button" disabled={!!generating||saving}
+                      className="text-xs text-teal-200 underline" onClick={()=>setEditPreview({label,index,time:'day',before:day,after:entry.url,restore:entry.construction,whole:true})}>
+                      {tx('restoreWall','Comparer et reprendre','Compare and restore')}
+                    </button>}
+                </div>)}</div>
               </details>}
             </article>;
           })}
         </div>
       </div>}
-      {editPreview && (
-        <div className="fixed inset-0 z-[210] flex items-center justify-center bg-black/90 p-4">
+      {editPreview && !generating && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-[210] flex items-center justify-center bg-black/90 p-4">
           <div className="max-h-[90vh] w-full max-w-5xl space-y-4 overflow-auto bg-[#17191d] p-5">
-            <h3 className="text-lg font-black text-white">{t('setdesigner.generator.review', 'Review adjustment')} {editPreview.label}</h3>
+            <h3 className="text-lg font-black text-white">{editPreview.crop?tx('cutReview','Vérifier la coupe','Review crop'):editPreview.whole?tx('wholeReview','Remplacer le mur entier ?','Replace the entire wall?'):tx('reviewLocal','Vérifier la retouche','Review edit')} · {wallName(editPreview.label,t)}</h3>
             <div className="grid gap-3 md:grid-cols-2">
               <div><p className="mb-2 text-xs text-white/60">{t("setdesigner.generator.original","Original")}</p><img src={editPreview.before} alt="Unchanged original view" className="w-full" /></div>
               <div><p className="mb-2 text-xs text-white/60">{t("setdesigner.generator.preview","Adjusted preview")}</p><img src={editPreview.after} alt="Locally adjusted view" className="w-full" /></div>
             </div>
-            <p className="text-xs text-white/55">{t("setdesigner.generator.review_help","Only the selected area is replaced. The original remains unchanged until you accept.")}</p>
+            <p className="text-xs text-white/55">{editPreview.crop?tx('cutWarning','La hauteur reste identique. Le mur sera plus étroit. Enregistre le décor après validation.','Height stays unchanged. The wall will be narrower. Save the set after accepting.'):editPreview.whole?tx('wholeWarning','Cette version peut modifier tous les meubles. Le mur actuel reste en place jusqu’à ton accord.','This version can change all furniture. Your current wall stays in place until you accept.'):tx('editWarning','Seule la zone sélectionnée sera remplacée après acceptation.','Only the selected area will change after acceptance.')}</p>
             <div className="flex flex-wrap justify-end gap-3">
-              <button type="button" onClick={() => setEditPreview(null)} className="border border-white/20 px-5 py-2 text-sm text-white">{t("setdesigner.generator.discard","DISCARD")}</button>
-              <button type="button" onClick={acceptEdit} className="bg-[#23c7be] px-5 py-2 text-sm font-black text-black">{t("setdesigner.generator.accept","ACCEPT ADJUSTMENT")}</button>
+              <button type="button" onClick={() => setEditPreview(null)} className="border border-white/20 px-5 py-2 text-sm text-white">{tx('keepCurrent','Garder la version actuelle','Keep current version')}</button>
+              <button type="button" onClick={acceptEdit} className="bg-[#23c7be] px-5 py-2 text-sm font-black text-black">{tx('acceptView','Utiliser cette version','Use this version')}</button>
             </div>
           </div>
         </div>
       )}
     </section>
+    {children?.(builderIndex&&images[builderIndex]&&allowEdges(builderLabel)?edgeEditor(builderLabel,builderIndex,true):null)}
+    </>
   );
 }
 
 
-function EdgeEditor({src,tx,cost,ready,busy,apply}){
+function EdgeEditor({inline,src,tx,cost,ready,busy,apply,cut}){
   const [left,setLeft]=useState(0);
   const [right,setRight]=useState(0);
-  return <details>
-    <summary className="cursor-pointer text-sm font-bold text-teal-200">{tx('edges','Corriger les bords','Correct wall edges')}</summary>
-    <p className="my-2 text-sm">{tx('edgeHelp','Couvre les retours de mur en turquoise. Seules ces bandes seront remplacées. Vérifie les raccords avant d’accepter.','Cover the side returns in teal. Only these strips will be replaced. Check the seams before accepting.')}</p>
-    <div className="relative">
-      <img className="block w-full" src={src} alt=""/>
-      <div className="absolute inset-y-0 left-0 bg-teal-300/40" style={{width:left+'%'}}/>
-      <div className="absolute inset-y-0 right-0 bg-teal-300/40" style={{width:right+'%'}}/>
+  const [open,setOpen]=useState(false);
+  return <div className="space-y-2">
+    <button type="button" className="rounded border border-teal-300/40 px-3 py-2 text-sm font-bold text-teal-200" aria-expanded={open} onClick={()=>setOpen(!open)}>{tx('cut','Couper les bords','Crop edges')}</button>
+    {!open&&inline&&<img src={src} className="block w-full" alt={tx('dayWall','Mur de jour','Day wall')}/>}
+    {open&&<>
+    <p className="my-2 text-sm">{tx('cutHelp','Déplace les curseurs pour couper les côtés. Le centre garde ses proportions.','Slide to trim the sides. The centre keeps its proportions.')}</p>
+    <div className="mx-auto overflow-hidden" style={{width:(100-left-right)+'%'}}>
+      <img className="block max-w-none" src={src} alt={tx('cropPreview','Aperçu de la coupe','Crop preview')}
+        style={{width:10000/(100-left-right)+'%',transform:'translateX(-'+left+'%)'}}/>
     </div>
     {[[tx('leftEdge','Bord gauche','Left edge'),left,setLeft],[tx('rightEdge','Bord droit','Right edge'),right,setRight]].map(([title,n,set])=>
       <label key={title} className="my-2 flex items-center gap-2 text-sm">
-        {title}<input className="min-w-0 flex-1 accent-teal-300" type="range" min="0" max="25" step="0.5" aria-label={title}
+        {title}<input className="min-w-0 flex-1 accent-teal-300" type="range" min="0" max="45" step="0.5" aria-label={title}
           value={n} disabled={busy} onChange={e=>set(e.target.valueAsNumber)}/>{n} %
       </label>)}
-    <button type="button" className="rounded border border-white/25 px-3 py-2 text-sm disabled:opacity-40"
-      disabled={!ready||!(left||right)} onClick={()=>apply(left,right)}>{tx('edgePreview','Générer un aperçu','Generate preview')}{cost}</button>
-  </details>;
+    <button type="button" className="rounded bg-teal-300 px-3 py-2 text-sm font-bold text-black disabled:opacity-40"
+      disabled={busy||!(left||right)} onClick={()=>cut(left,right)}>{tx('cutFree','Vérifier la coupe · Gratuit','Review crop · Free')}</button>
+    <details>
+      <summary className="cursor-pointer text-sm text-white/70">{tx('paint','Retoucher avec l’IA en conservant la largeur','Retouch with AI and keep the width')}</summary>
+      <p className="text-sm">{tx('paintHelp','Les bandes retirées dans l’aperçu seront repeintes.','The strips removed in the preview will be repainted.')}</p>
+      <button type="button" className="rounded border border-white/25 px-3 py-2 text-sm disabled:opacity-40"
+        disabled={!ready||!(left||right)} onClick={()=>apply(left,right)}>{tx('repaint','Repeindre les bords','Repaint edges')}{cost}</button>
+    </details>
+    </>}
+  </div>;
 }

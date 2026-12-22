@@ -5,7 +5,7 @@ import {blankWall,wallSource,wallStages,wallSlotsByLabel,wallRows,includeGroup} 
 import SetWallCanvas from './SetWallCanvas';
 
 const btn='rounded border border-white/20 px-3 py-2 text-sm aria-pressed:border-teal-300 aria-pressed:bg-teal-300/10 aria-pressed:text-teal-200 disabled:opacity-40';
-export default function SetWallBuilder({geometry={},label,images,variant={},items,composition,groups,onChange,onPass,onSave,dirty,disabled,onLibrary,onClose}){
+export default function SetWallBuilder({edges,geometry={},label,images,variant={},items,composition,groups,onChange,onPass,onSave,dirty,disabled,onLibrary,onClose}){
   const translate=useStudioTranslation();
   const t=(key,fr,en)=>translate('setdesigner.groups.'+key,{fr,en});
   const [stage,setStage]=useState('architecture');
@@ -35,9 +35,13 @@ export default function SetWallBuilder({geometry={},label,images,variant={},item
   }
   const plan=config[stage]||{ids:[],boxes:{},directions:{},views:{},splits:{},notes:''};
   const group={...plan,source:source||blankWall,wall:true,id:label+'-'+stage,name:title+' · '+names[stage]};
+  const [visibility,setVisibility]=useState(null);
+  const hideLayers=!!source&&(visibility?.url===source&&visibility.stage===stage
+    ? visibility.hidden : source===current&&variant.passes?.some(pass=>pass.stage===stage)&&!!plan.ids.length);
   const rows=wallRows(items,composition);
   const selection=(variant.layout||[]).map(r=>r.key.replace(/^ref:/,''));
   function change(next){
+    setVisibility({url:source,stage,hidden:false});
     update({[stage]:next});
   }
   function review(session){
@@ -81,7 +85,19 @@ export default function SetWallBuilder({geometry={},label,images,variant={},item
         {groups.map(g=><option key={g.id} value={g.id}>{g.name} ({g.ids.length})</option>)}
       </select>}
     </div>
+    {source&&<div className="space-y-2">
+      <button type="button" className={btn} aria-pressed={!hideLayers}
+        onClick={()=>setVisibility({url:source,stage,hidden:!hideLayers})}>
+        {hideLayers?t('showLayers','Afficher les calques','Show layers'):t('hideLayers','Masquer les calques','Hide layers')} ({plan.ids.length})
+      </button>
+      {hideLayers&&<div className="space-y-2">
+        {source===current&&edges?edges:<img className="block w-full" src={source} alt={title}/>}
+        {dirty&&<button type="button" className={btn} onClick={onSave}>{t('saveWall','Enregistrer le décor','Save set')}</button>}
+      </div>}
+    </div>}
+    <div hidden={hideLayers}>
     <SetWallCanvas geometry={fresh?geometry:null} key={stage} {...{group,rows,t,dirty,onSave}} patch={delta=>change({...plan,...delta})} onPass={review}/>
+    </div>
     {!!variant.passes?.length&&<details>
       <summary className="cursor-pointer text-teal-200">{t('passes','Étapes validées','Approved stages')} ({variant.passes.length})</summary>
       <div className="flex gap-3 overflow-auto py-2">{variant.passes.map((pass,i)=><a key={i} className="w-36 shrink-0 text-xs" href={pass.url} target="_blank" rel="noreferrer">
