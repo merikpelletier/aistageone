@@ -5,7 +5,7 @@ import {blankWall,wallSource,wallStages,wallSlotsByLabel,wallRows,includeGroup} 
 import SetWallCanvas from './SetWallCanvas';
 
 const btn='rounded border border-white/20 px-3 py-2 text-sm aria-pressed:border-teal-300 aria-pressed:bg-teal-300/10 aria-pressed:text-teal-200 disabled:opacity-40';
-export default function SetWallBuilder({edges,geometry={},label,images,variant={},items,composition,groups,onChange,onPass,onSave,dirty,disabled,onLibrary,onClose}){
+export default function SetWallBuilder({colorTools,edges,geometry={},label,images,variant={},items,composition,groups,onChange,onPass,onSave,dirty,disabled,onLibrary,onClose}){
   const translate=useStudioTranslation();
   const t=(key,fr,en)=>translate('setdesigner.groups.'+key,{fr,en});
   const [stage,setStage]=useState('architecture');
@@ -86,10 +86,13 @@ export default function SetWallBuilder({edges,geometry={},label,images,variant={
       </select>}
     </div>
     {source&&<div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
       <button type="button" className={btn} aria-pressed={!hideLayers}
         onClick={()=>setVisibility({url:source,stage,hidden:!hideLayers})}>
         {hideLayers?t('showLayers','Afficher les calques','Show layers'):t('hideLayers','Masquer les calques','Hide layers')} ({plan.ids.length})
       </button>
+      {source===current&&colorTools}
+      </div>
       {hideLayers&&<div className="space-y-2">
         {source===current&&edges?edges:<img className="block w-full" src={source} alt={title}/>}
         {dirty&&<button type="button" className={btn} onClick={onSave}>{t('saveWall','Enregistrer le décor','Save set')}</button>}
