@@ -1,12 +1,15 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.49.4';
-const cors={'Access-Control-Allow-Origin':'https://aistage.one','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Access-Control-Allow-Methods':'POST,OPTIONS'};
-const reply=(v:unknown,status=200)=>Response.json(v,{status,headers:cors});
-const redirect='https://aistage.one/marketing-oauth-callback.html';
+const defaultOrigin='https://aistage.one';
+const instagramOrigin='https://sckript.com';
+const studioOrigins=new Set([defaultOrigin,instagramOrigin,'https://www.sckript.com']);
 const b64=(b:Uint8Array)=>btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const scopes={meta:'pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish',youtube:'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly'};
 const graph='https://graph.facebook.com/v24.0';
 async function request(url:string,opts:RequestInit={}){const r=await fetch(url,{...opts,signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('provider_request_failed');return await r.json();}
 Deno.serve(async(req)=>{
+ const origin=req.headers.get('Origin')||defaultOrigin;
+ const cors={'Access-Control-Allow-Origin':studioOrigins.has(origin)?origin:defaultOrigin,'Vary':'Origin','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Access-Control-Allow-Methods':'POST,OPTIONS'};
+ const reply=(v:unknown,status=200)=>Response.json(v,{status,headers:cors});
  if(req.method==='OPTIONS')return new Response(null,{headers:cors});
  if(req.method!=='POST')return reply({error:'method_not_allowed'},405);
  try{
@@ -22,6 +25,8 @@ Deno.serve(async(req)=>{
  if(!['aistage','leplateau','sckript'].includes(brand)||!['meta','youtube'].includes(provider))return reply({error:'invalid_selection'},400);
  const get=async(q:any)=>{const {data,error}=await q;if(error)throw Error('storage_error');return data;};
  const list=()=>get(db.from('marketing_social_connections').select('brand,provider,network,account_id,account_name,expires_at,scopes,verified_at').eq('brand',brand).eq('provider',provider));
+ // Only the Sckript Instagram flow uses an OAuth callback for this brand.
+ const redirect=(facebook&&provider==='meta'?instagramOrigin:defaultOrigin)+'/marketing-oauth-callback.html';
  if(action==='list')return reply({accounts:await list(),redirect});
  const config=await get(db.from('marketing_social_config').select('*').eq('brand',brand).eq('provider',provider).maybeSingle());
  if(!config)return reply({error:'configuration_required'},400);

@@ -3,13 +3,15 @@ import {useAuth} from '@/lib/AuthContext';
 import React,{useState,useEffect,useRef} from 'react';
 import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query';
 import {supabase} from '@/api/base44Client';
-const callback='https://aistage.one/marketing-oauth-callback.html';
+const instagramOrigin='https://sckript.com';
 const providers=[['meta','Facebook / Instagram'],['youtube','YouTube']];
 export default function AdminMarketingSocialAccounts({t}){
  const [brand,setBrand]=useState('aistage'),[provider,setProvider]=useState('meta'),[client,setClient]=useState(''),[secret,setSecret]=useState('');
  const {user}=useAuth();
  const owner=user?.id==='fd3ceec1-0d99-4d7e-9793-284e342efe90';
  const facebook=brand==='sckript';
+ const callbackOrigin=facebook?instagramOrigin:'https://aistage.one';
+ const callback=callbackOrigin+'/marketing-oauth-callback.html';
  const appId='1834741341142178';
  const token=useRef(null);
  const [igConfig,setIgConfig]=useState('');
@@ -39,7 +41,7 @@ export default function AdminMarketingSocialAccounts({t}){
    if(action==='disconnect')setConnected('');
    await accounts.refetch();
  }catch{setProblem(t('Social authorization failed'));}finally{setBusy(false);}};
- useEffect(()=>{const listener=e=>{if(!popup.current||e.origin!=='https://aistage.one'||e.source!==popup.current||e.data?.type!=='marketing-oauth-result')return;popup.current=null;setWaiting(false);if(e.data.error||!e.data.code){setBusy(false);setProblem(t('Social authorization canceled'));return;}run('finish',{code:e.data.code,state:e.data.state});};window.addEventListener('message',listener);return()=>window.removeEventListener('message',listener);},[brand,provider,t]);
+ useEffect(()=>{const listener=e=>{if(!popup.current||e.origin!==callbackOrigin||e.source!==popup.current||e.data?.type!=='marketing-oauth-result')return;popup.current=null;setWaiting(false);if(e.data.error||!e.data.code){setBusy(false);setProblem(t('Social authorization canceled'));return;}run('finish',{code:e.data.code,state:e.data.state});};window.addEventListener('message',listener);return()=>window.removeEventListener('message',listener);},[brand,provider,t,callbackOrigin]);
  const authorize=async()=>{const w=window.open('about:blank','marketing-oauth','width=650,height=780');if(!w){setProblem(t('Allow popups to authorize'));return;}popup.current=w;setBusy(true);setConnected('');setProblem('');try{
    const r=await invoke('start',facebook?{configId:igConfig.trim()}:{});
    if(w.closed)throw Error('closed');
