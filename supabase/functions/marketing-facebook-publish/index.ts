@@ -29,7 +29,9 @@ Deno.serve(async req=>{
  const db=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}});
  const b=await req.json();
  if(!['preview','send'].includes(b.action)||typeof b.id!=='string')return reply({},400);
- const d=await checked(db.from('marketing_publication_drafts').select('*').eq('id',b.id).eq('network','facebook').eq('brand','sckript').maybeSingle());
+ // Drafts, media and Vault follow the authenticated owner's RLS policies.
+ // The service role is restricted to private connection data and delivery records.
+ const d=await checked(scoped.from('marketing_publication_drafts').select('*').eq('id',b.id).eq('network','facebook').eq('brand','sckript').maybeSingle());
  if(!d||d.updated_at!==b.revision)return reply({issue:'stale'});
  if(!d.caption?.trim()||d.media_ids.length>10)return reply({issue:'content'});
  const account=await checked(db.from('marketing_social_connections').select('account_name,token_id,expires_at').eq('provider','meta').eq('brand','sckript').eq('network','facebook').eq('account_id',page).maybeSingle());
@@ -37,13 +39,13 @@ Deno.serve(async req=>{
  const {lang,message}=compose(d);
  const images:string[]=[],sources:string[]=[];
  for(const id of d.media_ids){
-   const m=await checked(db.from('marketing_media').select('*').eq('id',id).eq('brand','sckript').eq('authorized',true).eq('archived',false).maybeSingle());
+   const m=await checked(scoped.from('marketing_media').select('*').eq('id',id).eq('brand','sckript').eq('authorized',true).eq('archived',false).maybeSingle());
    if(!m||m.media_type!=='image'||![lang,'both'].includes(m.language))return reply({issue:'content'});
    if(m.storage_path){
-     const signed=await checked(db.storage.from('marketing-private').createSignedUrl(m.storage_path,1800));
+     const signed=await checked(scoped.storage.from('marketing-private').createSignedUrl(m.storage_path,1800));
      images.push(signed.signedUrl);sources.push(m.storage_path);
    }else{
-     const a=await checked(db.from('vault_asset').select('url').eq('id',m.vault_asset_id).eq('created_by_id',owner).eq('media_type','image').maybeSingle());
+     const a=await checked(scoped.from('vault_asset').select('url').eq('id',m.vault_asset_id).eq('created_by_id',owner).eq('media_type','image').maybeSingle());
      if(!a?.url||!a.url.startsWith(url+'/storage/v1/object/public/media/'+owner+'/'))return reply({issue:'content'});
      images.push(a.url);sources.push(a.url);
    }
