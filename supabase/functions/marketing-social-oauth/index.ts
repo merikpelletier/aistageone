@@ -26,19 +26,23 @@ Deno.serve(async(req)=>{
  const config=await get(db.from('marketing_social_config').select('*').eq('brand',brand).eq('provider',provider).maybeSingle());
  if(!config)return reply({error:'configuration_required'},400);
  const secret=()=>get(db.rpc('marketing_oauth_secret',{p_id:config.secret_id}));
- if(facebook && (config.client_id!=='1834741341142178'||!['connectFacebook','verify','disconnect'].includes(action)))return reply({error:'invalid_action'},400);
+ if(facebook && (config.client_id!=='1834741341142178'||!['connectFacebook','start','finish','verify','disconnect'].includes(action)))return reply({error:'invalid_action'},400);
+ const instagram=facebook&&(action==='start'||action==='finish');
+ const igGraph='https://graph.facebook.com/v27.0';
  if(action==='start'){
+ if(instagram&&!/^\d{5,30}$/.test(String(body.configId||'')))return reply({error:'configuration_id_required'},400);
  await get(db.from('marketing_oauth_attempts').delete().eq('admin_id',auth.user.id).lt('created_at',new Date(Date.now()-600000).toISOString()));
  const verifier=b64(crypto.getRandomValues(new Uint8Array(48)));
  const state=await get(db.from('marketing_oauth_attempts').insert({brand,provider,admin_id:auth.user.id,verifier,config_updated_at:config.updated_at}).select('state').single());
  const u=new URL(provider==='meta'?'https://www.facebook.com/v24.0/dialog/oauth':'https://accounts.google.com/o/oauth2/v2/auth');
  const params:Record<string,string>={client_id:config.client_id,redirect_uri:redirect,response_type:'code',state:state.state,scope:scopes[provider as keyof typeof scopes]};
  if(provider==='youtube'){params.access_type='offline';params.prompt='consent';params.code_challenge=b64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));params.code_challenge_method='S256';}
+ if(instagram){delete params.scope;params.config_id=String(body.configId);params.override_default_response_type="true";u.pathname="/v27.0/dialog/oauth";}
  u.search=new URLSearchParams(params).toString();return reply({url:u.toString()});
  }
  if(action==='finish'||(facebook&&action==='connectFacebook')){
  let tok:any;
- if(facebook){
+ if(facebook&&!instagram){
    if(typeof body.userToken!=='string'||!body.userToken.trim()||body.userToken.length>8192)return reply({error:'invalid_token'},400);
    const exchange=new URLSearchParams({grant_type:'fb_exchange_token',client_id:config.client_id,client_secret:await secret(),fb_exchange_token:body.userToken.trim()});
    tok=await request(graph+'/oauth/access_token?'+exchange.toString());
@@ -48,13 +52,35 @@ Deno.serve(async(req)=>{
  if(!attempt)return reply({error:'invalid_or_expired_state'},400);
  const params=new URLSearchParams({client_id:config.client_id,client_secret:await secret(),redirect_uri:redirect,code:body.code,grant_type:'authorization_code'});
  if(provider==='youtube'){params.set('code_verifier',attempt.verifier);tok=await request('https://oauth2.googleapis.com/token',{method:'POST',body:params});}
- else{tok=await request(graph+'/oauth/access_token?'+params.toString());const exchange=new URLSearchParams({grant_type:'fb_exchange_token',client_id:config.client_id,client_secret:await secret(),fb_exchange_token:tok.access_token});tok=await request(graph+'/oauth/access_token?'+exchange.toString());}
+ else if(instagram){
+   params.delete('grant_type');
+   tok=await request(igGraph+'/oauth/access_token?'+params.toString());
+ }else{tok=await request(graph+'/oauth/access_token?'+params.toString());const exchange=new URLSearchParams({grant_type:'fb_exchange_token',client_id:config.client_id,client_secret:await secret(),fb_exchange_token:tok.access_token});tok=await request(graph+'/oauth/access_token?'+exchange.toString());}
  }
  if(!tok.access_token)throw Error('missing_token');
  const candidates:any[]=[];
  if(provider==='youtube'){
  const result=await request('https://www.googleapis.com/youtube/v3/channels?part=id,snippet&mine=true',{headers:{Authorization:'Bearer '+tok.access_token}});
  for(const ch of result.items||[])candidates.push({network:'youtube',account_id:ch.id,account_name:ch.snippet.title,token:tok});
+ }else if(instagram){
+   const headers={Authorization:'Bearer '+tok.access_token};
+   const appHeaders={Authorization:'Bearer '+config.client_id+'|'+await secret()};
+   const debug=await request(igGraph+'/debug_token?'+new URLSearchParams({input_token:tok.access_token}),{headers:appHeaders});
+   const info=debug.data;
+   if(!info?.is_valid||String(info.app_id)!==config.client_id)return reply({issue:'app'});
+   const required=['instagram_basic','instagram_content_publish'];
+   if(!required.every(p=>info.scopes?.includes(p)))return reply({issue:'permissions'});
+   const assigned=await request(igGraph+'/me/assigned_instagram_accounts?fields=id,username&limit=2',{headers});
+   if(assigned.data?.length!==1||assigned.paging?.next)return reply({issue:'selection'});
+   const id=String(assigned.data[0].id);
+   if(!/^\d+$/.test(id))return reply({issue:'selection'});
+   const profile=await request(igGraph+'/'+id+'?fields=id,username',{headers});
+   if(profile.id!==id||!profile.username)return reply({issue:'selection'});
+   const expires=Number(info.expires_at||0);
+   if(expires&&expires<=Date.now()/1000)return reply({issue:'app'});
+   tok.scope=info.scopes.join(',');
+   candidates.push({network:'instagram',account_id:id,account_name:'@'+profile.username,
+     token:{access_token:tok.access_token,expires_in:expires?Math.floor(expires-Date.now()/1000):null}});
  }else if(facebook){
    const headers={Authorization:'Bearer '+tok.access_token};
    const permissions=await request(graph+'/me/permissions',{headers});
@@ -77,7 +103,7 @@ Deno.serve(async(req)=>{
  try{await get(db.from('marketing_social_connections').upsert({brand,provider,network:a.network,account_id:a.account_id,account_name:a.account_name,token_id,expires_at:a.token.expires_in?new Date(Date.now()+a.token.expires_in*1000).toISOString():null,scopes:tok.scope||null,verified_at:new Date().toISOString()}));}catch(e){await get(db.rpc('marketing_oauth_delete',{p_id:token_id}));throw e;}
  if(old)await get(db.rpc('marketing_oauth_delete',{p_id:old.token_id}));
  }
- return reply({accounts:await list()});
+ return reply({accounts:await list(),...(instagram?{instagram:candidates[0].account_name}:{})});
  }
  if(!['verify','disconnect'].includes(action))return reply({error:'invalid_action'},400);
  const row=await get(db.from('marketing_social_connections').select('*').eq('brand',brand).eq('provider',provider).eq('network',body.network).eq('account_id',body.account_id).maybeSingle());
@@ -91,7 +117,7 @@ Deno.serve(async(req)=>{
  const fresh=await request('https://oauth2.googleapis.com/token',{method:'POST',body:new URLSearchParams({client_id:config.client_id,client_secret:await secret(),refresh_token:tok.refresh_token,grant_type:'refresh_token'})});
  tok={...tok,...fresh};const id=await get(db.rpc('marketing_oauth_store',{p_secret:JSON.stringify(tok)}));await get(db.from('marketing_social_connections').update({token_id:id,expires_at:new Date(Date.now()+fresh.expires_in*1000).toISOString()}).eq('brand',brand).eq('provider',provider).eq('network',row.network).eq('account_id',row.account_id));await get(db.rpc('marketing_oauth_delete',{p_id:row.token_id}));
  }
- const result=await request(provider==='youtube'?'https://www.googleapis.com/youtube/v3/channels?part=id&mine=true':graph+'/'+encodeURIComponent(row.account_id)+'?fields=id',{headers:{Authorization:'Bearer '+tok.access_token}});
+ const result=await request(provider==='youtube'?'https://www.googleapis.com/youtube/v3/channels?part=id&mine=true':(facebook&&row.network==='instagram'?igGraph:graph)+'/'+encodeURIComponent(row.account_id)+'?fields=id',{headers:{Authorization:'Bearer '+tok.access_token}});
  if(provider==='youtube'?!result.items?.some((x:any)=>x.id===row.account_id):result.id!==row.account_id)throw Error('account_mismatch');
  await get(db.from('marketing_social_connections').update({verified_at:new Date().toISOString()}).eq('brand',brand).eq('provider',provider).eq('network',row.network).eq('account_id',row.account_id));
  return reply({accounts:await list()});

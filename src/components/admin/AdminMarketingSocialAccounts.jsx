@@ -1,3 +1,4 @@
+import {getPlatformLanguage} from '@/lib/translationDictionary';
 import {useAuth} from '@/lib/AuthContext';
 import React,{useState,useEffect,useRef} from 'react';
 import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query';
@@ -11,6 +12,15 @@ export default function AdminMarketingSocialAccounts({t}){
  const facebook=brand==='sckript';
  const appId='1834741341142178';
  const token=useRef(null);
+ const [igConfig,setIgConfig]=useState('');
+ const [waiting,setWaiting]=useState(false);
+ const [connected,setConnected]=useState('');
+ const label=(en,fr)=>getPlatformLanguage()==='fr'&&t(en)===en?fr:t(en);
+ const issues={
+   selection:label('Select only the professional Sckript Instagram account in Meta.','Sélectionne uniquement le compte Instagram professionnel de Sckript dans Meta.'),
+   permissions:label('Allow Instagram profile and publishing access.','Autorise l’accès au profil Instagram et à la publication.'),
+   app:label('Check the Meta configuration for Sckript.','Vérifie la configuration Meta de Sckript.')
+ };
  const qc=useQueryClient();
  const configs=useQuery({queryKey:['marketing-social-config'],queryFn:async()=>{const {data,error}=await supabase.rpc('marketing_social_list_config');if(error)throw error;return data;}});
  const current=configs.data?.find(x=>x.brand===brand&&x.provider===provider);
@@ -19,9 +29,22 @@ export default function AdminMarketingSocialAccounts({t}){
  const popup=useRef(null);
  const invoke=async(action,extra={})=>{const {data,error}=await supabase.functions.invoke('marketing-social-oauth',{body:{action,brand,provider,...extra}});if(error||data?.error)throw Error('oauth');return data;};
  const accounts=useQuery({queryKey:['marketing-social-accounts',brand,provider],queryFn:()=>invoke('list'),enabled:!!current});
- const run=async(action,extra={})=>{setBusy(true);setProblem('');try{await invoke(action,extra);await accounts.refetch();}catch{setProblem(t('Social authorization failed'));}finally{setBusy(false);}};
- useEffect(()=>{const listener=e=>{if(e.origin!=='https://aistage.one'||e.source!==popup.current||e.data?.type!=='marketing-oauth-result')return;popup.current=null;if(e.data.error||!e.data.code){setBusy(false);setProblem(t('Social authorization canceled'));return;}run('finish',{code:e.data.code,state:e.data.state});};window.addEventListener('message',listener);return()=>window.removeEventListener('message',listener);},[brand,provider,t]);
- const authorize=async()=>{const w=window.open('about:blank','marketing-oauth','width=650,height=780');if(!w){setProblem(t('Allow popups to authorize'));return;}popup.current=w;setBusy(true);setProblem('');try{const r=await invoke('start');w.location.href=r.url;}catch{w.close();popup.current=null;setBusy(false);setProblem(t('Social authorization failed'));}};
+ const run=async(action,extra={})=>{setBusy(true);setProblem('');try{
+   const data=await invoke(action,extra);
+   if(data.issue){setProblem(issues[data.issue]||t('Social authorization failed'));return;}
+   if(facebook&&action==='finish'){
+     if(!data.instagram)throw Error('missing_profile');
+     setConnected(data.instagram);
+   }
+   if(action==='disconnect')setConnected('');
+   await accounts.refetch();
+ }catch{setProblem(t('Social authorization failed'));}finally{setBusy(false);}};
+ useEffect(()=>{const listener=e=>{if(!popup.current||e.origin!=='https://aistage.one'||e.source!==popup.current||e.data?.type!=='marketing-oauth-result')return;popup.current=null;setWaiting(false);if(e.data.error||!e.data.code){setBusy(false);setProblem(t('Social authorization canceled'));return;}run('finish',{code:e.data.code,state:e.data.state});};window.addEventListener('message',listener);return()=>window.removeEventListener('message',listener);},[brand,provider,t]);
+ const authorize=async()=>{const w=window.open('about:blank','marketing-oauth','width=650,height=780');if(!w){setProblem(t('Allow popups to authorize'));return;}popup.current=w;setBusy(true);setConnected('');setProblem('');try{
+   const r=await invoke('start',facebook?{configId:igConfig.trim()}:{});
+   if(w.closed)throw Error('closed');
+   w.location.href=r.url;if(facebook)setWaiting(true);
+ }catch{w.close();popup.current=null;setWaiting(false);setBusy(false);setProblem(t('Social authorization failed'));}};
  const connectFacebook=async e=>{
    e.preventDefault();
    const userToken=token.current.value.trim();
@@ -39,13 +62,26 @@ export default function AdminMarketingSocialAccounts({t}){
    }catch{setProblem(t('Facebook connection failed. Check the app secret, user token and Page permissions.'));}
    finally{if(token.current)token.current.value='';setBusy(false);}
  };
- const select=(fn,v)=>{if(v==='sckript')setProvider('meta');setProblem('');fn(v);setClient('');setSecret('');save.reset();};
+ const select=(fn,v)=>{if(v==='sckript')setProvider('meta');setConnected('');setProblem('');fn(v);setClient('');setSecret('');save.reset();};
  const field='w-full border border-white/20 bg-neutral-950 px-3 py-2 text-sm text-white';
  return <section className="min-w-0 space-y-4" data-marketing-social-accounts>
  <h2 className="text-lg font-medium">{t('Social Accounts')}</h2>
  <div className="flex flex-wrap gap-2">{(owner?['sckript','aistage','leplateau']:['aistage','leplateau']).map(b=><button key={b} disabled={save.isPending||busy} className={'px-3 py-2 text-sm border '+(brand===b?'bg-white text-black':'border-white/20')} onClick={()=>select(setBrand,b)}>{b==='sckript'?'Sckript':b==='aistage'?'AISTAGE.ONE':'LEPLATEAU.AI'}</button>)}</div>
  <div className="flex gap-2">{!facebook&&providers.map(([p,label])=><button key={p} disabled={save.isPending||busy} className={'px-3 py-2 text-sm border '+(provider===p?'bg-white text-black':'border-white/20')} onClick={()=>select(setProvider,p)}>{label}</button>)}</div>
  {configs.isError?<p role="alert">{t('Unable to load configuration')}</p>:<p className="text-xs text-white/70">{t(configs.isPending?'Loading':current?'Configuration saved':'Not configured')}</p>}
+ {facebook&&owner&&<section className="border border-white/15 p-4 space-y-3">
+   <h3>Instagram · Sckript</h3>
+   <p className="text-sm text-white/75">{issues.selection}</p>
+   <label className="block text-sm">{label('Unified Login configuration ID','Identifiant de configuration Unified Login')}
+    <input inputMode="numeric" autoComplete="off" disabled={busy} maxLength={30} className={field} value={igConfig} onChange={e=>setIgConfig(e.target.value.trim())}/>
+   </label>
+   <div className="flex flex-wrap gap-2">
+    <button type="button" disabled={!current||busy||!/^\d{5,30}$/.test(igConfig)||igConfig===appId||igConfig==='115310049841736'} onClick={authorize} className="bg-white text-black px-3 py-2 text-sm disabled:opacity-50">{label('Connect Instagram','Connecter Instagram')}</button>
+    {waiting&&<button type="button" className="border border-white/25 px-3" onClick={()=>{popup.current?.close();popup.current=null;setWaiting(false);setBusy(false);}}>{t('Cancel')}</button>}
+   </div>
+   <div className="text-xs break-all">{t('Authorized redirect URI')}<br/><code>{callback}</code> <button type="button" className="border border-white/20 px-2 py-1" onClick={()=>navigator.clipboard.writeText(callback)}>{t('Copy')}</button></div>
+   {connected&&<p role="status" className="text-emerald-200">{label('Instagram connected','Instagram connecté')} · {connected}</p>}
+ </section>}
  {facebook?<form key="sckript" onSubmit={connectFacebook} className="border border-white/15 p-4 space-y-3">
    <p>Facebook · Sckript · 115310049841736</p>
    <p className="text-xs">App ID · {appId}</p>
