@@ -1,3 +1,4 @@
+import participationDefaults from '@/lib/participation.json';
 import { mimSections, missingMimSections, landingMediaDraft } from '@/lib/mimLanding';
 import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -413,6 +414,24 @@ function LandingAdmin({propertyKey=''}) {
   };
 
   const [contactSetupError,setContactSetupError]=useState('');
+  const editParticipation = async () => {
+    const existing = document.getElementById('edit-participate');
+    if (existing) return existing.scrollIntoView({block:'start'});
+    setInitializing(true);
+    try {
+      // The marker distinguishes the default campaign from a deliberately hidden one.
+      const rows = [...participationDefaults, {section_key:'participation_config',title:'Participation',sort_order:71}];
+      const { error } = await supabase.from('landing_sections').upsert(
+        rows.map(row=>({media_type:'image',is_active:true,fr_content:{},...row})),
+        {onConflict:'section_key',ignoreDuplicates:true,defaultToNull:false}
+      );
+      if (error) throw error;
+      await qc.invalidateQueries({queryKey:['admin-prelaunch-sections',propertyKey]});
+      refreshAll();
+      requestAnimationFrame(()=>document.getElementById('edit-participate')?.scrollIntoView({block:'start'}));
+    } catch(error) { setMimError(error.message); }
+    finally { setInitializing(false); }
+  };
   const needsContact=!!property&&sections.some(s=>s.section_key==='brand_theme')&&!sections.some(s=>s.section_key==='contact');
   React.useEffect(()=>{if(!needsContact)return;let active=true;const row=defaultPropertyLanding(propertyKey).sections.find(s=>s.section_key==='contact');supabase.from('landing_sections').upsert({...row,section_key:scopeSectionKey(propertyKey,'contact')},{onConflict:'section_key',ignoreDuplicates:true}).then(({error})=>{if(!active)return;if(error)setContactSetupError(error.message);else{qc.invalidateQueries({queryKey:['admin-prelaunch-sections',propertyKey]});qc.invalidateQueries({queryKey:['prelaunch-sections',propertyKey]});}});return()=>{active=false;};},[needsContact,propertyKey,qc]);
   const grouped = useMemo(()=>items.reduce((a,i)=>{ (a[i.section_key] ||= []).push(i); return a; },{}),[items]);
@@ -478,13 +497,16 @@ function LandingAdmin({propertyKey=''}) {
       </div>
       <div className="border border-teal-300/20 bg-teal-300/[.04] p-4 text-sm text-white/70">Everything visible on the pre-launch landing is controlled here. Media can be uploaded directly from the admin; the public URL is filled automatically, while manual URLs remain available.</div>
       {!property && <div className="flex flex-wrap items-center gap-3">
+        <button type="button" disabled={initializing} className={darkBtn} onClick={editParticipation}>
+          {contentLanguage==='fr'?'Modifier la section Participer':'Edit Participation'}
+        </button>
         {mimKeys.map(key=><button type="button" className={darkBtn} key={key} onClick={()=>document.getElementById('edit-'+key)?.scrollIntoView({block:'start'})}>
           {key==='mim'?'MIM':contentLanguage==='fr'?'Microcommunautés':'Microcommunities'}
         </button>)}
         {contentLanguage==='fr' && <span className="text-xs text-white/65">Visibilité et ordre communs aux deux langues, réglables dans English — Original.</span>}
         {mimError && <p role="alert">{mimError}</p>}
       </div>}
-      <section>{property && <BrandThemeEditor property={property} record={sections.find(s=>s.section_key==='brand_theme')} onSaved={refreshAll}/>}<h3 className="mb-3 text-xl font-black uppercase">Page sections</h3><div className="space-y-4">{sections.filter(s=>s.section_key!=='brand_theme').map(s=>contentLanguage==='fr' ? <FrenchLandingEditor key={s.id} record={s} kind="section" onSaved={refreshAll}/> : <SectionEditor key={s.id} section={s} onSaved={refreshAll} onMove={moveSection}/>)}</div></section>
+      <section>{property && <BrandThemeEditor property={property} record={sections.find(s=>s.section_key==='brand_theme')} onSaved={refreshAll}/>}<h3 className="mb-3 text-xl font-black uppercase">Page sections</h3><div className="space-y-4">{sections.filter(s=>!['brand_theme','participation_config'].includes(s.section_key)).map(s=>contentLanguage==='fr' ? <FrenchLandingEditor key={s.id} record={s} kind="section" onSaved={refreshAll}/> : <SectionEditor key={s.id} section={s} onSaved={refreshAll} onMove={moveSection}/>)}</div></section>
       {contentLanguage==='en' && <NewItem onCreated={refreshAll} propertyKey={propertyKey}/>}
       {Object.entries(grouped).map(([key,list])=><section key={key}><h3 className="mb-3 text-xl font-black uppercase">{key.replaceAll('_',' ')}</h3><div className="grid gap-3 xl:grid-cols-2">{list.map(i=>contentLanguage==='fr' ? <FrenchLandingEditor key={i.id} record={i} kind="item" onSaved={refreshAll}/> : <ItemEditor key={i.id} item={i} onSaved={refreshAll} onDelete={deleteItem} onMove={moveItem}/>)}</div></section>)}
     </div>}

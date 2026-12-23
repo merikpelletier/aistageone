@@ -1,0 +1,58 @@
+#participate .craft-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  min-height: 8rem;
+  aspect-ratio: 5/3;
+  padding: clamp(.6rem, 1.25vw, 1.15rem);
+  font-size: clamp(.88rem, 1.5vw, 1.35rem);
+  font-weight: 850;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+#participate .craft-photo, #participate .craft-card::before {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: url('/participation.webp') no-repeat;
+  background-size: 300% 400%;
+  transform: scale(1.035);
+}
+#participate .craft-card::before {
+  content: '';
+  background: linear-gradient(transparent 30%,rgba(0,0,0,.89));
+  z-index: -1;
+}
+#participate .craft-card:is(:hover,:focus-visible) { color:#a7fff1 }
+@media (prefers-reduced-motion:no-preference){
+  #participate .craft-photo { transition:transform .35s ease }
+  #participate .craft-card:hover .craft-photo { transform:scale(1.09) }
+}
+#participate .participate-button {
+  display:inline-flex; align-items:center; gap:.75rem; background:#8ddbd0;
+  color:#071110; padding:.8rem 1.1rem; font-weight:800; line-height:1.25;
+}
+#participate dialog {
+  margin:auto; width:min(46rem,96vw); max-height:90dvh; color:white;
+  background:#0b1114; border:1px solid #ffffff35; overscroll-behavior:contain;
+}
+#participate dialog::backdrop { background:#000c }
+#participate form label { display:block; cursor:pointer; line-height:1.4 }
+#participate input[type=checkbox] { margin-right:.6rem; accent-color:#8ddbd0 }
+#participate input:not([type=checkbox]), #participate textarea {
+  display:block; margin-top:.4rem; width:100%; padding:.65rem; background:#182125; border:1px solid #ffffff50;
+}
+@media(max-width:639px) {
+  #participate .craft-card { aspect-ratio:auto; min-height:35vw }
+}
+@media(max-width:767px){
+  header[data-campaign] [role=group] { margin:0 .4rem 0 0; gap:0 }
+  header[data-campaign] [role=group] button { padding-inline:.32rem }
+}
+@media(max-width:415px){
+  header[data-campaign]>div { padding-inline:.55rem }
+  header[data-campaign]>div>a:first-child { font-size:1rem; letter-spacing:.06em }
+  header[data-campaign]>div>a:last-child { padding-inline:.3rem; letter-spacing:0 }
+}

@@ -1,3 +1,4 @@
+import Participation, { campaignRows } from '@/components/Participation';
 import { mimSections, mimLandingMedia } from '@/lib/mimLanding';
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -93,6 +94,11 @@ export default function PrelaunchLanding({ propertyKey = '' }) {
   },[property,pageLanguage]);
   const selectPageLanguage = (language) => {
     setPageLanguage(language);
+    if (!property && (window.location.hash.startsWith('#participate') || new URLSearchParams(window.location.search).has('lang'))) {
+      const url=new URL(window.location.href);
+      url.searchParams.set('lang',language);
+      window.history.replaceState(window.history.state,'',url);
+    }
     try { window.localStorage.setItem(property ? 'property-language:'+propertyKey : 'aistage-landing-language', language); } catch { /* Storage is optional. */ }
     setWaitlist(current => ({ ...current, language: language === 'fr' ? 'Français' : 'English' }));
   };
@@ -166,18 +172,34 @@ export default function PrelaunchLanding({ propertyKey = '' }) {
 
   const t = (value) => translateLanding(value, pageLanguage);
 
+  const fr = pageLanguage === 'fr';
+  const participation = !property && joinCast && campaignRows(byKey,pageLanguage);
+  const showParticipation = participation && participation[0]?.section_key === 'participate';
+  const addSubscriber = async values => {
+    try {
+      const {error} = await supabase.from('waitlist_subscribers').insert(values);
+      if (!error) recordNavigationEvent('waitlist_success');
+      return error;
+    } catch { return {code:'NETWORK'}; }
+  };
+  const requestInvitation = async values => {
+    const error = await addSubscriber(values);
+    if (!error) return {ok:true,text:fr?'Merci ! Nous avons reçu votre demande. Si vous faites partie du prochain groupe, vous recevrez une invitation par courriel.':'Thank you! We received your request. If selected for the next group, you’ll receive an invitation by email.'};
+    if (error.code==='23505') return {ok:false,text:fr?'Cette adresse figure déjà sur la liste. Votre inscription initiale est conservée.':'This email is already on the list. Your original registration is unchanged.'};
+    return {ok:false,text:fr?'Envoi impossible. Veuillez réessayer.':'Unable to submit your request. Please try again.'};
+  };
+
   const submitWaitlist = async (e) => {
     e.preventDefault();
     setSendingWait(true);
     setWaitMessage('');
-    const { error } = await supabase.from('waitlist_subscribers').insert({ ...waitlist, source: 'landing' });
+    const error = await addSubscriber({ ...waitlist, source: 'landing' });
     setSendingWait(false);
     if (error) {
       if (error.code === '23505') setWaitMessage(preRegister?.button_2_label || t('You are already on the pre-launch list.'));
       else setWaitMessage(t(preRegister?.button_2_url) || error.message || t('Unable to register right now.'));
       return;
     }
-    recordNavigationEvent('waitlist_success');
     setWaitMessage(t(preRegister?.button_1_url) || t('You are on the list. We will keep you informed.'));
     setWaitlist(v => ({ ...v, name: '', email: '' }));
   };
@@ -286,7 +308,7 @@ export default function PrelaunchLanding({ propertyKey = '' }) {
   );
 
   const renderForms = () => (
-    <section key="forms" id="pre-register" className="bg-[#f2f2ef] text-black">
+    <section key="forms" id="pre-register" className="scroll-mt-16 bg-[#f2f2ef] text-black">
       <div className={`mx-auto grid max-w-[1500px] gap-px bg-black/10 ${preRegister && joinTeam ? 'lg:grid-cols-2' : 'grid-cols-1'}`}>
         {preRegister && <div className="bg-[#f2f2ef] px-5 py-20 md:px-10">
           {preRegister.eyebrow && <p className="text-[10px] font-black uppercase tracking-[.28em] text-black/45">{preRegister.eyebrow}</p>}
@@ -344,7 +366,10 @@ export default function PrelaunchLanding({ propertyKey = '' }) {
         </div>
       </section>;
     }
-    if (key === 'join_cast') return renderJoinCast();
+    if (key === 'join_cast') return <React.Fragment key={key}>
+      {renderJoinCast()}
+      {showParticipation && <Participation rows={participation} fr={fr} canJoin={Boolean(forms && preRegister)} submit={requestInvitation}/>}
+    </React.Fragment>;
     if (key === 'forms') return renderForms();
     if (key === 'contact') return <PropertyContact key={propertyKey} propertyKey={propertyKey} contact={contact} t={t}/>;
     return null;
@@ -352,15 +377,17 @@ export default function PrelaunchLanding({ propertyKey = '' }) {
 
   return (
     <div lang={pageLanguage} data-property-landing={property?.key} style={theme ? {'--property-bg':theme.background,'--property-accent':theme.accent,'--property-highlight':theme.highlight} : undefined} className="min-h-screen bg-[#070b0d] text-white selection:bg-[#c8a45f]/35">
-      {header && <header className="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-[#070b0d]/90 backdrop-blur-xl">
+      {header && <header data-campaign={showParticipation || undefined} className="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-[#070b0d]/90 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-[1500px] items-center justify-between px-5 md:px-8">
           <a href="#top" className="text-lg font-black tracking-[.18em]">{theme?.logo ? <img src={theme.logo} alt={header.title} className="max-h-12 max-w-[180px] object-contain"/> : header.title}</a>
-          <nav className="hidden items-center gap-7 text-[11px] font-bold uppercase tracking-[.16em] text-white/70 md:flex">
+          <nav className="hidden items-center gap-3 text-[10px] font-bold uppercase tracking-wide text-white/70 md:flex xl:gap-7 xl:text-[11px] xl:tracking-[.16em]">
             {headerNav.map(item=><SmartLink key={item.id} to={item.link_url} className="hover:text-white">{item.title}</SmartLink>)}
+            {showParticipation && !headerNav.some(i=>i.link_url==='#participate') && <a href="#participate" className="text-[#8ddbd0]">{fr?'Participer':'Participate'}</a>}
             {contact && !headerNav.some(i=>i.link_url==='#contact') && <SmartLink to="#contact" className="hover:text-white">{t('Contact')}</SmartLink>}
             <SmartLink to={header.button_1_url} className="border border-[#c8a45f]/70 px-3 py-2 text-[#e0c17e]">{header.button_1_label}</SmartLink>
           </nav>
-          <div role="group" aria-label="Language / Langue" className="ml-auto mr-3 flex shrink-0 gap-1 text-[11px] font-bold md:ml-4 md:mr-0">
+           {showParticipation && <a className="mx-auto px-1 py-2 text-xs font-bold text-[#8ddbd0] md:hidden" href="#participate">{fr?'Participer':'Participate'}</a>}
+          <div role="group" aria-label="Language / Langue"  className="ml-auto mr-3 flex shrink-0 gap-1 text-[11px] font-bold md:ml-4 md:mr-0">
             <button type="button" aria-pressed={pageLanguage === 'fr'} onClick={() => selectPageLanguage('fr')} className={`px-2 py-2 ${pageLanguage === 'fr' ? 'border border-white/70 text-white' : 'text-white/55 hover:text-white'}`}>FR</button>
             <button type="button" aria-pressed={pageLanguage === 'en'} onClick={() => selectPageLanguage('en')} className={`px-2 py-2 ${pageLanguage === 'en' ? 'border border-white/70 text-white' : 'text-white/55 hover:text-white'}`}>EN</button>
           </div>
