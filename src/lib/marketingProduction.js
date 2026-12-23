@@ -1,3 +1,4 @@
+import {publicationLanguage, mediaBrands} from './marketingPublishing.js';
 import {base44,supabase} from '@/api/base44Client';
 import {renderMarketingVideo} from './marketingVideoRenderer';
 const schema={type:'object',required:['scenes','narration','music_id','vertical'],properties:{scenes:{type:'array',items:{type:'string'}},narration:{type:'string'},music_id:{type:'string'},vertical:{type:'boolean'}}};
@@ -13,8 +14,8 @@ async function blobFor(row){
  const response=await fetch(url.href);if(!response.ok)throw Error('Source media unavailable: '+row.name+' ('+response.status+')');return response.blob();
 }
 export async function produceMarketingDraft(draft,onProgress=()=>{}){
- const lang=draft.brand==='aistage'?'en':'fr';
- const media=await checked(supabase.from('marketing_media').select('*').eq('authorized',true).eq('archived',false).in('brand',[draft.brand,'both']).in('language',[lang,'both']));
+ const lang=publicationLanguage(draft);
+ const media=await checked(supabase.from('marketing_media').select('*').eq('authorized',true).eq('archived',false).in('brand',mediaBrands(draft.brand)).in('language',[lang,'both']));
  const assets=media.filter(a=>['image','video'].includes(a.media_type)||a.purpose==='music');
  if(!assets.some(a=>['image','video'].includes(a.media_type)))throw Error('No authorized visual media available for this brand and language');
  onProgress('Planning production');

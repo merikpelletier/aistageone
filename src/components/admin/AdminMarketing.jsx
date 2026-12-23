@@ -1,3 +1,4 @@
+import {brands} from '@/lib/marketingPublishing';
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/api/base44Client';
@@ -8,7 +9,6 @@ import AdminMarketingPublishingStudio from './AdminMarketingPublishingStudio';
 import AdminMarketingSocialAccounts from './AdminMarketingSocialAccounts';
 import { useAuth } from '@/lib/AuthContext';
 
-const brands = { aistage: 'AISTAGE.ONE', leplateau: 'LEPLATEAU.AI' };
 const statuses = { draft: 'Draft', approved: 'Approved', archived: 'Archived' };
 const empty = () => ({ name: '', brand: 'aistage', objective: '', audience: '', strategy: '', budget_cad: '0', starts_on: '', ends_on: '', status: 'draft' });
 const field = 'w-full border border-white/20 bg-neutral-950 px-3 py-2 text-sm text-white';
@@ -60,7 +60,7 @@ export default function AdminMarketing() {
   const area = (key,label) => <label className="block space-y-1 text-xs text-white/70">{t(label)}<textarea className={field} rows={3} value={form[key]} onChange={e=>change(key,e.target.value)}/></label>;
   return <section className="space-y-5" data-admin-marketing="true">
     <nav className="flex flex-wrap gap-2">{[['campaigns','Campaigns'],['social','Social Accounts'],['publishing','Publishing Studio'],['calendar','Publishing Calendar'],['director','AI Marketing Director']].map(([v,l])=><button key={v} className={tab===v?primary:button} onClick={()=>setTab(v)}>{t(l)}</button>)}</nav>
-    {tab==='director'?<AdminMarketingDirector t={t}/>:tab==='calendar'?<AdminMarketingPublishingCalendar t={t}/>:tab==='publishing'?<AdminMarketingPublishingStudio t={t} campaigns={campaigns.data||[]}/>:tab==='social'?<AdminMarketingSocialAccounts t={t}/>:<>
+    {tab==='director'?<AdminMarketingDirector t={t}/>:tab==='calendar'?<AdminMarketingPublishingCalendar t={t}/>:tab==='publishing'?<AdminMarketingPublishingStudio lang={lang} t={t} campaigns={campaigns.data||[]}/>:tab==='social'?<AdminMarketingSocialAccounts t={t}/>:<>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h2 className="text-xl font-medium">{t('Campaigns')}</h2><p className="mt-1 text-xs text-white/60">{t('Campaign planning only — no automatic publication or spending.')}</p></div>
       <button type="button" className={primary} disabled={!!form} onClick={()=>open(null)}>{t('New campaign')}</button>

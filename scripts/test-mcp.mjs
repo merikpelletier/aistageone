@@ -678,3 +678,31 @@ test('Décors tools isolate projects and validate references and payment consent
   ctx.db.functions={invoke:async(name,{body})=>{assert.equal(name,'generate-image');assert.deepEqual(body.reference_image_urls,args.set_references.urls);return {data:{file_url:media+'new.jpg'}};}};
   await call('generate_image',args);
 });
+
+test('Marketing access is owner only, revision checked, with no publishing fields',async()=>{
+  const user={id:'fd3ceec1-0d99-4d7e-9793-284e342efe90',app_metadata:{role:'admin'}};
+  const id='b14e3c89-9f3e-4b5e-b65f-ff5197658e72';
+  const fields={title:'Studio',network:'linkedin',brand:'sckript',destination_path:'/fr/participate/props'};
+  await assert.rejects(callTool('read_marketing',{kind:'draft'},{user:{...user,id}}),/owner/);
+  await assert.rejects(callTool('save_marketing_draft',{fields:{...fields,approved_at:'now'}},{user}),/not allowed/);
+  await assert.rejects(callTool('save_marketing_draft',{fields:{...fields,destination_path:'//other'}},{user}),/destination/);
+  await assert.rejects(callTool('save_marketing_media',{fields:{name:'Photo'}},{user}),/rights/);
+  const db={from(table){assert.equal(table,'marketing_publication_drafts');return this},
+    insert(row){assert.deepEqual(row,fields);return this},select(){return this},eq(){return this},
+    single(){return {data:{...fields,id,updated_at:'r2'}}}};
+  assert.equal((await callTool('save_marketing_draft',{fields},{db,user})).revision,'r2');
+  await assert.rejects(callTool('save_marketing_draft',{fields,id,expected_revision:'r1'},{db,user}),/latest revision/);
+});
+test('All Sckript bilingual campaign links target landing sectors',async()=>{
+  const {sectors,destination,mediaBrands}=await import('../src/lib/marketingPublishing.js');
+  const rows=JSON.parse((await import('node:fs')).readFileSync(new URL('../src/lib/participation.json',import.meta.url),'utf8'));
+  assert.equal(sectors.length,11);
+  for(const lang of ['en','fr'])for(const sector of sectors){
+    assert.ok(rows.find(r=>r.section_key==='participate_'+sector)?.fr_content?.eyebrow);
+    const url=destination({brand:'sckript',destination_path:'/'+lang+'/participate/'+sector});
+    assert.equal(url.href,'https://sckript.com/?lang='+lang+'#participate/'+sector);
+  }
+  assert.deepEqual(mediaBrands('sckript'),['sckript']);
+  assert.equal(destination({brand:'aistage',destination_path:'/test'}).href,'https://aistage.one/test');
+  assert.equal(destination({brand:'sckript',destination_path:'/en/participate/bad'}),null);
+});

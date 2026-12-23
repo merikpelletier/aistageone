@@ -4,7 +4,7 @@ import { base44, supabase } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
 import { fetchTranslationDictionary, translationLookup, translatedLabel, getPlatformLanguage } from '@/lib/translationDictionary';
 
-const brands={aistage:'AISTAGE.ONE',leplateau:'LEPLATEAU.AI',both:'Both'};
+const speakerBrands={aistage:'AISTAGE.ONE',leplateau:'LEPLATEAU.AI',both:'Both'};
 const languages={en:'English',fr:'French',both:'Both'};
 const types={image:'Image',video:'Video',audio:'Audio'};
 const purposes={portrait:'Portrait',voice:'Reference',opening:'Opening clip',closing:'Closing clip',voiceover:'Voice-over',music:'Music',logo:'Logo',demo:'Demonstration',other:'Other'};
@@ -53,6 +53,7 @@ export default function AdminMarketingLibrary({section='media',speaker=null}){
  }});
  useEffect(()=>{setForm(null);setEditing(null);setSelected(null);setFile(null);},[section]);
  const isSpeaker=section==='speakers';
+ const brands=isSpeaker?speakerBrands:{...speakerBrands,sckript:'Sckript'};
  useEffect(()=>{setVaultPage(0);},[search,form?.media_type,assetPicker]);
  const activeQuery=isSpeaker?speakers:media;
  const open=(row=null,speakerId='',purpose='other',mediaType='image')=>{save.reset();setPendingAssets([]);setAssetAuthorized(false);setAssetPicker(null);setCreatedSpeaker(null);setEditing(row);setForm(isSpeaker?keys(speakerDefaults,row):{...keys({...mediaDefaults,purpose,media_type:mediaType},row),spokesperson_id:row?.spokesperson_id||speaker?.id||speakerId,brand:row?.brand||speaker?.brand||'both'});setSelected(null);setFile(null);setFiles([]);setSource('vault');setSearch('');};

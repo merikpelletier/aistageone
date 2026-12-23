@@ -1,10 +1,9 @@
+import {brands, networks} from '@/lib/marketingPublishing';
 import React,{useState} from 'react';
 import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query';
 import {supabase} from '@/api/base44Client';
 const field='bg-neutral-950 text-white border border-white/20 px-2 py-1 text-sm min-w-0';
 const btn='border border-white/20 px-2 py-1 text-sm disabled:opacity-40';
-const brands={aistage:'AISTAGE.ONE',leplateau:'LEPLATEAU.AI'};
-const networks={facebook:'Facebook',instagram:'Instagram',youtube:'YouTube'};
 const localDate=s=>{if(!s)return '';const d=new Date(s);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
 export default function AdminMarketingPublishingCalendar({t}){
  const qc=useQueryClient();
