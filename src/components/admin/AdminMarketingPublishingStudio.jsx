@@ -1,3 +1,4 @@
+import {FacebookHistory,FacebookDelivery,useFacebookHistory,deliveryStatus} from './FacebookDelivery';
 import participation from '@/lib/participation.json';
 import {brands, networks, sectors, publicationLanguage, mediaBrands, destination} from '@/lib/marketingPublishing';
 import React,{useState} from 'react';
@@ -19,6 +20,7 @@ function MediaPreview({row,t}){
 }
 export default function AdminMarketingPublishingStudio({t,campaigns=[],lang='en'}){
  const qc=useQueryClient();
+ const history=useFacebookHistory();
  const [form,setForm]=useState(null),[brandFilter,setBrandFilter]=useState('all'),[search,setSearch]=useState(''),[copied,setCopied]=useState(false),[productionStage,setProductionStage]=useState('');
  const drafts=useQuery({queryKey:['marketing-publication-drafts'],queryFn:()=>read('marketing_publication_drafts')});
  const media=useQuery({queryKey:['marketing-publishing-media'],queryFn:()=>read('marketing_media')});
@@ -40,7 +42,7 @@ export default function AdminMarketingPublishingStudio({t,campaigns=[],lang='en'
  const select=(label,value,onChange,children)=><label className="block space-y-1 text-xs text-white/70">{t(label)}<select style={{colorScheme:'dark'}} className={field} value={value} onChange={e=>onChange(e.target.value)}>{children}</select></label>;
  const valid=!!(form?.title.trim()&&link&&selected.length===form.media_ids.length&&!media.isError);
  return <section className="min-w-0 space-y-4" data-marketing-publishing-studio>
- <header className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-xl font-medium">{t('Publishing Studio')}</h2><p className="text-xs text-white/60">{t('Draft preparation only — no social publication.')} {t('Production uses platform credits. Keep this tab visible until rendering finishes.')}</p></div><button className={primary} disabled={save.isPending||production.isPending} onClick={()=>open(null)}>{t('New publication')}</button></header>
+ <header className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-xl font-medium">{t('Publishing Studio')}</h2><p className="text-xs text-white/60">{!history.enabled&&t('Draft preparation only — no social publication.')} {t('Production uses platform credits. Keep this tab visible until rendering finishes.')}</p></div><button className={primary} disabled={save.isPending||production.isPending} onClick={()=>open(null)}>{t('New publication')}</button></header>
  <div className="flex flex-wrap gap-2">{['all',...Object.keys(brands)].map(b=><button key={b} className={brandFilter===b?primary:btn} onClick={()=>setBrandFilter(b)}>{b==='all'?t('All brands'):brands[b]}</button>)}</div>
  {form&&<form className="border border-white/15 p-3 space-y-3" onSubmit={e=>{e.preventDefault();if(valid&&!save.isPending)save.mutate();}}>
  <div className="grid gap-3 md:grid-cols-2">
@@ -70,10 +72,11 @@ export default function AdminMarketingPublishingStudio({t,campaigns=[],lang='en'
  {save.error&&<p role="alert" className="text-red-300 text-xs">{save.error.message}</p>}{save.isSuccess&&<p role="status" className="text-xs text-white/70">{t('Draft saved')}</p>}
  <div className="flex gap-2"><button className={primary} disabled={!valid||save.isPending}>{t('Save draft')}</button><button type="button" className={btn} disabled={save.isPending} onClick={()=>{setForm(null);save.reset();}}>{t('Close')}</button></div>
  </form>}
+ <FacebookHistory h={history} t={t}/>
  {productionStage&&<p role="status" className="text-xs text-white/70">{productionStage}</p>}{production.error&&<p role="alert" className="text-red-300 text-xs">{production.error.message}</p>}
  {drafts.isError&&<p role="alert" className="text-red-300">{drafts.error.message}</p>}
  {drafts.isPending&&<p>{t('Loading')}</p>}
- <div className="space-y-1">{(drafts.data||[]).filter(r=>brandFilter==='all'||r.brand===brandFilter).map(r=><article key={r.id} className="border border-white/10 p-3 flex flex-wrap justify-between items-center gap-2"><div className="min-w-0"><div className="font-medium text-sm break-words">{r.title}</div><div className="text-xs text-white/60">{brands[r.brand]} {r.brand==='sckript'&&publicationLanguage(r).toUpperCase()} · {networks[r.network]} · {t('Draft')}</div></div><div className="flex gap-2"><button className={btn} disabled={save.isPending||production.isPending||!!form} onClick={()=>production.mutate(r)}>{t('Produce video')}</button><button className={btn} disabled={save.isPending||production.isPending} onClick={()=>open(r)}>{t('Edit')}</button></div></article>)}</div>
+ <div className="space-y-1">{(drafts.data||[]).filter(r=>brandFilter==='all'||r.brand===brandFilter).map(r=><article key={r.id} className="border border-white/10 p-3 flex flex-wrap justify-between items-center gap-2"><div className="min-w-0"><div className="font-medium text-sm break-words">{r.title}</div><div className="text-xs text-white/60">{brands[r.brand]} {r.brand==='sckript'&&publicationLanguage(r).toUpperCase()} · {networks[r.network]}{!deliveryStatus(history,r)&&' · '+t('Draft')}</div></div><div className="flex flex-wrap items-center gap-2"><FacebookDelivery row={r} t={t} h={history} disabled={!!form||production.isPending}/><button className={btn} disabled={save.isPending||production.isPending||!!form} onClick={()=>production.mutate(r)}>{t('Produce video')}</button><button className={btn} disabled={save.isPending||production.isPending} onClick={()=>open(r)}>{t('Edit')}</button></div></article>)}</div>
  {!drafts.isPending&&!drafts.isError&&!(drafts.data||[]).some(r=>brandFilter==='all'||r.brand===brandFilter)&&<p className="text-xs text-white/60">{t('No publication drafts')}</p>}
  </section>;
 }
