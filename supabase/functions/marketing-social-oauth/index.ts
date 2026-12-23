@@ -16,13 +16,17 @@ Deno.serve(async(req)=>{
  if(authError||auth.user?.app_metadata?.role!=='admin')return reply({error:'admin_required'},403);
  const db=createClient(url,key,{auth:{persistSession:false}});
  const body=await req.json(),{action,brand,provider}=body;
- if(!['aistage','leplateau'].includes(brand)||!['meta','youtube'].includes(provider))return reply({error:'invalid_selection'},400);
+ const facebook=brand==='sckript';
+ const pageId='115310049841736';
+ if(facebook&&(provider!=='meta'||auth.user.id!=='fd3ceec1-0d99-4d7e-9793-284e342efe90'))return reply({error:'owner_required'},403);
+ if(!['aistage','leplateau','sckript'].includes(brand)||!['meta','youtube'].includes(provider))return reply({error:'invalid_selection'},400);
  const get=async(q:any)=>{const {data,error}=await q;if(error)throw Error('storage_error');return data;};
  const list=()=>get(db.from('marketing_social_connections').select('brand,provider,network,account_id,account_name,expires_at,scopes,verified_at').eq('brand',brand).eq('provider',provider));
  if(action==='list')return reply({accounts:await list(),redirect});
  const config=await get(db.from('marketing_social_config').select('*').eq('brand',brand).eq('provider',provider).maybeSingle());
  if(!config)return reply({error:'configuration_required'},400);
  const secret=()=>get(db.rpc('marketing_oauth_secret',{p_id:config.secret_id}));
+ if(facebook && (config.client_id!=='1834741341142178'||!['connectFacebook','verify','disconnect'].includes(action)))return reply({error:'invalid_action'},400);
  if(action==='start'){
  await get(db.from('marketing_oauth_attempts').delete().eq('admin_id',auth.user.id).lt('created_at',new Date(Date.now()-600000).toISOString()));
  const verifier=b64(crypto.getRandomValues(new Uint8Array(48)));
@@ -32,19 +36,36 @@ Deno.serve(async(req)=>{
  if(provider==='youtube'){params.access_type='offline';params.prompt='consent';params.code_challenge=b64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));params.code_challenge_method='S256';}
  u.search=new URLSearchParams(params).toString();return reply({url:u.toString()});
  }
- if(action==='finish'){
+ if(action==='finish'||(facebook&&action==='connectFacebook')){
+ let tok:any;
+ if(facebook){
+   if(typeof body.userToken!=='string'||!body.userToken.trim()||body.userToken.length>8192)return reply({error:'invalid_token'},400);
+   const exchange=new URLSearchParams({grant_type:'fb_exchange_token',client_id:config.client_id,client_secret:await secret(),fb_exchange_token:body.userToken.trim()});
+   tok=await request(graph+'/oauth/access_token?'+exchange.toString());
+ }else{
  if(typeof body.code!=='string'||body.code.length>4096||typeof body.state!=='string')return reply({error:'invalid_callback'},400);
  const attempt=await get(db.from('marketing_oauth_attempts').delete().eq('state',body.state).eq('admin_id',auth.user.id).eq('brand',brand).eq('provider',provider).eq('config_updated_at',config.updated_at).gt('created_at',new Date(Date.now()-600000).toISOString()).select('*').maybeSingle());
  if(!attempt)return reply({error:'invalid_or_expired_state'},400);
  const params=new URLSearchParams({client_id:config.client_id,client_secret:await secret(),redirect_uri:redirect,code:body.code,grant_type:'authorization_code'});
- let tok:any;
  if(provider==='youtube'){params.set('code_verifier',attempt.verifier);tok=await request('https://oauth2.googleapis.com/token',{method:'POST',body:params});}
  else{tok=await request(graph+'/oauth/access_token?'+params.toString());const exchange=new URLSearchParams({grant_type:'fb_exchange_token',client_id:config.client_id,client_secret:await secret(),fb_exchange_token:tok.access_token});tok=await request(graph+'/oauth/access_token?'+exchange.toString());}
+ }
  if(!tok.access_token)throw Error('missing_token');
  const candidates:any[]=[];
  if(provider==='youtube'){
  const result=await request('https://www.googleapis.com/youtube/v3/channels?part=id,snippet&mine=true',{headers:{Authorization:'Bearer '+tok.access_token}});
  for(const ch of result.items||[])candidates.push({network:'youtube',account_id:ch.id,account_name:ch.snippet.title,token:tok});
+ }else if(facebook){
+   const headers={Authorization:'Bearer '+tok.access_token};
+   const permissions=await request(graph+'/me/permissions',{headers});
+   const required=['pages_show_list','pages_read_engagement','pages_manage_posts'];
+   if(!required.every(p=>permissions.data?.some((x:any)=>x.permission===p&&x.status==='granted')))throw Error('permissions');
+   const page=await request(graph+'/'+pageId+'?fields=id,name,access_token',{headers});
+   if(page.id!==pageId||!page.access_token)throw Error('page_unavailable');
+   const identity=await request(graph+'/me?fields=id,name',{headers:{Authorization:'Bearer '+page.access_token}});
+   if(identity.id!==pageId)throw Error('wrong_page');
+   tok.scope=required.join(',');
+   candidates.push({network:'facebook',account_id:pageId,account_name:identity.name||page.name,token:{access_token:page.access_token}});
  }else{
  const result=await request(graph+'/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&limit=100',{headers:{Authorization:'Bearer '+tok.access_token}});
  for(const page of result.data||[]){if(!page.access_token)continue;candidates.push({network:'facebook',account_id:page.id,account_name:page.name,token:{access_token:page.access_token}});if(page.instagram_business_account)candidates.push({network:'instagram',account_id:page.instagram_business_account.id,account_name:page.instagram_business_account.username||page.name,token:{access_token:page.access_token}});}
