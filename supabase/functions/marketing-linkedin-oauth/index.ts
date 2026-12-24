@@ -49,11 +49,11 @@ Deno.serve(async(req)=>{
     if(!['linkedin_page','linkedin_profile'].includes(provider))return reply({issue:'provider'},400);
     const db=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}});
     const read=async(q:any)=>{const {data,error}=await q;if(error)throw Error('storage');return data;};
-    const brand='sckript',page=provider==='linkedin_page',scope=page?'rw_organization_admin':'openid profile';
+    const brand='sckript',page=provider==='linkedin_page',scope=page?'rw_organization_admin':'openid profile w_member_social';
     const filters={brand,provider};
-    const account=()=>db.from('marketing_social_connections').select('account_id,account_name,verified_at,expires_at,token_id').match({...filters,network:provider}).maybeSingle();
+    const account=()=>db.from('marketing_social_connections').select('account_id,account_name,verified_at,expires_at,scopes,token_id').match({...filters,network:provider}).maybeSingle();
     const row=await read(account());
-    if(action==='list')return reply({account:row?{id:row.account_id,name:row.account_name,verified:row.verified_at,expires:row.expires_at}:null});
+    if(action==='list')return reply({account:row?{id:row.account_id,name:row.account_name,verified:row.verified_at,expires:row.expires_at,publishing:!page&&row.scopes?.split(/[ ,]+/).includes("w_member_social")}:null});
     const config=await read(db.from('marketing_social_config').select('*').match(filters).maybeSingle());
     if(!config)return reply({issue:'config'});
     const secret=(p_id:string)=>read(db.rpc('marketing_oauth_secret',{p_id}));
@@ -76,6 +76,7 @@ Deno.serve(async(req)=>{
       const token=await linkedin('https://www.linkedin.com/oauth/v2/accessToken',{method:'POST',body:new URLSearchParams({
         grant_type:'authorization_code',code,client_id:config.client_id,client_secret:await secret(config.secret_id),redirect_uri:redirect})});
       if(!token.access_token||!(Number(token.expires_in)>0))throw Error('provider');
+      if(!page&&token.scope&&!token.scope.split(/[ ,]+/).includes('w_member_social'))throw Error('permission');
       const target=await identity(token.access_token,page,entry.verifier);
       if(row&&row.account_id!==target.id)return reply({issue:'mismatch'});
       await update(target.id,target.name,JSON.stringify({access_token:token.access_token}),new Date(Date.now()+Number(token.expires_in)*1000).toISOString());

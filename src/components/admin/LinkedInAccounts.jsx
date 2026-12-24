@@ -113,7 +113,7 @@ function LinkedInAccount({provider,configs,label,t}){
  }
  return <section className="space-y-3 pt-3 border-t border-white/20">
    <h3 className="font-semibold">{page?label('Company Page · Sckript','Page d’entreprise · Sckript'):label('Personal profile','Profil personnel')}</h3>
-   <p className="text-white/80">{page?label('Request Community Management API on a new app. LinkedIn must approve Page administration access (rw_organization_admin).','Demande Community Management API sur une nouvelle application. LinkedIn doit approuver l’accès de gestion des pages (rw_organization_admin).'):label('Enable Sign In with LinkedIn using OpenID Connect for your public profile.','Active Sign In with LinkedIn using OpenID Connect pour ton profil public.')}</p>
+   <p className="text-white/80">{page?label('Request Community Management API on a new app. LinkedIn must approve Page administration access (rw_organization_admin).','Demande Community Management API sur une nouvelle application. LinkedIn doit approuver l’accès de gestion des pages (rw_organization_admin).'):row&&!row.publishing?label('Reconnect to allow posting (w_member_social).','Reconnecte le profil pour autoriser la publication (w_member_social).'):label('Share on LinkedIn and OpenID Connect · Personal posts require confirmation.','Share on LinkedIn et OpenID Connect · Chaque publication personnelle nécessite une confirmation.')}</p>
    <details key={config?.updated_at||'new'} open={!config}>
     <summary className="cursor-pointer">{config?'Client ID · '+config.client_id:label('Configure LinkedIn','Configurer LinkedIn')}</summary>
     <form className="flex flex-wrap gap-3 items-end mt-2" onSubmit={save}>
@@ -125,7 +125,7 @@ function LinkedInAccount({provider,configs,label,t}){
    {row&&<p className="break-words">{row.name} · {row.id} · {t('Expiration')} {new Date(row.expires).toLocaleDateString()}</p>}
    {page&&!row&&<label className="block">{label('LinkedIn company Page URL','Adresse de la page LinkedIn de Sckript')}<input className={field} value={pageUrl} onChange={e=>setPageUrl(e.target.value.trim())} disabled={busy} placeholder="https://www.linkedin.com/company/…"/></label>}
    <div className="flex flex-wrap gap-2">
-    <button type="button" className={primary} disabled={busy||!config||(page&&!row&&!pageUrl)} onClick={authorize}>{page?label('Connect Page','Connecter la page'):label('Connect profile','Connecter le profil')}</button>
+    <button type="button" className={primary} disabled={busy||!config||(page&&!row&&!pageUrl)} onClick={authorize}>{page?label('Connect Page','Connecter la page'):row?label('Reconnect profile','Reconnecter le profil'):label('Connect profile','Connecter le profil')}</button>
     {waiting&&<button type="button" className={button} onClick={()=>attempt.current?.cancel()}>{t('Cancel')}</button>}
     {row&&<><button type="button" className={button} disabled={busy} onClick={()=>run('verify')}>{t('Verify connection')}</button>
      <button type="button" className={button} disabled={busy} onClick={()=>{if(window.confirm(t('Disconnect this social account locally?')))run('disconnect');}}>{t('Disconnect')}</button></>}

@@ -1,3 +1,4 @@
+import {SocialDelivery,SocialHistory,useSocialHistory} from './SocialDelivery';
 import {FacebookHistory,FacebookDelivery,useFacebookHistory,deliveryStatus} from './FacebookDelivery';
 import participation from '@/lib/participation.json';
 import {brands, networks, sectors, publicationLanguage, mediaBrands, destination} from '@/lib/marketingPublishing';
@@ -21,6 +22,7 @@ function MediaPreview({row,t}){
 export default function AdminMarketingPublishingStudio({t,campaigns=[],lang='en'}){
  const qc=useQueryClient();
  const history=useFacebookHistory();
+ const social=useSocialHistory(history.enabled,lang,t);
  const [form,setForm]=useState(null),[brandFilter,setBrandFilter]=useState('all'),[search,setSearch]=useState(''),[copied,setCopied]=useState(false),[productionStage,setProductionStage]=useState('');
  const drafts=useQuery({queryKey:['marketing-publication-drafts'],queryFn:()=>read('marketing_publication_drafts')});
  const media=useQuery({queryKey:['marketing-publishing-media'],queryFn:()=>read('marketing_media')});
@@ -73,10 +75,11 @@ export default function AdminMarketingPublishingStudio({t,campaigns=[],lang='en'
  <div className="flex gap-2"><button className={primary} disabled={!valid||save.isPending}>{t('Save draft')}</button><button type="button" className={btn} disabled={save.isPending} onClick={()=>{setForm(null);save.reset();}}>{t('Close')}</button></div>
  </form>}
  <FacebookHistory h={history} t={t}/>
+ <SocialHistory h={social}/>
  {productionStage&&<p role="status" className="text-xs text-white/70">{productionStage}</p>}{production.error&&<p role="alert" className="text-red-300 text-xs">{production.error.message}</p>}
  {drafts.isError&&<p role="alert" className="text-red-300">{drafts.error.message}</p>}
  {drafts.isPending&&<p>{t('Loading')}</p>}
- <div className="space-y-1">{(drafts.data||[]).filter(r=>brandFilter==='all'||r.brand===brandFilter).map(r=><article key={r.id} className="border border-white/10 p-3 flex flex-wrap justify-between items-center gap-2"><div className="min-w-0"><div className="font-medium text-sm break-words">{r.title}</div><div className="text-xs text-white/60">{brands[r.brand]} {r.brand==='sckript'&&publicationLanguage(r).toUpperCase()} · {networks[r.network]}{!deliveryStatus(history,r)&&' · '+t('Draft')}</div></div><div className="flex flex-wrap items-center gap-2"><FacebookDelivery row={r} t={t} h={history} disabled={!!form||production.isPending}/><button className={btn} disabled={save.isPending||production.isPending||!!form} onClick={()=>production.mutate(r)}>{t('Produce video')}</button><button className={btn} disabled={save.isPending||production.isPending} onClick={()=>open(r)}>{t('Edit')}</button></div></article>)}</div>
+ <div className="space-y-1">{(drafts.data||[]).filter(r=>brandFilter==='all'||r.brand===brandFilter).map(r=><article key={r.id} className="border border-white/10 p-3 flex flex-wrap justify-between items-center gap-2"><div className="min-w-0"><div className="font-medium text-sm break-words">{r.title}</div><div className="text-xs text-white/60">{brands[r.brand]} {r.brand==='sckript'&&publicationLanguage(r).toUpperCase()} · {networks[r.network]}{!deliveryStatus(history,r)&&!social.status(r)&&' · '+t('Draft')}</div></div><div className="flex flex-wrap items-center gap-2">{history.enabled&&r.brand==='sckript'&&['instagram','linkedin'].includes(r.network)&&<SocialDelivery row={r} h={social} disabled={!!form||production.isPending||save.isPending} copy={()=>open({...empty(),brand:'sckript',network:'instagram',title:r.title,campaign_id:r.campaign_id,caption:r.caption,hashtags:r.hashtags,media_ids:[...r.media_ids],destination_path:r.destination_path,production_notes:r.production_notes})}/>}<FacebookDelivery row={r} t={t} h={history} disabled={!!form||production.isPending}/><button className={btn} disabled={save.isPending||production.isPending||!!form} onClick={()=>production.mutate(r)}>{t('Produce video')}</button><button className={btn} disabled={save.isPending||production.isPending} onClick={()=>open(r)}>{t('Edit')}</button></div></article>)}</div>
  {!drafts.isPending&&!drafts.isError&&!(drafts.data||[]).some(r=>brandFilter==='all'||r.brand===brandFilter)&&<p className="text-xs text-white/60">{t('No publication drafts')}</p>}
  </section>;
 }
