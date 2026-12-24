@@ -9,8 +9,9 @@ const button='px-3 py-2 border border-white/30 disabled:opacity-50';
 const primary=button+' bg-white text-black font-medium';
 
 export default function LinkedInAccounts({configs,label,t}){
- return <details className="border border-white/20 p-4 text-sm">
-  <summary className="cursor-pointer text-base font-medium">LinkedIn · {label('Personal profile and Sckript Page','Profil personnel et page Sckript')}</summary>
+ return <section className="border border-white/20 p-4 text-sm">
+  <h3 className="text-base font-medium">LinkedIn · {label('Personal profile and Sckript Page','Profil personnel et page Sckript')}</h3>
+  {configs.isError&&<p role="alert" className="text-red-300">{t('Unable to load configuration')}</p>}
   <div className="mt-4 space-y-3">
    <a className="underline" href="https://www.linkedin.com/developers/apps" target="_blank" rel="noreferrer">{label('Open LinkedIn Developers','Ouvrir LinkedIn Developers')}</a>
    <p>{label('Use a separate LinkedIn app for each connection. Under Auth, register this redirect URL in both apps.','Utilise une application LinkedIn distincte pour chaque connexion. Dans Auth, enregistre cette adresse de redirection dans les deux applications.')}</p>
@@ -18,7 +19,7 @@ export default function LinkedInAccounts({configs,label,t}){
    {['linkedin_profile','linkedin_page'].map(provider=><LinkedInAccount key={provider} {...{provider,configs,label,t}}/>)}
    <p>{t('No social publication is performed by this module.')}</p>
   </div>
- </details>;
+ </section>;
 }
 
 function LinkedInAccount({provider,configs,label,t}){

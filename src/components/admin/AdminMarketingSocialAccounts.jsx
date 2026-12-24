@@ -7,10 +7,13 @@ import {supabase} from '@/api/base44Client';
 const instagramOrigin='https://sckript.com';
 const providers=[['meta','Facebook / Instagram'],['youtube','YouTube']];
 export default function AdminMarketingSocialAccounts({t}){
- const [brand,setBrand]=useState('aistage'),[provider,setProvider]=useState('meta'),[client,setClient]=useState(''),[secret,setSecret]=useState('');
+ const [selectedBrand,setBrand]=useState(null),[provider,setProvider]=useState('meta'),[client,setClient]=useState(''),[secret,setSecret]=useState('');
  const {user}=useAuth();
+ const [showLinkedIn,setShowLinkedIn]=useState(false);
  const owner=user?.id==='fd3ceec1-0d99-4d7e-9793-284e342efe90';
+ const brand=selectedBrand||(owner?'sckript':'aistage');
  const facebook=brand==='sckript';
+ const linkedin=owner&&facebook&&showLinkedIn;
  const callbackOrigin=facebook?instagramOrigin:'https://aistage.one';
  const callback=callbackOrigin+'/marketing-oauth-callback.html';
  const appId='1834741341142178';
@@ -119,14 +122,23 @@ export default function AdminMarketingSocialAccounts({t}){
    }catch{setProblem(t('Facebook connection failed. Check the app secret, user token and Page permissions.'));}
    finally{if(token.current)token.current.value='';setBusy(false);}
  };
- const select=(fn,v)=>{if(v==='sckript')setProvider('meta');setIgError('');setConnected('');setProblem('');fn(v);setClient('');setSecret('');save.reset();};
+ const select=(fn,v)=>{setShowLinkedIn(false);if(v==='sckript')setProvider('meta');setIgError('');setConnected('');setProblem('');fn(v);setClient('');setSecret('');save.reset();};
  const field='w-full border border-white/20 bg-neutral-950 px-3 py-2 text-sm text-white';
  return <section className="min-w-0 space-y-4" data-marketing-social-accounts>
- <h2 className="text-lg font-medium">{t('Social Accounts')}</h2>
+ <div className="flex flex-wrap items-center gap-3">
+   <h2 className="text-lg font-medium">{t('Social Accounts')}</h2>
+   {owner&&<button type="button" aria-expanded={linkedin} aria-controls="sckript-linkedin" disabled={busy||save.isPending}
+     className="inline-flex items-center gap-2 border border-white/40 px-3 py-2 text-sm font-semibold disabled:opacity-50"
+     onClick={()=>{if(!facebook)select(setBrand,'sckript');setShowLinkedIn(!linkedin);}}>
+     <span aria-hidden="true" className="rounded-sm bg-[#0a66c2] text-white px-1 font-bold">in</span>
+     LinkedIn · Sckript <span aria-hidden="true">{linkedin?'−':'+'}</span>
+   </button>}
+ </div>
  <div className="flex flex-wrap gap-2">{(owner?['sckript','aistage','leplateau']:['aistage','leplateau']).map(b=><button key={b} disabled={save.isPending||busy} className={'px-3 py-2 text-sm border '+(brand===b?'bg-white text-black':'border-white/20')} onClick={()=>select(setBrand,b)}>{b==='sckript'?'Sckript':b==='aistage'?'AISTAGE.ONE':'LEPLATEAU.AI'}</button>)}</div>
  <div className="flex gap-2">{!facebook&&providers.map(([p,label])=><button key={p} disabled={save.isPending||busy} className={'px-3 py-2 text-sm border '+(provider===p?'bg-white text-black':'border-white/20')} onClick={()=>select(setProvider,p)}>{label}</button>)}</div>
+ {facebook&&owner&&<div id="sckript-linkedin" hidden={!linkedin}><LinkedInAccounts configs={configs} label={label} t={t}/></div>}
+ <div hidden={linkedin}><div className="space-y-4">
  {configs.isError?<p role="alert">{t('Unable to load configuration')}</p>:<p className="text-xs text-white/70">{t(configs.isPending?'Loading':current?'Configuration saved':'Not configured')}</p>}
- {facebook&&owner&&<LinkedInAccounts configs={configs} label={label} t={t}/>}
  {facebook&&owner&&<section className="border border-white/15 p-4 space-y-3">
    <h3>Instagram · Sckript</h3>
    <p className="text-sm text-white/75">{issues.selection}</p>
@@ -164,5 +176,6 @@ export default function AdminMarketingSocialAccounts({t}){
  {(accounts.data?.accounts||[]).map(a=><article key={a.network+':'+a.account_id} className="border border-white/15 p-3 flex flex-wrap items-center justify-between gap-2"><div><div className="font-medium">{a.account_name}</div><div className="text-xs text-white/70">{a.network} · {a.account_id}</div><div className="text-xs text-white/60">{t('Last verification')}: {new Date(a.verified_at).toLocaleString()}</div><div className="text-xs text-white/60">{t('Expiration')}: {a.expires_at?new Date(a.expires_at).toLocaleString():'—'}</div><div className="text-xs break-all text-white/60">{t('Permissions')}: {a.scopes||'—'}</div></div><div className="flex gap-2"><button disabled={busy} className="border border-white/20 px-2 py-1 text-xs" onClick={()=>run('verify',{network:a.network,account_id:a.account_id})}>{t('Verify connection')}</button><button disabled={busy} className="border border-white/20 px-2 py-1 text-xs" onClick={()=>{if(window.confirm(t('Disconnect this social account locally?')))run('disconnect',{network:a.network,account_id:a.account_id});}}>{t('Disconnect')}</button></div></article>)}
  <p className="text-xs text-white/60">{t('No social publication is performed by this module.')}</p>
  <a className="text-sm underline" target="_blank" rel="noreferrer" href={provider==='meta'?'https://developers.facebook.com/apps/':'https://console.cloud.google.com/apis/credentials'}>{t('Open developer console')}</a>
+ </div></div>
  </section>;
 }
