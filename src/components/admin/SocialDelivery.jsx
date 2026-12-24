@@ -73,7 +73,7 @@ function Photo({blob}){
  useEffect(()=>{const url=URL.createObjectURL(blob);ref.current.src=url;return ()=>URL.revokeObjectURL(url);},[blob]);
  return <img ref={ref} className="max-h-80 max-w-full object-contain" alt=""/>;
 }
-export function SocialDelivery({row,h,disabled,copy}){
+export function SocialDelivery({row,h,disabled}){
  const qc=useQueryClient(),dialog=useRef(null),lock=useRef(false);
  const [busy,setBusy]=useState(false),[preview,setPreview]=useState(null),[issue,setIssue]=useState('');
  const {label,msg}=h,ig=row.network==='instagram',network=ig?'Instagram':label('LinkedIn personal profile','Profil personnel LinkedIn');
@@ -106,8 +106,7 @@ export function SocialDelivery({row,h,disabled,copy}){
    }
  }
  return <>
-   {submitted?<span role="status">{msg(submitted.state)}</span>:<button className={button} disabled={disabled||busy||!h.q.data||h.q.isError} onClick={()=>run(false)}>{busy?'…':label('Preview','Aperçu')+' · '+network}</button>}
-   {!ig&&<button className={button} disabled={busy||disabled} onClick={copy}>{label('Create Instagram draft','Créer un brouillon Instagram')}</button>}
+   {submitted?<span role="status">{msg(submitted.state)}</span>:<button className={button} disabled={disabled||busy||!h.q.data||h.q.isError} onClick={()=>run(false)}>{busy?'…':label('Review before posting','Vérifier avant publication')}</button>}
    {issue&&!submitted&&<span role="alert" className="text-sm text-red-300">{msg(issue)}</span>}
    <dialog ref={dialog} aria-label={network} onCancel={e=>{if(busy)e.preventDefault();}} onClose={()=>setPreview(null)} className="m-auto w-[94vw] max-w-xl max-h-[90dvh] overflow-auto bg-neutral-950 text-white border border-white/30 p-5 backdrop:bg-black/80">
      {preview&&<div className="space-y-4">
