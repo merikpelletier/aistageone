@@ -14,7 +14,10 @@ export default function AdminMarketingSocialAccounts({t}){
  const callback=callbackOrigin+'/marketing-oauth-callback.html';
  const appId='1834741341142178';
  const token=useRef(null);
- const [igConfig,setIgConfig]=useState('');
+ const [igConfig,setIgConfig]=useState('1726402129150645');
+ const igAttempt=useRef(null);
+ const [igError,setIgError]=useState('');
+ const validConfig=/^\d{5,30}$/.test(igConfig)&&igConfig!==appId&&igConfig!=='115310049841736';
  const [waiting,setWaiting]=useState(false);
  const [connected,setConnected]=useState('');
  const label=(en,fr)=>getPlatformLanguage()==='fr'&&t(en)===en?fr:t(en);
@@ -33,19 +36,70 @@ export default function AdminMarketingSocialAccounts({t}){
  const accounts=useQuery({queryKey:['marketing-social-accounts',brand,provider],queryFn:()=>invoke('list'),enabled:!!current});
  const run=async(action,extra={})=>{setBusy(true);setProblem('');try{
    const data=await invoke(action,extra);
-   if(data.issue){setProblem(issues[data.issue]||t('Social authorization failed'));return;}
+   if(data.issue){(facebook&&action==='finish'?setIgError:setProblem)(issues[data.issue]||t('Social authorization failed'));return;}
    if(facebook&&action==='finish'){
      if(!data.instagram)throw Error('missing_profile');
      setConnected(data.instagram);
    }
    if(action==='disconnect')setConnected('');
    await accounts.refetch();
- }catch{setProblem(t('Social authorization failed'));}finally{setBusy(false);}};
- useEffect(()=>{const listener=e=>{if(!popup.current||e.origin!==callbackOrigin||e.source!==popup.current||e.data?.type!=='marketing-oauth-result')return;popup.current=null;setWaiting(false);if(e.data.error||!e.data.code){setBusy(false);setProblem(t('Social authorization canceled'));return;}run('finish',{code:e.data.code,state:e.data.state});};window.addEventListener('message',listener);return()=>window.removeEventListener('message',listener);},[brand,provider,t,callbackOrigin]);
+ }catch{
+   if(facebook&&action==='finish')setIgError(label('Authorization returned, but Sckript could not finish connecting Instagram.','Autorisation reçue, mais Sckript n’a pas pu terminer la connexion Instagram.'));
+   else setProblem(t('Social authorization failed'));
+ }finally{setBusy(false);}};
+ useEffect(()=>{const listener=e=>{if(facebook||!popup.current||e.origin!==callbackOrigin||e.source!==popup.current||e.data?.type!=='marketing-oauth-result')return;popup.current=null;setWaiting(false);if(e.data.error||!e.data.code){setBusy(false);setProblem(t('Social authorization canceled'));return;}run('finish',{code:e.data.code,state:e.data.state});};window.addEventListener('message',listener);return()=>window.removeEventListener('message',listener);},[brand,provider,t,callbackOrigin]);
+ useEffect(()=>()=>igAttempt.current?.dispose(),[]);
+ const connectInstagram=async()=>{
+   if(!owner||!facebook||!validConfig||busy||igAttempt.current)return;
+   setIgError('');setProblem('');setConnected('');
+   const w=window.open('about:blank','_blank','width=650,height=780');
+   if(!w){setIgError(t('Allow popups to authorize'));return;}
+   setBusy(true);
+   let channel,timer,state;
+   const dispose=()=>{
+     clearTimeout(timer);
+     window.removeEventListener('message',receive);
+     channel?.close();
+     igAttempt.current=null;
+     try{w.close();}catch{}
+   };
+   const stop=message=>{
+     if(igAttempt.current?.dispose!==dispose)return;
+     dispose();setWaiting(false);setBusy(false);setIgError(message);
+   };
+   const complete=data=>{
+     if(!state||data?.type!=='marketing-oauth-result'||data.state!==state||igAttempt.current?.dispose!==dispose)return;
+     if(data.error||!data.code){stop(t('Social authorization canceled'));return;}
+     dispose();setWaiting(false);
+     run('finish',{state,code:data.code});
+   };
+   function receive(e){
+     if(e.origin===instagramOrigin&&e.source===w)complete(e.data);
+   }
+   igAttempt.current={dispose,stop};
+   try{
+     const r=await invoke('start',{configId:igConfig});
+     if(igAttempt.current?.dispose!==dispose)return;
+     const url=new URL(r.url);
+     state=url.searchParams.get('state');
+     if(!state||url.origin!=='https://www.facebook.com'||url.searchParams.get('redirect_uri')!==callback)throw Error('invalid_start');
+     window.addEventListener('message',receive);
+     if(window.location.origin===instagramOrigin&&window.BroadcastChannel){
+       try{
+         channel=new BroadcastChannel('sckript-instagram-'+state);
+         channel.onmessage=e=>complete(e.data);
+       }catch{/* Window messaging remains available. */}
+     }
+     timer=setTimeout(()=>stop(label('No Instagram response received. Start again.','Aucune réponse reçue pour Instagram. Relance la connexion.')),600000);
+     if(w.closed)throw Error('closed');
+     w.location.href=url.href;
+     setWaiting(true);
+   }catch{stop(label('Sckript could not open Instagram authorization.','Sckript n’a pas pu ouvrir la fenêtre d’autorisation Instagram.'));}
+ };
  const authorize=async()=>{const w=window.open('about:blank','marketing-oauth','width=650,height=780');if(!w){setProblem(t('Allow popups to authorize'));return;}popup.current=w;setBusy(true);setConnected('');setProblem('');try{
-   const r=await invoke('start',facebook?{configId:igConfig.trim()}:{});
+   const r=await invoke('start');
    if(w.closed)throw Error('closed');
-   w.location.href=r.url;if(facebook)setWaiting(true);
+   w.location.href=r.url;
  }catch{w.close();popup.current=null;setWaiting(false);setBusy(false);setProblem(t('Social authorization failed'));}};
  const connectFacebook=async e=>{
    e.preventDefault();
@@ -64,7 +118,7 @@ export default function AdminMarketingSocialAccounts({t}){
    }catch{setProblem(t('Facebook connection failed. Check the app secret, user token and Page permissions.'));}
    finally{if(token.current)token.current.value='';setBusy(false);}
  };
- const select=(fn,v)=>{if(v==='sckript')setProvider('meta');setConnected('');setProblem('');fn(v);setClient('');setSecret('');save.reset();};
+ const select=(fn,v)=>{if(v==='sckript')setProvider('meta');setIgError('');setConnected('');setProblem('');fn(v);setClient('');setSecret('');save.reset();};
  const field='w-full border border-white/20 bg-neutral-950 px-3 py-2 text-sm text-white';
  return <section className="min-w-0 space-y-4" data-marketing-social-accounts>
  <h2 className="text-lg font-medium">{t('Social Accounts')}</h2>
@@ -78,9 +132,12 @@ export default function AdminMarketingSocialAccounts({t}){
     <input inputMode="numeric" autoComplete="off" disabled={busy} maxLength={30} className={field} value={igConfig} onChange={e=>setIgConfig(e.target.value.trim())}/>
    </label>
    <div className="flex flex-wrap gap-2">
-    <button type="button" disabled={!current||busy||!/^\d{5,30}$/.test(igConfig)||igConfig===appId||igConfig==='115310049841736'} onClick={authorize} className="bg-white text-black px-3 py-2 text-sm disabled:opacity-50">{label('Connect Instagram','Connecter Instagram')}</button>
-    {waiting&&<button type="button" className="border border-white/25 px-3" onClick={()=>{popup.current?.close();popup.current=null;setWaiting(false);setBusy(false);}}>{t('Cancel')}</button>}
+    <button type="button" disabled={!current||busy||!validConfig} onClick={connectInstagram} className="bg-white text-black px-3 py-2 text-sm disabled:opacity-50">{label('Connect Instagram','Connecter Instagram')}</button>
+    {waiting&&<button type="button" className="border border-white/25 px-3" onClick={()=>igAttempt.current?.stop('')}>{t('Cancel')}</button>}
    </div>
+   {waiting&&<p role="status">{label('Waiting for Instagram authorization. If the window closed, cancel and start again.','En attente de l’autorisation Instagram. Si la fenêtre est fermée, clique sur Annuler puis relance la connexion.')}</p>}
+   {!validConfig&&<p role="alert">{label('Enter the Unified Login configuration ID.','Entre l’identifiant de configuration Unified Login.')}</p>}
+   {igError&&<p role="alert" className="text-red-300 text-sm">{igError}</p>}
    <div className="text-xs break-all">{t('Authorized redirect URI')}<br/><code>{callback}</code> <button type="button" className="border border-white/20 px-2 py-1" onClick={()=>navigator.clipboard.writeText(callback)}>{t('Copy')}</button></div>
    {connected&&<p role="status" className="text-emerald-200">{label('Instagram connected','Instagram connecté')} · {connected}</p>}
  </section>}

@@ -1,7 +1,18 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Social authorization</title></head><body><p id="status">Return to the marketing administration.</p><script>const p=new URLSearchParams(location.search);const result={type:'marketing-oauth-result',code:p.get('code'),state:p.get('state'),error:p.get('error')};history.replaceState(null,'',location.pathname);if(window.opener){
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Social authorization</title></head><body><p id="status">Return to the marketing administration.</p><script>const p=new URLSearchParams(location.search);const result={type:'marketing-oauth-result',code:p.get('code'),state:p.get('state'),error:p.get('error')};history.replaceState(null,'',location.pathname);
+let sent=false;
+if(location.origin==='https://sckript.com'&&result.state&&window.BroadcastChannel){
+  try{
+    const channel=new BroadcastChannel('sckript-instagram-'+result.state);
+    channel.postMessage(result);
+    channel.close();
+    sent=true;
+  }catch{/* Fall back to the opener. */}
+}
+if(window.opener){
   const targets=location.origin==='https://sckript.com'
     ? ['https://sckript.com','https://www.sckript.com','https://aistage.one']
     : [location.origin];
   for(const target of targets) window.opener.postMessage(result,target);
-  window.close();
-}</script></body></html>
+  sent=true;
+}
+if(sent)window.close();</script></body></html>
