@@ -42,7 +42,7 @@ Deno.serve(async(req)=>{
  const u=new URL(provider==='meta'?'https://www.facebook.com/v24.0/dialog/oauth':'https://accounts.google.com/o/oauth2/v2/auth');
  const params:Record<string,string>={client_id:config.client_id,redirect_uri:redirect,response_type:'code',state:state.state,scope:scopes[provider as keyof typeof scopes]};
  if(provider==='youtube'){params.access_type='offline';params.prompt='consent';params.code_challenge=b64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));params.code_challenge_method='S256';}
- if(instagram){delete params.scope;params.config_id=String(body.configId);params.override_default_response_type="true";u.pathname="/v27.0/dialog/oauth";}
+ if(instagram){delete params.scope;params.config_id=String(body.configId);params.display="popup";params.prompt="login";u.pathname="/dialog/oauth";}
  u.search=new URLSearchParams(params).toString();return reply({url:u.toString()});
  }
  if(action==='finish'||(facebook&&action==='connectFacebook')){
