@@ -1,6 +1,6 @@
 import React,{useState,useRef,useEffect} from 'react';
 import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query';
-import {Palette,AudioLines,Users,Clapperboard,Layers,Box,LampDesk,Quote,Share2,Plus,Search,Archive,X,ArrowUpRight} from 'lucide-react';
+import {Palette,AudioLines,Users,Clapperboard,Layers,Box,LampDesk,Quote,Share2,Plus,Search,Archive,X,Upload,ArrowUpRight} from 'lucide-react';
 import {supabase} from '@/api/base44Client';
 import {brands} from '@/lib/marketingPublishing';
 import './ProductionDNA.css';
@@ -22,7 +22,7 @@ const sources={
   media:['marketing_media','id,name,media_type,vault_asset_id,storage_path,language'],
   person:['marketing_spokespersons','id,name,description,appearance,wardrobe,setting']
 };
-const types={vault:['Vault','Voûte'],media:['Marketing media','Médiathèque marketing'],person:['Spokesperson','Porte-parole'],text:['Text','Texte'],link:['Link','Lien'],rule:['Usage rule','Règle d’utilisation']};
+const types={file:['Imported file','Fichier importé'],vault:['Vault','Voûte'],media:['Marketing media','Médiathèque marketing'],person:['Spokesperson','Porte-parole'],text:['Text','Texte'],link:['Link','Lien'],rule:['Usage rule','Règle d’utilisation']};
 const languages={both:['All languages','Toutes les langues'],fr:['French','Français'],en:['English','Anglais']};
 const blank=(sector,kind)=>({sector,kind,source_id:null,name:'',language:'both',body:'',usage_notes:''});
 const options=(dict,L)=>Object.entries(dict).map(([key,labels])=><option key={key} value={key}>{L(...labels)}</option>);
@@ -42,8 +42,130 @@ function source(kind,user,brand){
   return kind==='media'?q.eq('authorized',true):q;
 }
 
+const fileTypes={
+  "jpg": "image/jpeg",
+  "jpeg": "image/jpeg",
+  "png": "image/png",
+  "webp": "image/webp",
+  "gif": "image/gif",
+  "svg": "image/svg+xml",
+  "avif": "image/avif",
+  "mp4": "video/mp4",
+  "webm": "video/webm",
+  "mov": "video/quicktime",
+  "mp3": "audio/mpeg",
+  "wav": "audio/wav",
+  "m4a": "audio/mp4",
+  "aac": "audio/aac",
+  "ogg": "audio/ogg",
+  "flac": "audio/flac",
+  "pdf": "application/pdf",
+  "ttf": "font/ttf",
+  "otf": "font/otf",
+  "woff": "font/woff",
+  "woff2": "font/woff2"
+};
+const fileAccept=Object.keys(fileTypes).map(ext=>'.'+ext).join(',');
+const storage=()=>supabase.storage.from('production-dna');
+function fileEntry(file){
+  const ext=file.name.includes('.')?file.name.split('.').pop().toLowerCase():'';
+  const mime=Object.hasOwn(fileTypes,ext)?fileTypes[ext]:null;
+  return {file,ext,mime,id:crypto.randomUUID(),state:!mime?'invalid':!file.size?'empty':file.size>52428800?'large':'ready'};
+}
+async function importEntry(entry,brand,sector,language){
+  const {id,file,ext,mime}=entry;
+  const path=brand+'/'+id+'.'+ext;
+  const existing=()=>read(supabase.from(table).select('*').eq('id',id).eq('source_id',path).maybeSingle());
+  if(entry.state==='failed'){
+    const prior=await existing();
+    if(prior)return prior;
+  }
+  const bucket=storage();
+  const {error}=await bucket.upload(path,file.slice(0,file.size,mime),{contentType:mime,upsert:false});
+  if(error){
+    // An interrupted response may leave this exact upload on the server.
+    if(entry.state!=='failed'||!(await bucket.createSignedUrl(path,60)).data?.signedUrl)throw error;
+  }
+  try{
+    return await read(supabase.from(table).insert({
+      id,kind:'file',name:file.name.trim().slice(0,200)||ext,sector,brand,language,source_id:path
+    }).select('*').single());
+  }catch(cause){
+    // Only clean up when the database confirms that no attachment exists.
+    const prior=await existing();
+    if(prior)return prior;
+    await bucket.remove([path]);
+    throw cause;
+  }
+}
+
+function FileImport({initial,brand,sector,L,onClose,onSaved}){
+  const dialog=useRef(null),lock=useRef(false);
+  const [files,setFiles]=useState(()=>initial.map(fileEntry));
+  const [language,setLanguage]=useState('both'),[running,setRunning]=useState(false);
+  useEffect(()=>{dialog.current.showModal();},[]);
+  const add=list=>{
+    if(lock.current)return;
+    const fresh=Array.from(list).map(fileEntry);
+    setFiles(old=>[...old,...fresh.filter(x=>!old.some(y=>x.file.name===y.file.name&&x.file.size===y.file.size&&x.file.lastModified===y.file.lastModified))]);
+  };
+  const labels={
+    ready:L('Ready','Prêt'),failed:L('Failed · retry','Échec · réessayer'),invalid:L('Unsupported format','Format non accepté'),
+    empty:L('Empty file','Fichier vide'),large:L('Over 50 MB','Plus de 50 Mo'),sending:L('Uploading…','Import en cours…'),saved:L('Saved','Enregistré')
+  };
+  const pending=files.filter(f=>['ready','failed'].includes(f.state));
+  const update=(id,state)=>setFiles(rows=>rows.map(x=>x.id===id?{...x,state}:x));
+  async function run(){
+    if(lock.current||!pending.length)return;
+    lock.current=true;setRunning(true);
+    let complete=true;
+    try{
+      for(const entry of pending){
+        update(entry.id,'sending');
+        try{
+          const row=await importEntry(entry,brand,sector,language);
+          onSaved(row);update(entry.id,'saved');
+        }catch{complete=false;update(entry.id,'failed');}
+      }
+      if(complete&&files.every(x=>x.state==='saved'||pending.includes(x)))onClose();
+    }finally{lock.current=false;setRunning(false);}
+  }
+  const section=sectors.find(x=>x[0]===sector);
+  return <dialog ref={dialog} className="dnaModal" aria-labelledby="dnaImportTitle" onCancel={e=>{e.preventDefault();if(!lock.current)onClose();}}>
+    <div className="dnaImport">
+      <h3 id="dnaImportTitle">{brands[brand]} · {L(section[2],section[3])}</h3>
+      <label className="dnaDrop" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();add(e.dataTransfer.files);}}>
+        <Upload size={23}/>
+        <strong>{L('Choose files or drop them here','Choisir des fichiers ou les déposer ici')}</strong>
+        <small>{L('Images, audio, video, PDF and fonts · 50 MB per file','Images, sons, vidéos, PDF et polices · 50 Mo par fichier')}</small>
+        <input type="file" multiple accept={fileAccept} disabled={running} onChange={e=>{add(e.target.files);e.target.value='';}}/>
+      </label>
+      <details><summary>{L('Accepted formats','Formats acceptés')}</summary><small>{Object.keys(fileTypes).join(' · ').toUpperCase()}</small></details>
+      <label>{L('Language','Langue')}<select disabled={running} value={language} onChange={e=>setLanguage(e.target.value)}>{options(languages,L)}</select></label>
+      <div className="dnaQueue" aria-live="polite">{files.map(x=><div key={x.id} className="dnaRow">
+        <span>{x.file.name}<small data-state={x.state}>{labels[x.state]}</small></span>
+        {x.state!=='saved'&&<button disabled={running} aria-label={L('Remove','Retirer')+' '+x.file.name} onClick={()=>setFiles(old=>old.filter(y=>y.id!==x.id))}><X size={16}/></button>}
+      </div>)}</div>
+      <small>{L('Private files, stored only in Production DNA.','Fichiers privés, conservés uniquement dans l’ADN de production.')}</small>
+      <div className="dnaRow">
+        <button disabled={running} onClick={onClose}>{L('Close','Fermer')}</button>
+        <button className="dnaPrimary" onClick={run} disabled={!pending.length||running}>{running?L('Uploading…','Import en cours…'):L('Import','Importer')+' ('+pending.length+')'}</button>
+      </div>
+    </div>
+  </dialog>;
+}
+
 function Preview({item,user,brand,L}){
-  const q=useQuery({queryKey:['production-source',user.id,brand,item.kind,item.source_id],staleTime:600000,queryFn:async()=>{
+  const q=useQuery({queryKey:['production-source',user.id,brand,item.kind,item.source_id,item.revision],refetchInterval:item.kind==='file'?1200000:false,staleTime:600000,queryFn:async()=>{
+    if(item.kind==='file'){
+      const ext=item.source_id.split('.').pop();
+      const media_type=fileTypes[ext]?.split('/')[0];
+      const bucket=storage();
+      const download=await read(bucket.createSignedUrl(item.source_id,1800,{download:item.name.toLowerCase().endsWith('.'+ext)?item.name:item.name+'.'+ext}));
+      const playable=ext!=='svg'&&['image','audio','video'].includes(media_type);
+      const stream=playable?await read(bucket.createSignedUrl(item.source_id,1800)):null;
+      return {name:item.name,url:stream?.signedUrl||download.signedUrl,download:download.signedUrl,media_type:playable?media_type:'file'};
+    }
     let data=await read(source(item.kind,user,brand).eq('id',item.source_id).single());
     if(item.kind==='media'){
       if(data.storage_path){
@@ -60,7 +182,7 @@ function Preview({item,user,brand,L}){
   if(!url)return <small>{L('Source unavailable','Source indisponible')}</small>;
   return <div className="dnaPreview">
     {a.media_type==='image'?<img src={url} loading="lazy" alt={item.name}/>:a.media_type==='audio'?<audio src={url} controls preload="none"/>:a.media_type==='video'?<video src={url} controls preload="metadata"/>:null}
-    <a href={url} target="_blank" rel="noreferrer">{L('Open source','Ouvrir la source')} <ArrowUpRight size={15}/></a>
+    <a href={https(a.download)||url} target="_blank" rel="noreferrer">{a.download?L('Download','Télécharger'):L('Open source','Ouvrir la source')} <ArrowUpRight size={15}/></a>
   </div>;
 }
 
@@ -83,12 +205,12 @@ function Picker({kind,user,brand,onPick,L}){
   </div>;
 }
 
-function Editor({initial,brand,user,L,save,close,busy,error}){
+function Editor({initial,brand,user,L,save,close,busy,error,upload}){
   const [item,setItem]=useState(initial);
   const dialog=useRef(null);
   useEffect(()=>{dialog.current.showModal();},[]);
   const field=(name,value)=>setItem(old=>({...old,[name]:value}));
-  const linked=!!sources[item.kind];
+  const linked=item.kind==='file'||!!sources[item.kind];
   const ready=item.name.trim()&&(linked?item.source_id:item.kind==='link'?https(item.body):item.body.trim());
   return <dialog className="dnaModal" ref={dialog} onCancel={e=>{e.preventDefault();if(!busy)close();}} aria-labelledby="dnaHeading">
     <form onSubmit={e=>{e.preventDefault();if(ready&&!busy)save(item);}}>
@@ -97,7 +219,7 @@ function Editor({initial,brand,user,L,save,close,busy,error}){
       <fieldset disabled={busy}>
         <div className="dnaPair">
           <label>{L('Section','Secteur')}<select value={item.sector} onChange={e=>field('sector',e.target.value)}>{sectors.map(([key,,en,fr])=><option key={key} value={key}>{L(en,fr)}</option>)}</select></label>
-          <label>{L('Type','Type')}<select disabled={!!item.id} value={item.kind} onChange={e=>setItem(blank(item.sector,e.target.value))}>{options(types,L)}</select></label>
+          <label>{L('Type','Type')}<select disabled={!!item.id} value={item.kind} onChange={e=>e.target.value==='file'?upload(item.sector):setItem(blank(item.sector,e.target.value))}>{options(types,L)}</select></label>
         </div>
         {linked&&!item.source_id?<Picker key={item.kind} {...{user,brand,L}} kind={item.kind} onPick={a=>setItem({...item,source_id:a.id,name:(a.name||a.media_type||'').slice(0,200),language:a.language||'both'})}/>:<>
           {linked&&<><Preview {...{item,user,brand,L}}/>{!item.id&&<button type="button" onClick={()=>setItem(blank(item.sector,item.kind))}>{L('Change source','Changer la source')}</button>}</>}
@@ -120,6 +242,8 @@ export default function ProductionDNA({user,lang,t}){
   const L=(en,fr)=>{const translation=t(en);return lang==='fr'&&translation===en?fr:translation;};
   const [brand,setBrand]=useState('sckript'),[sector,setSector]=useState('visual'),[editor,setEditor]=useState(null);
   const [archive,setArchive]=useState(false),[search,setSearch]=useState('');
+  const [batch,setBatch]=useState(null);
+  const chooseFiles=useRef(null);
   const qc=useQueryClient();
   const cache=['production-dna',user.id,brand];
   const q=useQuery({queryKey:cache,queryFn:async()=>{
@@ -151,6 +275,10 @@ export default function ProductionDNA({user,lang,t}){
   const counts=id=>list.filter(x=>x.sector===id).length;
   const add=kind=>open(blank(sector,kind));
   const busy=write.isPending;
+  const importFiles=(files,group=sector)=>{
+    open(null);setSector(group);setSearch('');
+    setBatch(Array.from(files));
+  };
   return <section className="dna" data-production-dna>
     <header className="dnaRow">
       <h2>{L('Production DNA','ADN de production')}</h2>
@@ -168,8 +296,13 @@ export default function ProductionDNA({user,lang,t}){
       </nav>
       <div className="dnaPanel">
         <div className="dnaRow"><div><h3>{L(selected[2],selected[3])}</h3><small>{L(selected[4],selected[5])}</small></div>
-          {!archive&&<button className="dnaPrimary" disabled={busy} onClick={()=>add(({messages:'text',distribution:'link',people:'person'})[sector]||'vault')}><Plus size={18}/>{L('Add','Ajouter')}</button>}
+          {!archive&&<button disabled={busy} onClick={()=>add(({messages:'text',distribution:'link',people:'person'})[sector]||'vault')}><Plus size={18}/>{L('Add','Ajouter')}</button>}
         </div>
+        {!archive&&<input ref={chooseFiles} type="file" hidden multiple accept={fileAccept} onChange={e=>{if(e.target.files.length)importFiles(e.target.files);e.target.value='';}}/>}
+        {!archive&&<button className="dnaDirect" disabled={busy} onClick={()=>chooseFiles.current.click()}
+          onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)importFiles(e.dataTransfer.files);}}>
+          <Upload size={20}/><span>{L('Import from device','Importer des fichiers')}<small>{L('Drop files here or click to import','Depuis ton ordinateur ou ton mobile · Glisser-déposer accepté')}</small></span>
+        </button>}
         {!archive&&<div className="dnaControls">
           <button disabled={busy} onClick={()=>add('rule')}>＋ {L('Usage rule','Règle d’utilisation')}</button>
           {sector!=='messages'&&<button disabled={busy} onClick={()=>add('text')}>＋ {L('Text','Texte')}</button>}
@@ -182,7 +315,7 @@ export default function ProductionDNA({user,lang,t}){
           {[...shown].sort((a,b)=>Number(b.kind==='rule')-Number(a.kind==='rule')).map(item=><article key={item.id} className={item.kind==='rule'?'dnaRule':''}>
             <small>{L(...types[item.kind])} · {L(...languages[item.language])}</small>
             <h4>{item.name}</h4>
-            {sources[item.kind]&&<Preview {...{item,user,brand,L}}/>}
+            {(item.kind==='file'||sources[item.kind])&&<Preview {...{item,user,brand,L}}/>}
             {item.kind==='link'&&https(item.body)?<a target="_blank" rel="noreferrer" href={https(item.body)}>{item.body} ↗</a>:item.body&&<p>{item.body}</p>}
             {item.usage_notes&&<p className="dnaNotes">{item.usage_notes}</p>}
             <footer className="dnaControls">
@@ -193,6 +326,7 @@ export default function ProductionDNA({user,lang,t}){
         </div>
       </div>
     </div>}
-    {editor&&<Editor initial={editor} {...{user,brand,L,busy,error}} close={()=>open(null)} save={item=>write.mutate({item})}/>}
+    {batch&&<FileImport initial={batch} {...{brand,sector,L}} onSaved={row=>qc.setQueryData(cache,old=>[row,...(old||[]).filter(x=>x.id!==row.id)])} onClose={()=>{setBatch(null);qc.invalidateQueries({queryKey:cache});}}/>}
+    {editor&&<Editor upload={group=>importFiles([],group)} initial={editor} {...{user,brand,L,busy,error}} close={()=>open(null)} save={item=>write.mutate({item})}/>}
   </section>;
 }
