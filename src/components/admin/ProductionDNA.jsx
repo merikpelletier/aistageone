@@ -67,18 +67,84 @@ const fileTypes={
 };
 const fileAccept=Object.keys(fileTypes).map(ext=>'.'+ext).join(',');
 const storage=()=>supabase.storage.from('production-dna');
+// A direct upload preserves the original. Supabase stores the reference only.
+const directThreshold=50*1024**2;
+const r2Marker='cloudflare-r2';
+async function r2Request(action,body){
+  const {data,error}=await supabase.functions.invoke('production-dna-r2',{body:{action,...body}});
+  if(error||!data||data.issue)throw Error('r2');
+  return data;
+}
+
+async function sendLarge(entry,path,progress){
+  const {file,transfer}=entry;
+  const args={path,size:file.size};
+  if(!transfer.uploadId&&!transfer.complete){
+    Object.assign(transfer,await r2Request('init',args));
+  }
+  if(transfer.complete)return;
+  const {partSize,parts,uploadId}=transfer;
+  if(!uploadId||!Number.isSafeInteger(partSize)||partSize<5242880)throw Error('init');
+  const count=Math.ceil(file.size/partSize);
+  while(parts.length<count){
+    if(transfer.paused)throw Error('paused');
+    const {urls}=await r2Request('sign',{...args,uploadId,start:parts.length+1});
+    if(!urls?.length)throw Error('sign');
+    for(const url of urls){
+      const start=parts.length*partSize;
+      const end=Math.min(start+partSize,file.size);
+      const target=new URL(url);
+      if(target.protocol!=='https:'||!target.hostname.endsWith('.r2.cloudflarestorage.com'))throw Error('url');
+      for(let attempt=0;attempt<3;attempt++){
+        if(transfer.paused)throw Error('paused');
+        try{
+          const res=await fetch(target.href,{method:'PUT',body:file.slice(start,end),credentials:'omit',redirect:'error',signal:AbortSignal.timeout(900000)});
+          const tag=res.headers.get('etag');
+          if(!res.ok||!tag)throw Error('part');
+          parts.push(tag);
+          break;
+        }catch(err){
+          if(attempt===2)throw err;
+          await new Promise(resolve=>setTimeout(resolve,800*(attempt+1)));
+        }
+      }
+      progress(Math.min(99,Math.floor(100*end/file.size)));
+    }
+  }
+  if(transfer.paused)throw Error('paused');
+  const result=await r2Request('finish',{...args,uploadId,parts});
+  if(!result.complete)throw Error('finish');
+  transfer.complete=true;
+}
+function discardParts(entry,brand){
+  const {transfer,id,file,ext}=entry;
+  if(transfer?.uploadId&&!transfer.complete){
+    r2Request('abort',{path:brand+'/'+id+'.'+ext,size:file.size,uploadId:transfer.uploadId}).catch(()=>{});
+  }
+}
 function fileEntry(file){
   const ext=file.name.includes('.')?file.name.split('.').pop().toLowerCase():'';
   const mime=Object.hasOwn(fileTypes,ext)?fileTypes[ext]:null;
-  return {file,ext,mime,id:crypto.randomUUID(),state:!mime?'invalid':!file.size?'empty':file.size>52428800?'large':'ready'};
+  const transfer=file.size>directThreshold?{parts:[]}:null;
+  return {file,ext,mime,transfer,id:crypto.randomUUID(),state:!mime?'invalid':!file.size?'empty':'ready'};
 }
-async function importEntry(entry,brand,sector,language){
+async function importEntry(entry,brand,sector,language,progress=()=>{}){
   const {id,file,ext,mime}=entry;
   const path=brand+'/'+id+'.'+ext;
   const existing=()=>read(supabase.from(table).select('*').eq('id',id).eq('source_id',path).maybeSingle());
   if(entry.state==='failed'){
     const prior=await existing();
     if(prior)return prior;
+  }
+  if(entry.transfer){
+    await sendLarge(entry,path,progress);
+    const row={id,kind:'file',name:file.name.trim().slice(0,200)||ext,sector,brand,language,source_id:path,body:r2Marker};
+    try{return await read(supabase.from(table).insert(row).select('*').single());}
+    catch(error){
+      const prior=await existing();
+      if(prior)return prior;
+      throw error;
+    }
   }
   const bucket=storage();
   const {error}=await bucket.upload(path,file.slice(0,file.size,mime),{contentType:mime,upsert:false});
@@ -111,9 +177,11 @@ function FileImport({initial,brand,sector,L,onClose,onSaved}){
   };
   const labels={
     ready:L('Ready','Prêt'),failed:L('Failed · retry','Échec · réessayer'),invalid:L('Unsupported format','Format non accepté'),
-    empty:L('Empty file','Fichier vide'),large:L('Over 50 MB','Plus de 50 Mo'),sending:L('Uploading…','Import en cours…'),saved:L('Saved','Enregistré')
+    empty:L('Empty file','Fichier vide'),paused:L('Paused','En pause'),sending:L('Uploading…','Import en cours…'),saved:L('Saved','Enregistré')
   };
-  const pending=files.filter(f=>['ready','failed'].includes(f.state));
+  const pending=files.filter(f=>['ready','failed','paused'].includes(f.state));
+  const close=()=>{if(!lock.current){files.forEach(f=>discardParts(f,brand));onClose();}};
+  const active=files.find(f=>f.transfer&&f.state==='sending');
   const update=(id,state)=>setFiles(rows=>rows.map(x=>x.id===id?{...x,state}:x));
   async function run(){
     if(lock.current||!pending.length)return;
@@ -121,35 +189,39 @@ function FileImport({initial,brand,sector,L,onClose,onSaved}){
     let complete=true;
     try{
       for(const entry of pending){
+        if(entry.transfer)entry.transfer.paused=false;
         update(entry.id,'sending');
         try{
-          const row=await importEntry(entry,brand,sector,language);
+          const row=await importEntry(entry,brand,sector,language,percent=>
+            setFiles(rows=>rows.map(x=>x.id===entry.id?{...x,percent}:x)));
           onSaved(row);update(entry.id,'saved');
-        }catch{complete=false;update(entry.id,'failed');}
+        }catch{complete=false;update(entry.id,entry.transfer?.paused?'paused':'failed');if(entry.transfer?.paused)break;}
       }
       if(complete&&files.every(x=>x.state==='saved'||pending.includes(x)))onClose();
     }finally{lock.current=false;setRunning(false);}
   }
   const section=sectors.find(x=>x[0]===sector);
-  return <dialog ref={dialog} className="dnaModal" aria-labelledby="dnaImportTitle" onCancel={e=>{e.preventDefault();if(!lock.current)onClose();}}>
+  return <dialog ref={dialog} className="dnaModal" aria-labelledby="dnaImportTitle" onCancel={e=>{e.preventDefault();close();}}>
     <div className="dnaImport">
       <h3 id="dnaImportTitle">{brands[brand]} · {L(section[2],section[3])}</h3>
       <label className="dnaDrop" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();add(e.dataTransfer.files);}}>
         <Upload size={23}/>
         <strong>{L('Choose files or drop them here','Choisir des fichiers ou les déposer ici')}</strong>
-        <small>{L('Images, audio, video, PDF and fonts · 50 MB per file','Images, sons, vidéos, PDF et polices · 50 Mo par fichier')}</small>
+        <small>{L('Large files upload directly to Cloudflare R2','Les gros fichiers sont envoyés directement à Cloudflare R2')}</small>
         <input type="file" multiple accept={fileAccept} disabled={running} onChange={e=>{add(e.target.files);e.target.value='';}}/>
       </label>
       <details><summary>{L('Accepted formats','Formats acceptés')}</summary><small>{Object.keys(fileTypes).join(' · ').toUpperCase()}</small></details>
       <label>{L('Language','Langue')}<select disabled={running} value={language} onChange={e=>setLanguage(e.target.value)}>{options(languages,L)}</select></label>
       <div className="dnaQueue" aria-live="polite">{files.map(x=><div key={x.id} className="dnaRow">
-        <span>{x.file.name}<small data-state={x.state}>{labels[x.state]}</small></span>
-        {x.state!=='saved'&&<button disabled={running} aria-label={L('Remove','Retirer')+' '+x.file.name} onClick={()=>setFiles(old=>old.filter(y=>y.id!==x.id))}><X size={16}/></button>}
+        <span>{x.file.name}<small data-state={x.state}>{labels[x.state]}{x.transfer&&['ready','sending','paused','failed'].includes(x.state)&&' · Cloudflare R2 · '+(x.percent||0)+' %'}</small></span>
+        {x.state!=='saved'&&<button disabled={running} aria-label={L('Remove','Retirer')+' '+x.file.name} onClick={()=>{discardParts(x,brand);setFiles(old=>old.filter(y=>y.id!==x.id));}}><X size={16}/></button>}
       </div>)}</div>
+      {files.some(x=>x.transfer)&&<small>{L('Keep this window open to resume interrupted transfers.','Garde cette fenêtre ouverte pour reprendre un transfert interrompu.')}</small>}
+      {active&&<button type="button" onClick={()=>{active.transfer.paused=true;}}>{L('Pause after this part','Pause après ce bloc')}</button>}
       <small>{L('Private files, stored only in Production DNA.','Fichiers privés, conservés uniquement dans l’ADN de production.')}</small>
       <div className="dnaRow">
-        <button disabled={running} onClick={onClose}>{L('Close','Fermer')}</button>
-        <button className="dnaPrimary" onClick={run} disabled={!pending.length||running}>{running?L('Uploading…','Import en cours…'):L('Import','Importer')+' ('+pending.length+')'}</button>
+        <button disabled={running} onClick={close}>{L('Close','Fermer')}</button>
+        <button className="dnaPrimary" onClick={run} disabled={!pending.length||running}>{running?L('Uploading…','Import en cours…'):(pending.some(f=>f.state==='paused'||f.state==='failed')?L('Resume','Reprendre'):L('Import','Importer'))+' ('+pending.length+')'}</button>
       </div>
     </div>
   </dialog>;
@@ -157,6 +229,7 @@ function FileImport({initial,brand,sector,L,onClose,onSaved}){
 
 function Preview({item,user,brand,L}){
   const q=useQuery({queryKey:['production-source',user.id,brand,item.kind,item.source_id,item.revision],refetchInterval:item.kind==='file'?1200000:false,staleTime:600000,queryFn:async()=>{
+    if(item.kind==='file'&&item.body===r2Marker)return r2Request('read',{path:item.source_id});
     if(item.kind==='file'){
       const ext=item.source_id.split('.').pop();
       const media_type=fileTypes[ext]?.split('/')[0];
@@ -316,7 +389,7 @@ export default function ProductionDNA({user,lang,t}){
             <small>{L(...types[item.kind])} · {L(...languages[item.language])}</small>
             <h4>{item.name}</h4>
             {(item.kind==='file'||sources[item.kind])&&<Preview {...{item,user,brand,L}}/>}
-            {item.kind==='link'&&https(item.body)?<a target="_blank" rel="noreferrer" href={https(item.body)}>{item.body} ↗</a>:item.body&&<p>{item.body}</p>}
+            {item.kind==='link'&&https(item.body)?<a target="_blank" rel="noreferrer" href={https(item.body)}>{item.body} ↗</a>:item.kind!=='file'&&item.body&&<p>{item.body}</p>}
             {item.usage_notes&&<p className="dnaNotes">{item.usage_notes}</p>}
             <footer className="dnaControls">
               {!archive&&<button disabled={busy} onClick={()=>open(item)}>{L('Edit','Modifier')}</button>}
