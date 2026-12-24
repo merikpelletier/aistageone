@@ -1,3 +1,4 @@
+import LinkedInAccounts from './LinkedInAccounts';
 import {getPlatformLanguage} from '@/lib/translationDictionary';
 import {useAuth} from '@/lib/AuthContext';
 import React,{useState,useEffect,useRef} from 'react';
@@ -125,6 +126,7 @@ export default function AdminMarketingSocialAccounts({t}){
  <div className="flex flex-wrap gap-2">{(owner?['sckript','aistage','leplateau']:['aistage','leplateau']).map(b=><button key={b} disabled={save.isPending||busy} className={'px-3 py-2 text-sm border '+(brand===b?'bg-white text-black':'border-white/20')} onClick={()=>select(setBrand,b)}>{b==='sckript'?'Sckript':b==='aistage'?'AISTAGE.ONE':'LEPLATEAU.AI'}</button>)}</div>
  <div className="flex gap-2">{!facebook&&providers.map(([p,label])=><button key={p} disabled={save.isPending||busy} className={'px-3 py-2 text-sm border '+(provider===p?'bg-white text-black':'border-white/20')} onClick={()=>select(setProvider,p)}>{label}</button>)}</div>
  {configs.isError?<p role="alert">{t('Unable to load configuration')}</p>:<p className="text-xs text-white/70">{t(configs.isPending?'Loading':current?'Configuration saved':'Not configured')}</p>}
+ {facebook&&owner&&<LinkedInAccounts configs={configs} label={label} t={t}/>}
  {facebook&&owner&&<section className="border border-white/15 p-4 space-y-3">
    <h3>Instagram · Sckript</h3>
    <p className="text-sm text-white/75">{issues.selection}</p>
