@@ -706,3 +706,48 @@ test('All Sckript bilingual campaign links target landing sectors',async()=>{
   assert.equal(destination({brand:'aistage',destination_path:'/test'}).href,'https://aistage.one/test');
   assert.equal(destination({brand:'sckript',destination_path:'/en/participate/bad'}),null);
 });
+
+test('Production DNA: owner-only profile access, five sectors, partial edits and concurrent changes',async()=>{
+  const {profile,packProfile,compileDNA}=await import('../src/lib/productionDNA.js');
+  const user={id:'fd3ceec1-0d99-4d7e-9793-284e342efe90',app_metadata:{role:'admin'}};
+  const id='b14e3c89-9f3e-4b5e-b65f-ff5197658e72',brand='sckript',sector='people';
+  const old={id,brand,sector,language:'both',name:'Rita',revision:id,archived:false,
+    kind:'file',body:'cloudflare-r2',source_id:'private',usage_notes:packProfile({notes:'Keep',voices:'FR'})};
+  const rows=[old,...['visual','graphics','motion','sound','sets','messages'].map(sector=>({...old,sector})),
+    {...old,archived:true},{...old,brand:'leplateau'}];
+  let race=false;
+  const db={from(table){
+    assert.equal(table,'marketing_production_dna');
+    const filters=[];let changes;
+    const matches=()=>rows.filter(r=>filters.every(f=>f(r)));
+    return {select(){return this},order(){return this},eq(k,v){filters.push(r=>r[k]===v);return this},
+      in(k,v){filters.push(r=>v.includes(r[k]));return this},
+      range(a,b){return {data:matches().slice(a,b+1)}},
+      update(v){changes=v;if(race)old.revision=id;return this},
+      maybeSingle(){const row=matches()[0];if(row&&changes)Object.assign(row,changes);return {data:row}}};
+  }};
+  const read=args=>callTool('read_production_dna',{brand,...args},{db,user});
+  const patch=(fields,expected_revision=id)=>callTool('update_production_dna',{brand,id,sector,fields,expected_revision},{db,user});
+  const all=await read({});
+  assert.deepEqual(all.records.map(x=>x.sector),['people','visual','visual','motion','sound','sets']);
+  assert.equal((await read({limit:2})).next_offset,2);
+  assert.equal((await read({sector})).records.length,1);
+  assert.equal((await read({sector,id})).attributes.voices,'FR');
+  assert.ok(!JSON.stringify(all).includes('private'));
+  await assert.rejects(callTool('read_production_dna',{brand},{user:{...user,id}}),/owner/);
+  await assert.rejects(callTool('update_production_dna',{brand,id,sector,fields:{name:'X'},expected_revision:id},{user:{...user,app_metadata:{}}}),/owner/);
+  await assert.rejects(patch({source_id:'change'}),/not allowed/);
+  await assert.rejects(patch({attributes:{duration:'12'}}),/sector/);
+  await assert.rejects(patch({notes:'x'.repeat(6000)}),/6000/);
+  const saved=await patch({attributes:{role:'Direction artistique'}});
+  assert.notEqual(saved.revision,id);
+  assert.equal(saved.attributes.voices,'FR');
+  assert.equal(profile(old).notes,'Keep');
+  assert.equal(old.body,'cloudflare-r2');
+  assert.equal(old.source_id,'private');
+  assert.equal(compileDNA([old],brand,'fr').resources[0].attributes.role,'Direction artistique');
+  await assert.rejects(patch({name:'stale'}),/latest revision/);
+  race=true;
+  await assert.rejects(patch({name:'race'},saved.revision),/latest revision/);
+  assert.equal(old.name,'Rita');
+});

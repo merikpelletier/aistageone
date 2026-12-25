@@ -804,6 +804,7 @@ export async function callTool(name,args,ctx){
     case 'get_set_project':return sets().get(a);
     case 'create_set_project':
     case 'update_set_project':return sets().save(a);
+    case 'read_production_dna': case 'update_production_dna':
     case 'read_marketing': case 'save_marketing_draft': case 'save_marketing_media':
     case 'save_marketing_campaign': case 'set_marketing_approval': return marketing(ctx,name,a,checked);
     case 'get_text_vision_model': return textModels(ctx);
