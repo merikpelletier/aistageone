@@ -61,3 +61,11 @@
 .dnaQueue [data-state=saved]{color:#93e7c2}
 .dnaQueue :is([data-state=failed],[data-state=invalid],[data-state=empty],[data-state=large]){color:#ffb9b9}
 .dna .dnaImport summary{cursor:pointer}
+.dnaGuide{margin-top:14px;border-left:3px solid #61cbbb;gap:6px}
+.dna .dnaStatus,.dnaGuide strong{color:#87e0cf}
+.dna dl{display:grid;gap:7px;overflow-wrap:anywhere}
+.dna dt{color:#a9b8cc;font-size:13px}
+.dna dd{white-space:pre-wrap}
+.dnaModal label.dnaToggle{display:flex;align-items:center;gap:10px}
+.dna .dnaToggle input{width:auto;accent-color:#61cbbb}
+.dnaModal textarea{resize:vertical}

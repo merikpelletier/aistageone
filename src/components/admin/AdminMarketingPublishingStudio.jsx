@@ -1,3 +1,4 @@
+import DnaPostAssistant from './DnaPostAssistant';
 import {SocialDelivery,SocialHistory,useSocialHistory} from './SocialDelivery';
 import {FacebookHistory,FacebookDelivery,useFacebookHistory,deliveryStatus} from './FacebookDelivery';
 import participation from '@/lib/participation.json';
@@ -141,6 +142,10 @@ export default function AdminMarketingPublishingStudio({t,campaigns=[],lang='en'
        media_ids:selected.filter(a=>[v,'both'].includes(a.language)).map(a=>a.id)}));
    },options({fr:'Français',en:lang==='fr'?'Anglais':'English'}))}
  </div>
+  {user?.id==='fd3ceec1-0d99-4d7e-9793-284e342efe90'&&<DnaPostAssistant
+    key={[form.brand,form.network,form.destination_path,form.id].join('/')}
+    form={form} media={eligible} campaign={campaigns.find(c=>c.id===form.campaign_id&&c.brand===form.brand)} L={L}
+    apply={patch=>{mark(true);setCopied(false);setForm(prev=>({...prev,...patch}));}}/>}
   <label className="block space-y-1 text-xs text-white/70">{L('Internal title','Titre interne')}<input required maxLength={200} className={field} value={form.title} onChange={e=>change('title',e.target.value)}/></label>
   <label className="block space-y-1 text-xs text-white/70">{L('Post text','Texte à publier')}<textarea maxLength={10000} rows={6} className={field} value={form.caption} onChange={e=>change('caption',e.target.value)}/></label>
   <label className="block space-y-1 text-xs text-white/70">{t('Hashtags')}<input maxLength={1000} className={field} value={form.hashtags} onChange={e=>change('hashtags',e.target.value)}/></label>
