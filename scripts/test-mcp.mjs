@@ -790,7 +790,7 @@ test('Owned lodge text patch checks revisions and project, leaves published medi
   assert.equal(rows.dossier.appearance.theme,'theme');
 });
 
-function scenoramaSource(status='published'){
+function scenoramaSource(status='published', column='chapters'){
   const row={id:'p',created_by_id:'owner',updated_date:'v1',status,published_dossier_id:'book',
     chapters:[{id:'c',title:'I',segments:[
       {id:'s',status:'approved',image_url:'master',text_overlay_applied_signature:'old',
@@ -804,14 +804,14 @@ function scenoramaSource(status='published'){
     let patch;
     return {select(){return this;},or(filter){assert.match(filter,/created_by_id/);return this;},
       eq(k,v){where[k]=v;return this;},
-      update(data){assert.deepEqual(Object.keys(data),['chapters']);patch=data;return this;},
+      update(data){assert.deepEqual(Object.keys(data),[column]);patch=data;return this;},
       async maybeSingle(){
         if(patch){
           assert.equal(where.updated_date,'v1');
           assert.equal(where.status,status);
           if(status==='published'){
             assert.equal(where.created_by_id,'owner');
-            assert.equal(where.published_dossier_id,'book');
+            if(patch.chapters) assert.equal(where.published_dossier_id,'book');
           }
         }
         if(Object.entries(where).some(([k,v])=>row[k]!==v))return {data:null};
@@ -821,7 +821,7 @@ function scenoramaSource(status='published'){
   }};
   const edit=(patch,revision='v1')=>callTool('update_creative_record',{id:'p',type:'author_story_project',
     expected_revision:revision,fields:{chapter_text:{chapter_id:'c',...patch}}},{db,user:{id:'owner'}});
-  return {edit,row};
+  return {edit,row,db};
 }
 
 test('SCENORAMA exposes chapter writing and edits the source without republishing',async()=>{
@@ -868,4 +868,21 @@ test('SCENORAMA preserves legacy draft line edits and skips identical writes',as
   assert.equal(row.updated_date,'v1');
   await edit({segment_texts:[{segment_id:'s',texts:['Bonjour','Night']}]});
   assert.equal(row.chapters[0].segments[0].text_boxes[0].text,'Bonjour');
+});
+
+test('SCENORAMA cast name edits preserve role identities and reject unrelated fields or stale revisions',async()=>{
+  const {db,row}=scenoramaSource('published','characters');
+  row.characters=[{id:'a',name:'Old',voice:'voice1',image_url:'portrait'},{id:'b',name:'Other'}];
+  const rename=(fields,rev='v1',owner='owner')=>callTool('update_creative_record',{
+    type:'author_story_project',id:'p',expected_revision:rev,fields:{cast_name:{role_id:'a',...fields}}
+  },{db,user:{id:owner}});
+  await assert.rejects(rename({name:'New'},'v0'));
+  await assert.rejects(rename({name:'New'},'v1','stranger'));
+  for(const fields of [{name:'other'},{name:' '},{name:'New',voice:'X'},{role_id:'missing',name:'New'}])
+    await assert.rejects(rename(fields));
+  const before=structuredClone(row);
+  await rename({name:'New'});
+  before.characters[0].name='New';
+  before.updated_date='v2';
+  assert.deepEqual(row,before);
 });

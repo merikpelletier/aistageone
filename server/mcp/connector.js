@@ -68,6 +68,7 @@ const shopColumns='id,title,description,description_fr,description_en,original_l
 const vaultImageColumns='id,updated_date,name,url,media_type,asset_category,actor_name,aspect_ratio,author_name,folder_id,tags,style_tags,color_palette,is_magazine_ready';
 const generation = { prompt: str(12000), model_key: str(200) };
 // SCENORAMA source text only. Never accept a replacement chapter or media fields.
+const castName = obj({role_id:id,name:str(120)},['role_id','name']);
 const chapterText = obj({
   chapter_id:id, title:str(), brief:str(), source_excerpt:str(60000),
   segment_texts:arr(obj({
@@ -1048,7 +1049,7 @@ export async function callTool(name,args,ctx){
       const row=checked(await q.update(fields).eq('created_by_id',user.id).eq('id',a.id).eq('updated_date',a.expected_revision).select(meetingColumns).maybeSingle());
       if(!row)bad('Meeting changed or permission denied. Read again before editing.');return row;
     }
-    case 'get_creative_schema': {const s=spec(a.type);return {type:a.type,fields:s.fields,...(a.type==='author_story_project'?{source_only_patch:{chapter_text:chapterText}}:{}),...(a.type==='dossier'?{published_mim_patch:{mim_music_append:musicAppend},narration_batch:narrationBatch}:{}),required_on_create:s.required,revision_field:s.stamp,admin_catalog:!!s.catalog};}
+    case 'get_creative_schema': {const s=spec(a.type);return {type:a.type,fields:s.fields,...(a.type==='author_story_project'?{source_only_patch:{chapter_text:chapterText,cast_name:castName}}:{}),...(a.type==='dossier'?{published_mim_patch:{mim_music_append:musicAppend},narration_batch:narrationBatch}:{}),required_on_create:s.required,revision_field:s.stamp,admin_catalog:!!s.catalog};}
     case 'list_assets_shop_categories': {
       const fields='id,key,label_en,label_fr,display_order';
       const rows=checked(await db.from('asset_category').select(fields).eq('is_active',true).order('display_order').order('id'));
@@ -1172,6 +1173,24 @@ export async function callTool(name,args,ctx){
         const asset=await getRow(db,user,'vault_asset',a.fields.mim_music_append.vault_asset_id);
         const {appendMusic}=await import('./mimMusic.js');
         return appendMusic(ctx,a,asset);
+      }
+      if (a.type==='author_story_project' && Object.hasOwn(a.fields,'cast_name')) {
+        validate(obj({cast_name:castName},['cast_name']),a.fields);
+        const {role_id,name}=a.fields.cast_name;
+        const owned=()=>db.from(a.type);
+        const row=checked(await owned().select('characters,status,updated_date').eq('id',a.id)
+          .eq('created_by_id',user.id).maybeSingle());
+        if(!row || !['draft','published'].includes(row.status) || row.updated_date!==a.expected_revision)
+          bad('Check project ownership and revision');
+        const characters=structuredClone(row.characters || []);
+        const role=oneTextTarget(characters,role_id);
+        if(!name.trim() || /[\r\n]/.test(name) || characters.some(c=>c.id!==role_id &&
+          c.name?.trim().toUpperCase()===name.trim().toUpperCase())) bad('Invalid or duplicate cast name');
+        role.name=name.trim();
+        const saved=checked(await owned().update({characters}).eq('id',a.id).eq('created_by_id',user.id)
+          .eq('status',row.status).eq('updated_date',a.expected_revision).select('id,updated_date').maybeSingle());
+        if(!saved) bad('Project changed. Read again before editing.');
+        return saved;
       }
       if (a.type==='author_story_project' && Object.hasOwn(a.fields,'chapter_text')) {
         validate(obj({chapter_text:chapterText},['chapter_text']),a.fields);
