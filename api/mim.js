@@ -1,3 +1,4 @@
+import {publishedLodgeProjects} from '../src/lib/scenoramaLodge.js';
 import {rightsContent} from '../src/lib/mimRights.js';
 import {withoutAuthor} from '../src/lib/mimAuthor.js';
 import {authorAction} from '../server/mimAuthor.js';
@@ -11,7 +12,7 @@ export async function registry(db,user,body,keys) {
   const {action,id,edition}=body;
   let holder=String(body.holder||'').trim().slice(0,200);
   if(id && !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) throw Error('Invalid id');
-  const dossier=id ? await checked(db.from('dossier').select('*').eq('created_by_id',user).eq('id',id).single()) : {};
+  const dossier=id ? await checked(db.from('dossier').select(action==='lodgeCast'?'id,created_by_id':'*').eq('created_by_id',user).eq('id',id).single()) : {};
   // Reader preferences are outside the signed edition and its media references.
   if (dossier.appearance?.mimAuthor) dossier.appearance = withoutAuthor(dossier.appearance);
   // Automatic placements are generated from page content on publication.
@@ -32,6 +33,16 @@ export async function registry(db,user,body,keys) {
     return {checks,review,rightsScope:scopeFor(pages),revision:revisionFor(pages)};
   }
   if(!dossier.id || dossier.created_by_id!==user) throw Error('Not owner');
+  if (action==='lodgeCast') {
+    // Resolve both sides of the publication link with the signed-in owner's client.
+    const projects=await checked(db.from('author_story_project')
+      .select('id,title,published_dossier_id,characters,chapters')
+      .eq('created_by_id',user).eq('published_dossier_id',dossier.id));
+    if (!projects.length) return [];
+    const stories=await checked(db.from('timeline_story').select('dossier_id,is_published,blocks')
+      .eq('dossier_id',dossier.id).eq('is_published',true));
+    return publishedLodgeProjects(dossier.id,projects,stories);
+  }
   const bucket=db.storage.from('media');
   const dir=user+'/mim-v1/'+hash(id);
   const path=n=>dir+'/'+String(n).padStart(9,'0')+'.bin';

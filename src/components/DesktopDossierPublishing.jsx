@@ -161,6 +161,7 @@ export default function DesktopDossierPublishing({ userEmail, dossiers = [] }) {
         </>
       ) : (
         <MemberDossierEditor
+          key={editingDossier?.id || 'new'}
           embedded
           dossier={editingDossier}
           userEmail={userEmail}

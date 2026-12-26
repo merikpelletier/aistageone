@@ -102,6 +102,7 @@ export default function MobileDossierPublishing({ userEmail }) {
 
       {editingDossier !== undefined && (
         <MemberDossierEditor
+          key={editingDossier?.id || 'new'}
           dossier={editingDossier}
           userEmail={userEmail}
           onClose={() => setEditingDossier(undefined)}

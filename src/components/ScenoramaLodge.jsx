@@ -4,7 +4,8 @@ import {ChevronDown, Eye, Plus, Theater, Trash2} from 'lucide-react';
 import {toast} from 'sonner';
 import {base44} from '@/api/base44Client';
 import {useStudioTranslation} from '@/lib/useStudioTranslation';
-import {lodgeCast,prepareLodge} from '@/lib/scenoramaLodge';
+import {mim} from './MimRegistry';
+import {prepareLodge} from '@/lib/scenoramaLodge';
 import AtelierAssetPicker from './atelier/AtelierAssetPicker';
 
 const input='mt-1 block w-full min-w-0 rounded-lg border border-white/20 bg-[#181a1e] px-3 py-2 text-sm text-white';
@@ -18,7 +19,7 @@ const groups=[
   ['jewelry',3,'Bijoux','Jewelry'],['accessory',3,'Accessoires','Accessories'],
 ];
 
-export default function ScenoramaLodge({dossierId,userEmail,value,onChange,busy,onBusy}) {
+export default function ScenoramaLodge({dossierId,userEmail,value:saved,onChange,busy,onBusy}) {
   const translate=useStudioTranslation();
   const t=(key,fr,en)=>translate('scenorama.lodge.'+key,{fr,en});
   const [open,setOpen]=useState(false);
@@ -28,14 +29,15 @@ export default function ScenoramaLodge({dossierId,userEmail,value,onChange,busy,
   const [picker,setPicker]=useState(null);
   const [choices,setChoices]=useState({});
   const query=useQuery({
-    queryKey:['lodgeCast',userEmail,dossierId], enabled:open && !!dossierId, retry:1,
-    queryFn:async()=>{
-      const projects=await base44.entities.AuthorStoryProject.filter({published_dossier_id:dossierId});
-      return projects.map(p=>({id:p.id,title:p.title,cast:lodgeCast(p)}));
-    },
+    queryKey:['publishedLodgeCast',userEmail,dossierId], enabled:open && !!dossierId, retry:1,
+    gcTime:0, placeholderData:undefined,
+    queryFn:()=>mim('lodgeCast',dossierId),
   });
-  const project=query.data?.find(p=>p.id===value?.projectId) || (!value?.projectId && query.data?.length===1 ? query.data[0] : null);
-  const role=value?.roles?.find(r=>r.id===roleId) || value?.roles?.[0];
+  const project=query.data?.find(p=>p.id===saved?.projectId);
+  const value=project && saved ? {...prepareLodge(project.id,project.cast,saved),enabled:saved.enabled} : null;
+  // Inactive historical settings remain recoverable, outside the current cast.
+  const currentRoles=value?.roles.filter(r=>project.cast.some(c=>c.id===r.id)) || [];
+  const role=currentRoles.find(r=>r.id===roleId) || currentRoles[0];
   const source=project?.cast.find(c=>c.id===role?.id);
   const patch=fields=>onChange({...value,...fields});
   const patchRole=fields=>patch({roles:value.roles.map(r=>r.id===role.id?{...r,...fields}:r)});
@@ -123,13 +125,14 @@ export default function ScenoramaLodge({dossierId,userEmail,value,onChange,busy,
       {query.isFetching && <p role="status">{t('loading','Lecture de la distribution…','Loading cast…')}</p>}
       {query.isError && <button type="button" className={btn} onClick={()=>query.refetch()}>{t('retry','Réessayer de charger la distribution','Retry loading cast')}</button>}
       {(!dossierId || query.data?.length===0) && <p>{t('link','Ouvrez le dossier créé depuis la publication de votre SCENORAMA pour retrouver sa distribution.','Open the dossier created by publishing your SCENORAMA to access its cast.')}</p>}
+      {saved && !project && !!query.data?.length && <p role="alert">{t('mismatch','La loge enregistrée appartient à un autre projet. Créez une loge pour la publication actuelle.','The saved dressing room belongs to another project. Create one for this publication.')}</p>}
       {!value && query.data?.map(p=><div key={p.id} className="flex flex-wrap items-center gap-3">
         <strong>{p.title} · {p.cast.length} {t('roles','rôles','roles')}</strong>
         <button type="button" disabled={!p.cast.length} className={active} onClick={()=>onChange(prepareLodge(p.id,p.cast))}>
           {t('create','Créer la loge','Create dressing room')}</button>
       </div>)}
       {value && <>
-        {query.data?.length>0 && !project && <p role="alert">{t('changed','Le projet associé a changé. Les réglages précédents sont conservés.','The linked project has changed. Previous settings are preserved.')}</p>}
+        <strong>{project.title} · {currentRoles.length} {t('roles','rôles','roles')}</strong>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <label className="flex items-center gap-2"><input type="checkbox" checked={!!value.enabled} onChange={e=>patch({enabled:e.target.checked})}/>
             {t('enabled','Activer la loge','Enable dressing room')}</label>
@@ -155,7 +158,7 @@ export default function ScenoramaLodge({dossierId,userEmail,value,onChange,busy,
           <div className="flex flex-wrap items-end gap-3">
             <label className="min-w-0 flex-1">{t('role','Personnage','Character')}
               <select className={input} value={role.id} onChange={e=>{setRoleId(e.target.value);setStep(0);setChoices({});}}>
-                {value.roles.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
+                {currentRoles.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
               </select>
             </label>
             <button type="button" aria-pressed={preview} className={preview?active:btn} onClick={()=>{setPreview(!preview);setChoices({});setStep(0);}}>

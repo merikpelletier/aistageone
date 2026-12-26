@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lodgeCast,prepareLodge,lodgeMedia} from '../src/lib/scenoramaLodge.js';
+import {publishedLodgeProjects,lodgeCast,prepareLodge,lodgeMedia} from '../src/lib/scenoramaLodge.js';
 import {rightsContent} from '../src/lib/mimRights.js';
 import {withAuthor} from '../src/lib/mimAuthor.js';
 const url='https://example.test/portrait.jpg';
@@ -39,4 +39,44 @@ test('Round trip through dossier appearance preserves music, theme and dressing 
   assert.deepEqual(rightsContent({appearance}).lodgeUrls,lodgeMedia(room));
   assert.equal(lodgeMedia(room).length,4);
   assert.deepEqual(rightsContent({appearance:{scenoramaLodge:{}}}),rightsContent({}));
+});
+
+test('Use only the selected dossier and published episode even with duplicate project titles',()=>{
+  const p={id:'p',title:'Henry',published_dossier_id:'d',characters:[...cast,{id:'x',name:'Other'}],
+    chapters:[{id:'chapter',segments:[{id:'one',character_ids:['r'],text_boxes:[{speaker_id:'a',text:'Hello'}]},
+      {id:'two',character_ids:['x']}]}]};
+  const stories=[{dossier_id:'d',is_published:true,blocks:[{id:'chapter-one'}]},
+    {dossier_id:'another',is_published:true,blocks:[{id:'chapter-two'}]}];
+  const projects=[p,{...p,id:'foreign',published_dossier_id:'another'},{...p,id:'old',chapters:[]}];
+  const results=publishedLodgeProjects('d',projects,stories);
+  assert.deepEqual(results.map(item=>item.id),['p']);
+  assert.deepEqual(publishedLodgeProjects('d',[p,{...p,id:'duplicate'}],stories),[]);
+  assert.deepEqual(results[0].cast.map(c=>c.id),['r','a']);
+  assert.deepEqual(publishedLodgeProjects('d',projects,[{...stories[0],is_published:false}]),[]);
+});
+test('Reused role IDs do not import another project’s costume, portrait or welcome',()=>{
+  const previous=prepareLodge('other',cast);
+  previous.welcome='Other film';
+  Object.assign(previous.roles[0],{customPortrait:true,portrait:'other',options:[{kind:'costume'}]});
+  assert.deepEqual(prepareLodge('current',cast,previous),prepareLodge('current',cast));
+});
+
+test('Authenticated lodge lookup binds owner and dossier and returns only the published cast',async()=>{
+  const {registry}=await import('../api/mim.js');
+  const data={
+    dossier:[{id:'d',created_by_id:'owner'}],
+    author_story_project:[{id:'p',created_by_id:'owner',published_dossier_id:'d',title:'Henry',
+      characters:[{id:'r',name:'Rose',secret:'private'},{id:'other',name:'Other'}],
+      chapters:[{id:'c',segments:[{id:'s',character_ids:['r']}]}]}],
+    timeline_story:[{dossier_id:'d',is_published:true,blocks:[{id:'c-s'}]}],
+  };
+  const db={from(table){return {data:data[table],select(){return this;},
+    eq(k,v){this.data=this.data.filter(row=>row[k]===v);return this;},
+    single(){return {data:this.data[0],error:this.data.length!==1?new Error('Denied'):null};}};}};
+  const request={action:'lodgeCast',id:'d',projectId:'anything'};
+  await assert.rejects(registry(db,'another',request),/Denied/);
+  const result=await registry(db,'owner',request);
+  assert.deepEqual(result,[{id:'p',title:'Henry',cast:[{id:'r',name:'Rose',portrait:'',lines:0,appearances:0}]}]);
+  data.author_story_project[0].created_by_id='different';
+  assert.deepEqual(await registry(db,'owner',request),[]);
 });
