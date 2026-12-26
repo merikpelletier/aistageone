@@ -1,4 +1,4 @@
-import LodgeVariantEditor from './LodgeVariantEditor';
+import { QuoteButton as VariantQuoteButton } from './LodgeVariantEditor';
 import {variantPrompt} from '@/lib/lodgeVariant';
 import {markDownload} from './MimActions';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -336,6 +336,8 @@ function StepTitle({ number, title, description }) {
 
 export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpenBackgroundGroup, embedded = false, inlineWorkspace = false, variant }) {
   const t = useStudioTranslation();
+  const [sourceReady,setSourceReady]=useState(null);
+  const [variantName,setVariantName]=useState(()=>variant ? variant.label+' '+variant.number : '');
   const [creationMode, setCreationMode] = useState(sheet ? 'actor' : null);
   const [costumeBusy, setCostumeBusy] = useState(false);
   const [costumePicker, setCostumePicker] = useState(null);
@@ -400,7 +402,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
   const [generationHistory, setGenerationHistory] = useState([]);
   const [selectedModel, setSelectedModel] = useState(null);
   useAssistantTool({
-    active: !variant && creationMode === 'actor',
+    active: creationMode === 'actor',
     snapshot: { tool_key: 'actor', section: 'Actor', field: 'transformation_prompt', value: transformationPrompt, busy: Boolean(generating || saving || uploading || showSaveVault), project_name: name, project_id: savedCharacterId, details: { character_direction: bio.slice(0, 1600), traits: traits.slice(0, 800), character_description: characterDescription.slice(0, 1600), accessories: accessories.slice(0, 1000), source_mode: sourceMode, source_title: sourceSheet?.title || null, reference_titles: lookReferences.map(ref => ref.title || '').slice(0, 12), aspect_ratio: aspectRatio, prompt_mode: replacePreset ? 'custom' : 'add_to_preset', selected_model: selectedModel } },
     apply: (text, mode) => {
       setPromptHistory(history => [...history, transformationPrompt]);
@@ -456,9 +458,12 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
     },
   });
 
+  const styleRefs = variant ? [...Object.values(facialReferences), ...lookReferences] : lookReferences;
+  const styleUrls = styleRefs.map(item=>item.url).filter(Boolean);
+  const direction = transformationPrompt.trim() || accessories.trim();
   const pricingInput = variant ? {
-    aspect_ratio:aspectRatio, prompt:variantPrompt(variant.kind,transformationPrompt),
-    image_urls:[variant.portrait], reference_sheet_url:variant.portrait, angle_urls:[], costume_url:null, look_reference_urls:[],
+    aspect_ratio:aspectRatio, prompt:variantPrompt(variant.kind,direction || (styleUrls.length ? 'Apply the selected style references.' : '')),
+    image_urls:[variant.portrait,...styleUrls], reference_sheet_url:variant.portrait, angle_urls:[], costume_url:styleUrls[0] || null, look_reference_urls:styleUrls,
   } : {
     aspect_ratio: aspectRatio,
     prompt: transformationPrompt.trim() || characterDescription.trim() || undefined,
@@ -506,10 +511,10 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
   const { data: vaultAssets = [], refetch: refetchVault } = useQuery({
     queryKey: ['vaultAssetsForCharacterDesigner', userEmail],
     queryFn: () => base44.entities.VaultAsset.filter({ user_email: userEmail }, '-created_date', null),
-    enabled: !variant && Boolean(userEmail),
+    enabled: Boolean(userEmail) && (!variant || picker?.source==='vault'),
   });
   const { data: categories = [] } = useQuery({
-    queryKey: ['olo-asset-categories-for-character-designer'], enabled: !variant,
+    queryKey: ['olo-asset-categories-for-character-designer'], enabled: !variant || picker?.source==='shop',
     queryFn: async () => {
       const { data, error } = await supabase.from('asset_category').select('id,key,label_en,label_fr,display_order').eq('is_active', true).order('display_order', { ascending: true });
       if (error) throw error;
@@ -517,7 +522,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
     },
   });
   const { data: subcategories = [] } = useQuery({
-    queryKey: ['olo-asset-subcategories-for-character-designer'], enabled: !variant,
+    queryKey: ['olo-asset-subcategories-for-character-designer'], enabled: !variant || picker?.source==='shop',
     queryFn: async () => {
       const { data, error } = await supabase.from('asset_subcategory').select('id,category_id,key,label_en,label_fr,display_order').eq('is_active', true).order('display_order', { ascending: true });
       if (error) throw error;
@@ -525,7 +530,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
     },
   });
   const { data: catalogAssets = [], isLoading: loadingCatalog, error: catalogError } = useQuery({
-    queryKey: ['olo-character-designer-assets'], enabled: !variant,
+    queryKey: ['olo-character-designer-assets'], enabled: !variant || picker?.source==='shop',
     queryFn: async () => {
       const { data, error } = await supabase
         .from('catalog_asset')
@@ -544,7 +549,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
       if (error) throw error;
       return data || [];
     },
-    enabled: !variant && Boolean(userEmail),
+    enabled: Boolean(userEmail),
   });
   useQuery({
     queryKey: ['character-sheet-price'], enabled: !variant,
@@ -739,14 +744,17 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
     }
   };
 
-  const generate = async variantName => {
+  const variantBlocked = !sourceReady || generating || uploading || !variantName.trim() || !pricingInput.prompt || !effectiveModel || modelsLoading;
+  const generate = async () => {
+    if (variant && variantBlocked) return;
     if (!hasCharacterSource) return toast.error(sourceMode === 'sheet' ? 'Choose a complete reference sheet' : sourceMode === 'description' ? 'Describe your character first' : 'Add at least one angle');
     if (sourceMode === 'description') return generateSourceFromDescription();
+    variant?.onBusy(true);
     setGenerating(true);
     try {
       const angleUrls = PHOTO_SLOTS.map(({ key }) => photos[key]).filter(Boolean);
       const primarySourceUrls = sourceMode === 'sheet' ? [sourceSheet.url] : angleUrls;
-      const lookReferenceUrls = lookReferences.map((item) => item.url).filter(Boolean);
+      const lookReferenceUrls = styleUrls;
       const response = await base44.functions.invoke('generateCharacterSheet', {
         source_mode: sourceMode,
         reference_sheet_url: sourceMode === 'sheet' ? sourceSheet.url : null,
@@ -758,7 +766,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
         reference_layout_url: referenceLayout,
         accessories,
         prompt_override: variant ? pricingInput.prompt : transformationPrompt.trim() || undefined,
-        replace_preset: replacePreset && Boolean(transformationPrompt.trim()),
+        replace_preset: replacePreset && Boolean(variant ? pricingInput.prompt : transformationPrompt.trim()),
         model_key: effectiveModel || undefined,
       });
       if (!response.data?.file_url) throw new Error(response.data?.error || 'Generation failed');
@@ -770,7 +778,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
       }]);
       const inputs=sourceMode==='sheet'?[sourceSheet]:PHOTO_SLOTS.filter(({key})=>photos[key])
         .map(({key})=>({...photoSources[key],url:photos[key]}));
-      const marked=await registerImage(response.data.file_url,[...inputs,...lookReferences]);
+      const marked=await registerImage(response.data.file_url,[...inputs,...styleRefs]);
       if (variant) return variant.complete(variantName,marked.url);
       setGeneratedSheet(marked.url);
       setSourceSheet({ ...marked, title: 'Generated result', source: 'generated', sourceAssetId: null });
@@ -782,6 +790,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
       toast.error(error.message || 'Generation failed');
     } finally {
       setGenerating(false);
+      variant?.onBusy(false);
     }
   };
 
@@ -853,8 +862,6 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
     }
   };
 
-  if (variant) return <LodgeVariantEditor variant={variant} description={transformationPrompt} setDescription={setTransformationPrompt}
-    options={modelOptions} model={effectiveModel} setModel={setSelectedModel} input={pricingInput} loading={modelsLoading} generate={generate}/>;
   const editor = (
     <motion.div style={inlineWorkspace ? undefined : { zIndex: 7000 }} className={inlineWorkspace ? 'actor-studio-inline relative z-[1000] flex h-[calc(100dvh-7.5rem)] min-h-[440px] w-full flex-col overflow-hidden bg-[#09090b] text-white lg:h-[calc(100dvh-3.5rem)]' : `fixed z-[1000] flex flex-col overflow-hidden bg-[#09090b] text-white ${embedded ? 'top-14 right-0 bottom-[64px] left-0 lg:bottom-0 lg:left-[var(--studio-toolbar-width)]' : 'inset-0'}`} initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 18 }}>
       <header className="relative shrink-0 overflow-hidden border-b border-white/10 bg-black px-4 py-4 sm:px-7">
@@ -862,10 +869,10 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
         <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-300 text-black"><UserRound size={22} /></div>
-            <div><p className="text-[10px] font-black uppercase tracking-[0.28em] text-amber-300">Actor studio</p><h2 className="text-xl font-black sm:text-2xl">{creationMode === 'actor' ? 'Design a complete character' : creationMode === 'costume' ? t('actor.mode.costume_title','Design a costume') : creationMode === 'accessory' ? t('actor.accessory.design','Design an accessory') : t('actor.mode.choose','Choose your creation mode')}</h2></div>
+            <div><p className="text-[10px] font-black uppercase tracking-[0.28em] text-amber-300">Actor studio</p><h2 className="text-xl font-black sm:text-2xl">{variant ? variant.roleName+' · '+variant.label : creationMode === 'actor' ? 'Design a complete character' : creationMode === 'costume' ? t('actor.mode.costume_title','Design a costume') : creationMode === 'accessory' ? t('actor.accessory.design','Design an accessory') : t('actor.mode.choose','Choose your creation mode')}</h2></div>
           </div>
           <div className="flex items-center gap-2">
-            {creationMode && <button type="button" onClick={() => setCreationMode(null)} disabled={generating || saving || uploading || costumeBusy || accessoryBusy || showSaveVault} className="flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-xs font-bold disabled:opacity-40"><ArrowLeft size={15} />{t('actor.mode.back','Creation modes')}</button>}
+            {creationMode && <button type="button" onClick={() => variant ? variant.cancel() : setCreationMode(null)} disabled={generating || saving || uploading || costumeBusy || accessoryBusy || showSaveVault} className="flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-xs font-bold disabled:opacity-40"><ArrowLeft size={15} />{variant ? t('scenorama.variant.back',{fr:'Retour à la loge',en:'Back to dressing room'}) : t('actor.mode.back','Creation modes')}</button>}
             {onOpenBackgroundGroup && creationMode !== 'costume' && creationMode !== 'accessory' && <button type="button" onClick={onOpenBackgroundGroup}
               className="border border-cyan-300/60 bg-cyan-300/15 px-4 py-2.5 text-xs font-black text-cyan-200 hover:bg-cyan-300/25">
               BACKGROUND GROUP · 6 ACTORS
@@ -924,7 +931,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
             <section className="rounded-[28px] border border-white/10 bg-[#121214] p-5 sm:p-7">
               <StepTitle number="1" title="Identity" description="Name the character and define who they are." />
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className="text-xs font-black uppercase tracking-wider text-white/60">Character name<input value={name} onChange={(event) => setName(event.target.value)} placeholder="Vesper, The Oracle..." className="mt-2 w-full rounded-2xl border border-white/10 bg-black/35 px-4 py-3.5 text-base font-bold normal-case tracking-normal text-white outline-none placeholder:text-white/20 focus:border-amber-300/60" /></label>
+                <label className="text-xs font-black uppercase tracking-wider text-white/60">Character name<input readOnly={!!variant} value={name} onChange={(event) => setName(event.target.value)} placeholder="Vesper, The Oracle..." className="mt-2 w-full rounded-2xl border border-white/10 bg-black/35 px-4 py-3.5 text-base font-bold normal-case tracking-normal text-white outline-none placeholder:text-white/20 focus:border-amber-300/60" /></label>
                 <label className="text-xs font-black uppercase tracking-wider text-white/60">Traits<input value={traits} onChange={(event) => setTraits(event.target.value)} placeholder="Bold, mysterious, loyal" className="mt-2 w-full rounded-2xl border border-white/10 bg-black/35 px-4 py-3.5 text-base font-bold normal-case tracking-normal text-white outline-none placeholder:text-white/20 focus:border-amber-300/60" /></label>
               </div>
               <label className="mt-4 block text-xs font-black uppercase tracking-wider text-white/60">Character direction<textarea value={bio} onChange={(event) => setBio(event.target.value)} placeholder="Background, personality, age, energy, distinctive features..." rows={3} className="mt-2 w-full resize-none rounded-2xl border border-white/10 bg-black/35 px-4 py-3.5 text-sm font-semibold normal-case tracking-normal text-white outline-none placeholder:text-white/20 focus:border-amber-300/60" /></label>
@@ -935,17 +942,19 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
               <div className="grid gap-4 md:grid-cols-[280px_minmax(0,1fr)]">
                 <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-cyan-300/30 bg-black/35">
                   {sourceSheet ? (
-                    <><img src={sourceSheet.url} alt={sourceSheet.title} className="h-full w-full object-contain" /><button type="button" onClick={() => setSourceSheet(null)} className="absolute right-2 top-2 rounded-full bg-black/75 p-1.5"><X size={14} /></button></>
+                    <><img src={sourceSheet.url} onLoad={variant ? ()=>setSourceReady(true) : undefined}
+                      onError={variant ? ()=>setSourceReady(false) : undefined} alt={sourceSheet.title} className="h-full w-full object-contain" />{!variant && <button type="button" onClick={() => setSourceSheet(null)} className="absolute right-2 top-2 rounded-full bg-black/75 p-1.5"><X size={14} /></button>}</>
                   ) : <div className="flex h-full flex-col items-center justify-center px-6 text-center"><ImagePlus size={34} className="text-cyan-200/30" /><p className="mt-3 text-sm font-black">Complete character sheet</p><p className="mt-1 text-xs text-white/35">One composed image containing all character views.</p></div>}
                 </div>
                 <div className="flex flex-col justify-center">
                   <p className="text-sm leading-relaxed text-white/55">This sheet becomes the character base. Actor Studio will transform it with the selected wardrobe and your prompt while preserving the character across every view.</p>
-                  <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center">
+                  {variant && sourceReady===false && <p role="alert">{t('scenorama.variant.invalid',{fr:'Portrait inaccessible. Remplacez-le dans la loge.',en:'Portrait unavailable. Replace it in the dressing room.'})}</p>}
+                  {!variant && <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center">
                     <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-3 text-xs font-black hover:border-white/35 lg:shrink-0 lg:whitespace-nowrap lg:rounded-md lg:px-3 lg:py-2"><Upload size={15} />Upload<input type="file" accept="image/*" className="hidden" onChange={(event) => uploadImage(event, 'sourceSheet')} /></label>
                     <SourceButton icon={Library} label="My Vault" tone="vault" onClick={() => setPicker({ purpose: 'sheet', label: 'reference sheet', source: 'vault' })} />
                     <SourceButton icon={Store} label="Assets Shop" tone="shop" onClick={() => setPicker({ purpose: 'sheet', label: 'reference sheet', source: 'shop' })} />
                     <SourceButton icon={WandSparkles} label="AI Pilot" tone="shop" onClick={() => setPicker({ purpose: 'sheet', label: 'reference sheet', source: 'pilot' })} />
-                  </div>
+                  </div>}
                 </div>
               </div>
             </section>
@@ -1002,7 +1011,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
                   <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-3 text-xs font-black hover:border-white/35 lg:shrink-0 lg:whitespace-nowrap lg:rounded-md lg:px-3 lg:py-2"><Upload size={15} />Add upload<input type="file" accept="image/*" className="hidden" onChange={(event) => uploadImage(event, 'look')} /></label>
                   <SourceButton icon={Library} label="Add from Vault" tone="vault" onClick={() => setPicker({ purpose: 'look', label: 'look reference', source: 'vault' })} />
                   <SourceButton icon={Store} label="Add from Assets Shop" tone="shop" onClick={() => setPicker({ purpose: 'look', label: 'look reference', source: 'shop' })} />
-                  <SourceButton icon={WandSparkles} label="Add from AI Pilot" tone="shop" onClick={() => setPicker({ purpose: 'look', label: 'look reference', source: 'pilot' })} />
+                  {!variant && <SourceButton icon={WandSparkles} label="Add from AI Pilot" tone="shop" onClick={() => setPicker({ purpose: 'look', label: 'look reference', source: 'pilot' })} />}
                 </div>
                 <label className="block text-xs font-black uppercase tracking-wider text-white/60">Accessories and styling<textarea value={accessories} onChange={(event) => setAccessories(event.target.value)} placeholder="Explain how to combine the selected references — e.g. use the dress from reference 1, shoes from reference 2, hairstyle from reference 3..." rows={3} className="mt-2 w-full resize-none rounded-2xl border border-white/10 bg-black/35 px-4 py-3 text-sm font-semibold normal-case tracking-normal text-white outline-none placeholder:text-white/20 focus:border-amber-300/60" /></label>
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1023,7 +1032,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
                           </div>
                           <div className="flex gap-2 border-b border-white/10 p-3">
                             <button type="button" onClick={() => setPromptIdeaSource('ideas')} className={`rounded-lg px-3 py-2 text-xs font-bold ${promptIdeaSource === 'ideas' ? 'bg-cyan-300 text-black' : 'bg-white/[0.06] text-white/70'}`}>{t('actor.customization.title', 'Character Customization')}</button>
-                            <button type="button" onClick={() => setPromptIdeaSource('pilot')} className={`rounded-lg px-3 py-2 text-xs font-bold ${promptIdeaSource === 'pilot' ? 'bg-cyan-300 text-black' : 'bg-white/[0.06] text-white/70'}`}>{t('My AI Pilots', 'My AI Pilots')}</button>
+                            {!variant && <button type="button" onClick={() => setPromptIdeaSource('pilot')} className={`rounded-lg px-3 py-2 text-xs font-bold ${promptIdeaSource === 'pilot' ? 'bg-cyan-300 text-black' : 'bg-white/[0.06] text-white/70'}`}>{t('My AI Pilots', 'My AI Pilots')}</button>}
                           </div>
                           {promptIdeaSource === 'pilot' ? (
                             <div className="max-h-80 space-y-3 overflow-y-auto p-3">
@@ -1083,18 +1092,27 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
                   <StepTitle number="4" title="Create the character" description="Generate a consistent reference sheet from your selections." />
                   <div className="mb-3"><p className="mb-2 text-[10px] font-black uppercase tracking-widest text-white/45">AI Model</p><select value={effectiveModel || ''} onChange={(event) => setSelectedModel(event.target.value || null)} disabled={modelsLoading || modelOptions.length === 0} className="w-full rounded-xl bg-black px-3 py-3 text-sm font-black text-amber-300 disabled:opacity-50">{modelsLoading && <option value="">Loading models…</option>}{!modelsLoading && modelOptions.length === 0 && <option value="">No model available</option>}{modelOptions.map((model) => <option key={model.model_key} value={model.model_key}>{model.name || model.model_key}{model.recommended ? ' — Recommended' : ''}{model.credits ? ` — ${model.credits} credits` : ''}</option>)}</select></div><div className="flex flex-wrap items-center gap-2">{RATIOS.map((ratio) => <button type="button" key={ratio} onClick={() => { setAspectRatio(ratio); setDetectedRatio(null); }} className={`rounded-xl px-3 py-2 text-xs font-black ${aspectRatio === ratio ? 'bg-white text-black' : 'bg-white/[0.06] text-white/60 hover:text-white'}`}>{ratio}</button>)}{detectedRatio && <span className="rounded-full bg-cyan-300/15 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-cyan-200">Detected from reference</span>}</div>
                 </div>
-                <button type="button" onClick={generate} disabled={!hasCharacterSource || generating} className="flex min-w-64 items-center justify-center gap-3 rounded-2xl bg-amber-300 px-6 py-4 font-black text-black transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-35">
+                {variant ? <div className="min-w-0 space-y-3 sm:w-80">
+                  <label className="block text-sm">
+                    {t('scenorama.variant.name',{fr:'Nom de la variante',en:'Variant name'})}
+                    <input value={variantName} disabled={generating} maxLength={100} onChange={e=>setVariantName(e.target.value)}
+                      className="mt-1 w-full rounded border border-white/20 bg-[#181a1e] px-3 py-2 text-white"/>
+                  </label>
+                  {effectiveModel && <VariantQuoteButton key={JSON.stringify([effectiveModel,pricingInput])}
+                    input={pricingInput} model={effectiveModel} run={generate} busy={generating} disabled={variantBlocked}
+                    t={(key,fr,en)=>t('scenorama.variant.'+key,{fr,en})}/>}
+                </div> : <button type="button" onClick={generate} disabled={!hasCharacterSource || generating} className="flex min-w-64 items-center justify-center gap-3 rounded-2xl bg-amber-300 px-6 py-4 font-black text-black transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-35">
                   {generating ? <Loader2 size={19} className="animate-spin" /> : <WandSparkles size={19} />}
                   {generating ? 'Creating character...' : generatedSheet ? 'Generate again' : sourceMode === 'sheet' ? 'Transform character' : 'Create reference sheet'}
                   <span className="rounded-full bg-black/15 px-2.5 py-1 text-xs"><Coins size={11} className="mr-1 inline" />{priceLoading ? '…' : priceQuote?.credits || 'auto'}</span>
-                </button>
+                </button>}
               </div>
             </section>
           </main>
         </div>
       </div>
 
-      {creationMode === 'actor' && <footer className="absolute inset-x-0 bottom-0 border-t border-white/10 bg-black/90 px-4 py-4 backdrop-blur-xl sm:px-7">
+      {!variant && creationMode === 'actor' && <footer className="absolute inset-x-0 bottom-0 border-t border-white/10 bg-black/90 px-4 py-4 backdrop-blur-xl sm:px-7">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
           <p className="hidden text-sm text-white/45 sm:block">Choose the Vault folder when you save. Actor stays open after saving.</p>
           <button type="button" onClick={save} disabled={saving || !name.trim() || !preview} className="ml-auto flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-300 to-yellow-400 px-6 py-3.5 font-black text-black disabled:cursor-not-allowed disabled:opacity-35">
@@ -1103,9 +1121,9 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
         </div>
       </footer>}
 
-      <AnimatePresence>{accessoryPicker && creationMode === 'accessory' && <AssetPicker picker={accessoryPicker} onClose={()=>setAccessoryPicker(null)} onSelect={asset=>{setAccessoryRefs(current=>current.some(item=>item.url===asset.url)?current:[...current,asset]);setAccessoryPicker(null);}} vaultAssets={vaultAssets} catalogAssets={catalogAssets} categories={categories} subcategories={subcategories} userEmail={userEmail} loadingCatalog={loadingCatalog} catalogError={catalogError} onManageVault={()=>{setAccessoryPicker(null);setVaultOpen(true);}} embedded={embedded}/>}</AnimatePresence>
+      <AnimatePresence>{accessoryPicker && creationMode === 'accessory' && <AssetPicker picker={accessoryPicker} onClose={()=>setAccessoryPicker(null)} onSelect={asset=>{setAccessoryRefs(current=>current.some(item=>item.url===asset.url)?current:[...current,asset]);setAccessoryPicker(null);}} vaultAssets={vaultAssets} catalogAssets={catalogAssets} categories={categories} subcategories={subcategories} userEmail={userEmail} loadingCatalog={loadingCatalog} catalogError={catalogError} onManageVault={()=>{setAccessoryPicker(null);setVaultOpen(true);}} embedded={embedded && !variant}/>}</AnimatePresence>
       <AnimatePresence>{costumePicker && creationMode === 'costume' && (
-        <AssetPicker picker={costumePicker} onClose={() => setCostumePicker(null)} onSelect={asset => { setCostumeRefs(current => current.some(item => item.url === asset.url) ? current : [...current, asset]); setCostumePicker(null); }} vaultAssets={vaultAssets} catalogAssets={catalogAssets} categories={categories} subcategories={subcategories} userEmail={userEmail} loadingCatalog={loadingCatalog} catalogError={catalogError} onManageVault={() => {setCostumePicker(null);setVaultOpen(true);}} embedded={embedded} />
+        <AssetPicker picker={costumePicker} onClose={() => setCostumePicker(null)} onSelect={asset => { setCostumeRefs(current => current.some(item => item.url === asset.url) ? current : [...current, asset]); setCostumePicker(null); }} vaultAssets={vaultAssets} catalogAssets={catalogAssets} categories={categories} subcategories={subcategories} userEmail={userEmail} loadingCatalog={loadingCatalog} catalogError={catalogError} onManageVault={() => {setCostumePicker(null);setVaultOpen(true);}} embedded={embedded && !variant} />
       )}</AnimatePresence>
       <AnimatePresence>{picker && (
         <AssetPicker
@@ -1114,7 +1132,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
           pilotLibrary={pilotLibrary} loadingPilots={pilotsLoading} pilotError={pilotsError}
           loadingCatalog={loadingCatalog} catalogError={catalogError}
           onManageVault={() => { setPicker(null); setVaultOpen(true); }}
-          embedded={embedded}
+          embedded={embedded && !variant}
         />
       )}</AnimatePresence>
       <VaultDrawer open={vaultOpen} onClose={() => { setVaultOpen(false); refetchVault(); }} />

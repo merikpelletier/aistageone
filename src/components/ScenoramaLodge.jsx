@@ -1,4 +1,5 @@
 import {variantTool,attachVariant} from '@/lib/lodgeVariant';
+import {Dialog,DialogContent,DialogTitle} from './ui/dialog';
 import CharacterSheetEditor from './CharacterSheetEditor';
 import CostumeWorkspace from './CostumeWorkspace';
 import AccessoryWorkspace from './AccessoryWorkspace';
@@ -139,13 +140,19 @@ export default function ScenoramaLodge({dossierId,userEmail,value:saved,onChange
         toast.success(t('added','Variante ajoutée. Enregistrez le dossier pour la conserver.','Variant added. Save the dossier to keep it.'));
         requestAnimationFrame(()=>document.getElementById(target.id)?.scrollIntoView({block:'center'}));
       }};
+    if (tool==='actor') return <Dialog open onOpenChange={next=>{if (!next && !busy) variant.cancel();}}>
+      <DialogContent aria-describedby={undefined} overlayClassName="z-[8499]" onInteractOutside={event=>event.preventDefault()}
+        className="z-[8500] block h-[100dvh] w-screen max-w-none overflow-hidden border-0 bg-[#09090b] p-0 text-white sm:rounded-none [&>button]:hidden [&>.actor-studio-inline]:!h-full [&>.actor-studio-inline]:!min-h-0">
+        <DialogTitle className="sr-only">Actor · {target.roleName} · {target.label}</DialogTitle>
+        <CharacterSheetEditor key={target.id} inlineWorkspace embedded userEmail={userEmail} variant={variant}
+          sheet={{character_name:target.roleName,character_bio:role.intro,character_photos:[JSON.stringify({_design:{
+            source_sheet_url:target.portrait,source_sheet_title:target.roleName,replace_preset:true
+          }})]}}/>
+      </DialogContent>
+    </Dialog>;
     const Workspace=tool==='costume'?CostumeWorkspace:AccessoryWorkspace;
     return <section className="mt-4 min-w-0" aria-label={variant.toolName}>
-      {tool==='actor' ? <CharacterSheetEditor key={target.id} userEmail={userEmail} variant={variant}
-        sheet={{character_name:target.roleName,character_photos:[JSON.stringify({_design:{
-          source_sheet_url:target.portrait,source_sheet_title:target.roleName,replace_preset:true
-        }})]}}/> :
-        <Workspace key={target.id} active userEmail={userEmail} references={[]} variant={variant}/>}
+      <Workspace key={target.id} active userEmail={userEmail} references={[]} variant={variant}/>
     </section>;
   }
   return <fieldset disabled={busy} className="mt-4 min-w-0 rounded-xl border border-white/15 text-sm text-white">

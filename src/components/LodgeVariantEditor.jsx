@@ -5,11 +5,11 @@ import {useStudioTranslation} from '@/lib/useStudioTranslation';
 
 const field='mt-1 w-full rounded-lg border border-white/20 bg-[#181a1e] p-2 text-sm text-white';
 
-function QuoteButton({input,model,run,busy,t}) {
+export function QuoteButton({input,model,run,busy,t,disabled=false}) {
   const {quote,loading}=useAiPriceQuote({service:'generateCharacterSheet',kind:'image',input,modelKey:model});
   const locked=useRef(false);
   return <button type="button" className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-teal-300 px-3 py-2 font-bold text-black disabled:opacity-60"
-    disabled={busy || loading || !quote?.credits} onClick={async()=>{
+    disabled={disabled || busy || loading || !quote?.credits} onClick={async()=>{
       if(locked.current || !quote?.credits) return;
       locked.current=true;
       try {await run();} finally {locked.current=false;}
