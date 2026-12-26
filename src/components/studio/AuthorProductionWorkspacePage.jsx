@@ -1,5 +1,5 @@
 import ScenoramaFaces from './ScenoramaFaces';
-import { countFaces } from './scenoramaFaceZones.js';
+import { countFaces, shotCast } from './scenoramaFaceZones.js';
 import { webtoonVerticalFrame } from '../../lib/webtoonVerticalFraming.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
@@ -630,7 +630,7 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
     {tool === 'adjust' && <StoryImageAdjustment userEmail={user?.email || ''} imageName={`${project.title} - Segment ${segment.number}`} segment={segment} ratio={active.image_aspect_ratio || '16:9'} panelRatio="1:1" price={pricing.compose_scene} busy={busy} setBusy={setBusy} onApply={applyAdjustment} referenceImages={refs} />}
     {tool === 'panel' && selected && <><div className="flex items-center justify-between"><p className="font-black text-[#23c7be]">{t('fotoplay.page.frame', 'Frame')} {selectedPanel + 1}</p><button onClick={planPanels} disabled={busy === 'plan'} className={`${action} bg-[#1b1f24]`}>{busy === 'plan' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {t('fotoplay.page.plan_all', 'Plan all')} · {pricing.ai_text ?? '—'}</button></div>
       <ScenoramaFaces key={JSON.stringify([segment.id, selectedPanel, selected.image_url, segment.character_ids])}
-        panel={selected} cast={characters} t={t} disabled={!!busy || saving || publishing}
+        panel={selected} cast={shotCast(selected, characters, project.characters)} t={t} disabled={!!busy || saving || publishing}
         onSave={async face_zones => {
           const next = [...panels, ...(segment.comic_panels || []).slice(panelCount)];
           next[selectedPanel] = { ...selected, face_zones };

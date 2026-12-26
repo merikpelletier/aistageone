@@ -29,3 +29,17 @@ test('Keep role links through normalization and publication, count only visible 
   segment.visual_format = 'single';
   assert.deepEqual([...countFaces(project)], [['a',1]]);
 });
+
+test('Preserve earlier shot selections after switching segment cast, exclude actors removed from project', () => {
+  const segment = { character_ids:['b'], comic_panels:[panel] };
+  const project = { characters, chapters:[{segments:[segment]}] };
+  assert.deepEqual([...countFaces(project)], [['a',1]]);
+  assert.equal(countFaces({...project,characters:[characters[1]]}).size,0);
+});
+test('Handle fractional pointer starts at image edges without accepting offscreen boxes', () => {
+  const edge = {x:-.001,y:.25,w:.501,h:.5};
+  const read = box => planFaces({...panel,face_zones:{source:'original',roles:[{id:'a',box}]}},characters);
+  assert.deepEqual(read(edge)[0].box, {...box,x:0});
+  assert.deepEqual(read({...edge,x:-1}),[]);
+  assert.deepEqual(editFace({mode:'draw',start:edge},{x:.5,y:.75}),{...box,x:0});
+});

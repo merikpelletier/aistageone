@@ -3,7 +3,7 @@ import {setProjects} from './setProjects.js';
 import {textModels} from './textModels.js';
 import {randomUUID,createHash} from 'node:crypto';
 import {writerNotes,writerNoteStatuses,hasStructuredWriterNotes,addWriterNote,editWriterNote} from '../../src/lib/writerNotes.js';
-import { planFaces } from '../../src/components/studio/scenoramaFaceZones.js';
+import { planFaces, shotCast } from '../../src/components/studio/scenoramaFaceZones.js';
 import { newChapter, saveVersion } from '../../src/components/studio/authorStoryModel.js';
 import { audioInput } from '../../supabase/functions/_shared/studioAudioInput.js';
 import { parseDossierEditorialContent, buildDossierEditorialContent } from '../../src/lib/dossierEditorial.js';
@@ -766,10 +766,11 @@ export function fotoPlayResult(row, args = {}, projectUrl) {
   const zones=[];
   for (const chapter of selected) for (const segment of chapter.segments || []) {
     if (segment_id && segment.id !== segment_id) continue;
-    const cast=(row.characters || []).filter(c=>segment.character_ids?.includes(c.id));
+    const segmentCast=(row.characters || []).filter(c=>segment.character_ids?.includes(c.id));
     const limit=segment.visual_format==='single'?1:segment.comic_panel_count??3;
     for (const [index,panel] of (segment.comic_panels || []).slice(0,limit).entries()) {
       if (!panel?.face_zones?.roles?.length) continue;
+      const cast=shotCast(panel,segmentCast,row.characters || []);
       const roles=planFaces(panel,cast).map(({id,hidden,box})=>{
         const name=cast.find(c=>c.id===id)?.name;
         if (hidden) return {id,name,hidden:true};
@@ -779,7 +780,10 @@ export function fotoPlayResult(row, args = {}, projectUrl) {
       const entry={chapter_id:chapter.id,segment_id:segment.id,shot:index+1,roles,
         cast_size:cast.length,establishing:panel.frame_type==='establishing',
         unassigned:cast.filter(c=>!roles.some(role=>role.id===c.id)).map(c=>c.name),
-        saved_count:panel.face_zones.roles.length,source_changed:panel.face_zones.source!==panel.image_url};
+        saved_count:panel.face_zones.roles.length,
+        unresolved:panel.face_zones.roles.filter(r=>!roles.some(item=>item.id===r?.id)).map(r=>({
+          name:cast.find(c=>c.id===r?.id)?.name,reason:cast.some(c=>c.id===r?.id)?'bounds':'unknown_role'
+        })),source_changed:panel.face_zones.source!==panel.image_url};
       if (segment_id && panel.image_url && projectUrl) {
         try { entry.image_url=safeImageUrl(panel.image_url,projectUrl); }
         catch { /* Never return unverified links or signed query strings. */ }
