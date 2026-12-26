@@ -37,22 +37,47 @@ export function lodgeCast(project) {
   }));
 }
 
+// Read old role-based drafts without mutating them. Each item now belongs to the project.
+export function sharedLodge(room) {
+  if (!room?.projectId || !Array.isArray(room.roles)) return room;
+  const options = [];
+  const ids = new Set();
+  const add = item => {
+    if (!item) return;
+    const {required, ...look} = item;
+    const base = look.id || 'look';
+    let suffix = 0;
+    if (ids.has(look.id) && options.some(o => o.id === look.id && o.kind === look.kind &&
+        o.name === look.name && o.image === look.image)) return;
+    while (!look.id || ids.has(look.id)) look.id = base + '-' + (++suffix);
+    ids.add(look.id);
+    options.push(look);
+  };
+  room.options?.forEach(add);
+  const roles = room.roles.map(({options: legacy, ...role}) => {
+    legacy?.forEach(add);
+    return role;
+  });
+  return {...room, roles, options};
+}
+
 export function prepareLodge(projectId, cast, previous = {}) {
-  if (previous.projectId !== projectId) previous = {};
+  previous = previous.projectId === projectId ? sharedLodge(previous) : {};
   const roles = cast.map(c => {
     const old = previous.roles?.find(role => role.id === c.id);
-    return { playable:true, intro:'', options:[], ...old, id:c.id, name:c.name,
+    return { playable:true, intro:'', ...old, id:c.id, name:c.name,
       portrait:old?.customPortrait ? old.portrait : c.portrait };
   });
   // Keep work on formerly listed roles, but do not offer them to players.
   for (const old of previous.roles || []) {
     if (!roles.some(r => r.id === old.id)) roles.push({...old,playable:false});
   }
-  return {...previous,projectId,roles,enabled:true};
+  return {options:[],...previous,projectId,roles,enabled:true};
 }
 
 export function lodgeMedia(value) {
   const urls = [value?.backdrop, value?.texture, value?.ambience];
+  if (Array.isArray(value?.options)) for (const option of value.options) urls.push(option?.image);
   if (Array.isArray(value?.roles)) for (const role of value.roles) {
     urls.push(role?.portrait);
     if (Array.isArray(role?.options)) for (const option of role.options) urls.push(option?.image);

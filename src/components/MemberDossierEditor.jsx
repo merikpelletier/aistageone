@@ -1,3 +1,4 @@
+import {sharedLodge} from '@/lib/scenoramaLodge';
 import MimAudience from '@/components/MimAudience';
 import { mimUrl } from '@/lib/mimDistribution';
 import { MimLink } from './mobile/MimDistribution';
@@ -141,6 +142,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
         if (error || !saved) throw Error(t('mim.author.reload',{fr:'Enregistrement impossible. Rouvrez le dossier et réessayez.',en:'Unable to save. Reopen the dossier and try again.'}));
         return { saved };
       }
+      if (appearance?.scenoramaLodge) appearance = {...appearance, scenoramaLodge:sharedLodge(appearance.scenoramaLodge)};
       const now = new Date();
       const data = {
         ...form,

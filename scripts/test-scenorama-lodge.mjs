@@ -16,22 +16,33 @@ test('Use linked characters, marked shots and assigned lines without exporting p
   assert.equal('voice_sample_url' in settings.roles[0],false);
   assert.equal('lines' in settings.roles[0],false);
 });
-test('Keep options and producer overrides bound by role ID when cast order changes',()=>{
+test('Pool legacy looks across roles, keeping portraits and notes with their own roles',()=>{
   const existing=prepareLodge('p',cast);
-  existing.roles[0].options.push({id:'1',kind:'costume',name:'Velvet'});
+  delete existing.options;
+  existing.roles[0].options=[{id:'1',kind:'costume',name:'Velvet',image:url}];
+  existing.roles[1].options=[{id:'1',kind:'jewelry',name:'Gold',image:url+'/ring',required:true}];
+  existing.roles[1].intro='Adrian';
   existing.roles[0].portrait='custom';
   existing.roles[0].customPortrait=true;
   const next=prepareLodge('p',[cast[1],cast[0]],existing);
-  assert.equal(next.roles[1].options[0].name,'Velvet');
+  assert.deepEqual(next.options.map(o=>o.name),['Velvet','Gold']);
+  assert.equal(new Set(next.options.map(o=>o.id)).size,2);
+  assert.equal(next.options.some(o=>'required' in o),false);
+  assert.equal(next.roles.some(r=>'options' in r),false);
+  assert.equal(next.roles[0].intro,'Adrian');
+  assert.equal(existing.roles[1].options[0].required,true);
+  assert.deepEqual(lodgeMedia(existing),lodgeMedia(next));
+  assert.deepEqual(prepareLodge('p',cast,next).options,next.options);
+  next.options.splice(0,1);
+  assert.deepEqual(prepareLodge('p',cast,next).options.map(o=>o.name),['Gold']);
   assert.equal(next.roles[1].portrait,'custom');
-  assert.equal(next.roles[0].options.length,0);
   assert.equal(prepareLodge('p',[cast[0]],next).roles[1].playable,false);
 });
 test('Round trip through dossier appearance preserves music, theme and dressing room. Check every distinct media URL',()=>{
   const room=prepareLodge('p',cast);
   room.ambience='https://example.test/sound.mp3';
   room.backdrop='https://example.test/set.jpg';
-  room.roles[0].options.push({image:url},{image:'https://example.test/hat.png'});
+  room.options.push({image:url},{image:'https://example.test/hat.png'});
   const appearance=JSON.parse(JSON.stringify(withAuthor({preset:'story',mimMusic:{tracks:[]},scenoramaLodge:room},{enabled:false})));
   assert.deepEqual(appearance.scenoramaLodge,room);
   assert.equal(appearance.preset,'story');
@@ -57,6 +68,7 @@ test('Use only the selected dossier and published episode even with duplicate pr
 test('Reused role IDs do not import another project’s costume, portrait or welcome',()=>{
   const previous=prepareLodge('other',cast);
   previous.welcome='Other film';
+  previous.options.push({id:'foreign',kind:'hair',image:url});
   Object.assign(previous.roles[0],{customPortrait:true,portrait:'other',options:[{kind:'costume'}]});
   assert.deepEqual(prepareLodge('current',cast,previous),prepareLodge('current',cast));
 });

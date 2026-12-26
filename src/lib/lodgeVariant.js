@@ -17,10 +17,8 @@ export function variantPrompt(kind,description) {
 }
 
 export function attachVariant(room,target,name,image) {
-  if (!room || room.projectId!==target.projectId || !image || !variantTool(target.kind)) return null;
-  const role=room.roles.find(r=>r.id===target.roleId);
-  if (!role || role.portrait!==target.portrait || !role.portrait) return null;
-  if (role.options.some(o=>o.id===target.id)) return room;
+  if (!room?.projectId || room.projectId!==target.projectId || !image || !variantTool(target.kind)) return null;
+  if (room.options.some(o=>o.id===target.id)) return room;
   const item={id:target.id,kind:target.kind,name:name.trim(),image};
-  return {...room,roles:room.roles.map(r=>r===role ? {...r,options:[...r.options,item]} : r)};
+  return {...room,options:[...room.options,item]};
 }
