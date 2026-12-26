@@ -1,3 +1,5 @@
+import LodgeVariantEditor from './LodgeVariantEditor';
+import {variantPrompt} from '@/lib/lodgeVariant';
 import React, { useEffect, useState } from 'react';
 import { Bookmark, Coins, ImagePlus, Loader2, Shirt, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -52,14 +54,14 @@ async function cropAccessoryResult(url,layout) {
   return uploadAccessoryCanvas(canvas,'accessory-result.png');
 }
 
-export default function AccessoryWorkspace({ active, userEmail, references, setReferences, onPick, onBusy }) {
+export default function AccessoryWorkspace({ active, userEmail, references, setReferences, onPick, onBusy, variant }) {
   const t = useStudioTranslation();
   const qc = useQueryClient();
-  const [base, setBase] = useState(null);
+  const [base, setBase] = useState(variant ? {url:variant.portrait,title:variant.roleName} : null);
   const [zone,setZone]=useState('head');
   const [type,setType]=useState('');
   const zoneInfo=ACCESSORY_ZONES.find(item=>item.key===zone);
-  const taxonomy=useAssetPublicationTaxonomy(active);
+  const taxonomy=useAssetPublicationTaxonomy(active && !variant);
   const accessoryCategory=taxonomy.data?.categories.find(item=>item.key==='accessories');
   const accessoryTypes=(taxonomy.data?.subcategories||[]).filter(item=>item.category_id===accessoryCategory?.id);
   const typeInfo=accessoryTypes.find(item=>item.id===type);
@@ -73,7 +75,7 @@ export default function AccessoryWorkspace({ active, userEmail, references, setR
   const [uploading, setUploading] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const busy = generating || uploading || saveOpen;
-  useEffect(() => { onBusy(busy); }, [busy, onBusy]);
+  useEffect(() => { if (!variant) onBusy(busy); }, [busy, onBusy, variant]);
   useEffect(() => {
     if (!base?.url) return;
     let cancelled = false;
@@ -87,12 +89,12 @@ export default function AccessoryWorkspace({ active, userEmail, references, setR
     img.src = base.url;
     return () => { cancelled = true; };
   }, [base?.url]);
-  const prompt = 'IMAGE 1 IS THE EXACT OUTPUT COMPOSITION. Perform a localized image edit of Image 1, not a new character sheet. Output exactly one image containing exactly the same number of mannequin views, in exactly the same positions, rows, columns, order, crop and relative sizes as Image 1. Every source view must appear exactly once. Never create a second row, duplicate views, add close-ups, panels, portraits, labels, borders or extra objects. If the reference has a single row, keep a single row even when the output canvas has a different aspect ratio: use empty matching background above and below rather than filling the space with more views. Preserve the gray mannequin, its silhouette, pose, background and lighting outside the requested edit. Additional images are accessory design references only, never layout references. Apply only the requested '+(typeInfo?.label_en||typeInfo?.label_fr||'accessory')+' to the '+zoneInfo.label+' region, consistently in every applicable existing view. User design (appearance only; never changes the layout): ' + description.trim() + '. FINAL REQUIREMENT: one-to-one edit of Image 1; no extra views, no repeated row, no new layout.';
+  const prompt = variant ? variantPrompt(variant.kind,description) : 'IMAGE 1 IS THE EXACT OUTPUT COMPOSITION. Perform a localized image edit of Image 1, not a new character sheet. Output exactly one image containing exactly the same number of mannequin views, in exactly the same positions, rows, columns, order, crop and relative sizes as Image 1. Every source view must appear exactly once. Never create a second row, duplicate views, add close-ups, panels, portraits, labels, borders or extra objects. If the reference has a single row, keep a single row even when the output canvas has a different aspect ratio: use empty matching background above and below rather than filling the space with more views. Preserve the gray mannequin, its silhouette, pose, background and lighting outside the requested edit. Additional images are accessory design references only, never layout references. Apply only the requested '+(typeInfo?.label_en||typeInfo?.label_fr||'accessory')+' to the '+zoneInfo.label+' region, consistently in every applicable existing view. User design (appearance only; never changes the layout): ' + description.trim() + '. FINAL REQUIREMENT: one-to-one edit of Image 1; no extra views, no repeated row, no new layout.';
   const refUrls = references.map(ref => ref.url);
   const input = { aspect_ratio: ratio, prompt, image_urls: base ? [base.url, ...refUrls] : [], angle_urls: [], reference_sheet_url: base?.url || null, costume_url: refUrls[0] || null, look_reference_urls: refUrls };
   const { options, loading: modelsLoading } = useAiModelOptions({ service:'generateCharacterSheet', kind:'image', input, enabled:active && Boolean(base) });
   const effectiveModel = options.some(item => item.model_key === model) ? model : options.find(item => item.recommended)?.model_key || options[0]?.model_key || null;
-  const { quote, loading: priceLoading } = useAiPriceQuote({ service:'generateCharacterSheet', kind:'image', input, modelKey:effectiveModel, enabled:active && Boolean(base && effectiveModel) });
+  const { quote, loading: priceLoading } = useAiPriceQuote({ service:'generateCharacterSheet', kind:'image', input, modelKey:effectiveModel, enabled:!variant && active && Boolean(base && effectiveModel) });
   const upload = async event => {
     const files = Array.from(event.target.files || []);
     event.target.value = '';
@@ -107,21 +109,24 @@ export default function AccessoryWorkspace({ active, userEmail, references, setR
     } catch (error) { toast.error(t('actor.costume.upload_error','Image upload failed') + ': ' + error.message); }
     finally { setUploading(false); }
   };
-  const generate = async () => {
-    if (!base || !effectiveModel || !typeInfo || taxonomy.isError || busy || (!description.trim() && !references.length)) return;
+  const generate = async variantName => {
+    if (!base || !effectiveModel || (!variant && (!typeInfo || taxonomy.isError)) || busy || (!description.trim() && !references.length)) return;
     setGenerating(true);
     try {
-      const prepared=await prepareAccessoryBase(base.url,ratio);
-      const layoutPrompt=prompt+' The input already has the requested canvas ratio. Any added outer margins are background only; keep the mannequin views inside their existing central region and never fill the margins with new views.';
+      const prepared=variant ? base : await prepareAccessoryBase(base.url,ratio);
+      const layoutPrompt=variant ? prompt : prompt+' The input already has the requested canvas ratio. Any added outer margins are background only; keep the mannequin views inside their existing central region and never fill the margins with new views.';
       const { data } = await base44.functions.invoke('generateCharacterSheet', { ...input, image_urls:[prepared.url,...refUrls], reference_sheet_url:prepared.url, prompt:layoutPrompt, source_mode:'sheet', prompt_override:layoutPrompt, replace_preset:true, model_key:effectiveModel });
       if (!data?.file_url) throw new Error(data?.error || t('actor.accessory.generate_error','Accessory generation failed'));
       // Retain the paid output if post-processing fails, so it is never lost.
+      if (variant) return variant.complete(variantName,data.file_url);
       setResult(data.file_url);
       const cropped=await cropAccessoryResult(data.file_url,prepared.layout);
       setResult(cropped);
     } catch (error) { toast.error(error.message || t('actor.accessory.generate_error','Accessory generation failed')); }
     finally { setGenerating(false); }
   };
+  if (variant) return <LodgeVariantEditor variant={variant} description={description} setDescription={setDescription}
+    options={options} model={effectiveModel} setModel={setModel} input={input} loading={modelsLoading} generate={generate}/>;
   const control = 'rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white';
   return <div className="mx-auto grid w-full max-w-7xl gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:p-6">
     <div className="min-w-0 space-y-4">

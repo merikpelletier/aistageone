@@ -1,3 +1,7 @@
+import {variantTool,attachVariant} from '@/lib/lodgeVariant';
+import CharacterSheetEditor from './CharacterSheetEditor';
+import CostumeWorkspace from './CostumeWorkspace';
+import AccessoryWorkspace from './AccessoryWorkspace';
 import React, {useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {ChevronDown, Eye, Plus, Theater, Trash2} from 'lucide-react';
@@ -22,6 +26,7 @@ const groups=[
 export default function ScenoramaLodge({dossierId,userEmail,value:saved,onChange,busy,onBusy}) {
   const translate=useStudioTranslation();
   const t=(key,fr,en)=>translate('scenorama.lodge.'+key,{fr,en});
+  const [target,setTarget]=useState(null);
   const [open,setOpen]=useState(false);
   const [roleId,setRoleId]=useState('');
   const [step,setStep]=useState(0);
@@ -29,7 +34,7 @@ export default function ScenoramaLodge({dossierId,userEmail,value:saved,onChange
   const [picker,setPicker]=useState(null);
   const [choices,setChoices]=useState({});
   const query=useQuery({
-    queryKey:['publishedLodgeCast',userEmail,dossierId], enabled:open && !!dossierId, retry:1,
+    queryKey:['publishedLodgeCast',userEmail,dossierId], enabled:open && !!dossierId && !target, retry:1,
     gcTime:0, placeholderData:undefined,
     queryFn:()=>mim('lodgeCast',dossierId),
   });
@@ -94,13 +99,19 @@ export default function ScenoramaLodge({dossierId,userEmail,value:saved,onChange
     </button>;
     return <section key={kind} className="space-y-2 rounded-lg border border-white/10 bg-black/20 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2"><strong>{labelFor(g)}</strong>
-        {!preview && <button type="button" className={btn} onClick={()=>patchRole({options:[...options,{kind,id:crypto.randomUUID(),name:'',image:''}]})}>
-          <Plus size={14}/>{t('variant','Ajouter une variante','Add variant')}</button>}
+        {!preview && <div className="flex flex-wrap gap-2">
+          <button type="button" className={active} onClick={()=>{
+            if (!role.portrait) return toast.error(t('missingPortrait','Ajoutez le portrait en costume du personnage avant de créer une variante.','Add the original costume portrait before creating a variant.'));
+            setTarget({id:crypto.randomUUID(),projectId:project.id,roleId:role.id,roleName:role.name,portrait:role.portrait,
+              kind,label:labelFor(g),number:items.length+1});
+          }}>{t('createVariant','Créer une variante','Create a variant')}</button>
+          <button type="button" className={btn} onClick={()=>patchRole({options:[...options,{kind,id:crypto.randomUUID(),name:'',image:''}]})}>
+          <Plus size={14}/>{t('variant','Ajouter une variante','Add variant')}</button></div>}
       </div>
       {preview ? <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {(!fixed.length || items.length>fixed.length) && card(null,base)}
         {items.map(o=>card(o,o.name||labelFor(g)))}
-      </div> : items.map((o,i)=><div key={o.id} className="grid min-w-0 gap-3 border-t border-white/10 py-3 sm:grid-cols-2">
+      </div> : items.map((o,i)=><div key={o.id} id={o.id} className="grid min-w-0 gap-3 border-t border-white/10 py-3 sm:grid-cols-2">
         <div className="min-w-0 space-y-3">
           <label className="block">{t('variantName','Nom de la variante','Variant name')} {i+1}
             <input className={input} maxLength={100} value={o.name} onChange={e=>changeOption(o.id,{name:e.target.value})}/></label>
@@ -116,6 +127,27 @@ export default function ScenoramaLodge({dossierId,userEmail,value:saved,onChange
     const entries=options.filter(o=>o.kind===g[0] && (o.required || o.id===choices[g[0]]));
     return entries.map(o=>[labelFor(g),o]);
   });
+  if (target) {
+    const tool=variantTool(target.kind);
+    const variant={...target,onBusy,cancel:()=>setTarget(null),
+      toolName:tool==='actor'?'Actor':tool==='costume'?'Costume Creator':t('accessories','Créateur d’accessoires','Accessory Creator'),
+      complete:(name,image)=>{
+        const next=attachVariant(value,target,name,image);
+        if (!next) throw Error(t('changedRole','Le personnage a changé. Vérifiez la loge.','The role has changed. Check the dressing room.'));
+        onChange(next);
+        setTarget(null);
+        toast.success(t('added','Variante ajoutée. Enregistrez le dossier pour la conserver.','Variant added. Save the dossier to keep it.'));
+        requestAnimationFrame(()=>document.getElementById(target.id)?.scrollIntoView({block:'center'}));
+      }};
+    const Workspace=tool==='costume'?CostumeWorkspace:AccessoryWorkspace;
+    return <section className="mt-4 min-w-0" aria-label={variant.toolName}>
+      {tool==='actor' ? <CharacterSheetEditor key={target.id} userEmail={userEmail} variant={variant}
+        sheet={{character_name:target.roleName,character_photos:[JSON.stringify({_design:{
+          source_sheet_url:target.portrait,source_sheet_title:target.roleName,replace_preset:true
+        }})]}}/> :
+        <Workspace key={target.id} active userEmail={userEmail} references={[]} variant={variant}/>}
+    </section>;
+  }
   return <fieldset disabled={busy} className="mt-4 min-w-0 rounded-xl border border-white/15 text-sm text-white">
     <button type="button" className="flex w-full items-center gap-3 p-4 text-left font-semibold" aria-expanded={open} onClick={()=>setOpen(!open)}>
       <Theater className="text-teal-300" size={20}/>{t('title','SCENORAMA · La loge','SCENORAMA · Dressing room')}

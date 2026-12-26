@@ -524,7 +524,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
           </div>
 
           <div className="flex shrink-0 items-center justify-end gap-2 border-t border-white/15 bg-[#101214] px-5 py-3 md:px-7">
-            <Button type="button" variant="ghost" onClick={onClose} className="text-white hover:bg-white/10">{t('Cancel','Cancel')}</Button>
+            <Button type="button" variant="ghost" disabled={lodgeBusy} onClick={onClose} className="text-white hover:bg-white/10">{t('Cancel','Cancel')}</Button>
             <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || lodgeBusy || musicBusy || posterBusy || uploading || (needsConfirmation && loadingRights)} className="bg-white px-5 text-black hover:bg-white/90">
               {saveMutation.isPending && <Loader2 size={14} className="mr-2 animate-spin" />}
               {authorOnly ? t('mim.author.save',{fr:'Enregistrer les options de l’auteur',en:'Save author settings'}) : isPublishing ? t('Save & publish','Save & publish') : t('Save','Save')}
@@ -533,7 +533,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
 
         </div>
       ) : (
-        <Dialog open onOpenChange={(open) => { if (!open && !vaultOpen) onClose?.(); }} modal={!vaultOpen}>
+        <Dialog open onOpenChange={(open) => { if (!open && !vaultOpen && !lodgeBusy) onClose?.(); }} modal={!vaultOpen}>
           <DialogContent overlayClassName="z-[7999]" className="z-[8000] flex h-[min(90dvh,860px)] w-[min(96vw,1080px)] max-w-none flex-col gap-0 overflow-hidden border-white/15 bg-[#101214] p-0 text-white sm:max-w-none">
 
           <DialogHeader className="shrink-0 border-b border-white/10 px-5 py-4 pr-12 md:px-7">
@@ -666,7 +666,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
           </div>
 
           <div className="flex shrink-0 items-center justify-end gap-2 border-t border-white/15 bg-[#101214] px-5 py-3 md:px-7">
-            <Button type="button" variant="ghost" onClick={onClose} className="text-white hover:bg-white/10">{t('Cancel','Cancel')}</Button>
+            <Button type="button" variant="ghost" disabled={lodgeBusy} onClick={onClose} className="text-white hover:bg-white/10">{t('Cancel','Cancel')}</Button>
             <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || lodgeBusy || musicBusy || posterBusy || uploading || (needsConfirmation && loadingRights)} className="bg-white px-5 text-black hover:bg-white/90">
               {saveMutation.isPending && <Loader2 size={14} className="mr-2 animate-spin" />}
               {authorOnly ? t('mim.author.save',{fr:'Enregistrer les options de l’auteur',en:'Save author settings'}) : isPublishing ? t('Save & publish','Save & publish') : t('Save','Save')}

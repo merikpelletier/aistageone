@@ -1,3 +1,5 @@
+import LodgeVariantEditor from './LodgeVariantEditor';
+import {variantPrompt} from '@/lib/lodgeVariant';
 import React, { useEffect, useState } from 'react';
 import { Bookmark, Coins, ImagePlus, Loader2, Shirt, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -10,10 +12,10 @@ import { useAssistantTool } from '@/lib/AppContext';
 import ActorCostumeTemplates from '@/components/ActorCostumeTemplates';
 import SaveToVaultModal from '@/components/studio/SaveToVaultModal';
 
-export default function CostumeWorkspace({ active, userEmail, references, setReferences, onPick, onBusy }) {
+export default function CostumeWorkspace({ active, userEmail, references, setReferences, onPick, onBusy, variant }) {
   const t = useStudioTranslation();
   const qc = useQueryClient();
-  const [base, setBase] = useState(null);
+  const [base, setBase] = useState(variant ? {url:variant.portrait,title:variant.roleName} : null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [result, setResult] = useState(null);
@@ -23,7 +25,7 @@ export default function CostumeWorkspace({ active, userEmail, references, setRef
   const [uploading, setUploading] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const busy = generating || uploading || saveOpen;
-  useEffect(() => { onBusy(busy); }, [busy, onBusy]);
+  useEffect(() => { if (!variant) onBusy(busy); }, [busy, onBusy, variant]);
   useEffect(() => {
     if (!base?.url) return;
     let cancelled = false;
@@ -37,17 +39,17 @@ export default function CostumeWorkspace({ active, userEmail, references, setRef
     img.src = base.url;
     return () => { cancelled = true; };
   }, [base?.url]);
-  const prompt = 'Create a reusable wardrobe design on the supplied neutral mannequin. Preserve exactly the four full-body views, their order, scale, pose, proportions and framing from the base sheet. The same clothing, footwear, accessories, colors, materials and construction must be consistent across every view. Do not add a portrait, extra panels, text, borders, or a new identity. Clothing design: ' + description.trim();
+  const prompt = variant ? variantPrompt(variant.kind,description) : 'Create a reusable wardrobe design on the supplied neutral mannequin. Preserve exactly the four full-body views, their order, scale, pose, proportions and framing from the base sheet. The same clothing, footwear, accessories, colors, materials and construction must be consistent across every view. Do not add a portrait, extra panels, text, borders, or a new identity. Clothing design: ' + description.trim();
   const refUrls = references.map(ref => ref.url);
   const input = { aspect_ratio: ratio, prompt, image_urls: base ? [base.url, ...refUrls] : [], angle_urls: [], reference_sheet_url: base?.url || null, costume_url: refUrls[0] || null, look_reference_urls: refUrls };
   const { options, loading: modelsLoading } = useAiModelOptions({ service:'generateCharacterSheet', kind:'image', input, enabled:active && Boolean(base) });
   const effectiveModel = options.some(item => item.model_key === model) ? model : options.find(item => item.recommended)?.model_key || options[0]?.model_key || null;
   useAssistantTool({
-    active,
+    active: active && !variant,
     snapshot: { tool_key: 'costume', section: 'Costume Creator', field: 'costume_description', value: description, busy, project_name: name, details: { mannequin_title: base?.title || base?.name || null, has_mannequin: Boolean(base), reference_titles: references.map(ref => ref.title || '').slice(0, 12), aspect_ratio: ratio, selected_model: effectiveModel, preserve_base_views: true } },
     apply: (text, mode) => setDescription(current => mode === 'replace' ? text : [current.trim(), text].filter(Boolean).join('\n\n')),
   });
-  const { quote, loading: priceLoading } = useAiPriceQuote({ service:'generateCharacterSheet', kind:'image', input, modelKey:effectiveModel, enabled:active && Boolean(base && effectiveModel) });
+  const { quote, loading: priceLoading } = useAiPriceQuote({ service:'generateCharacterSheet', kind:'image', input, modelKey:effectiveModel, enabled:!variant && active && Boolean(base && effectiveModel) });
   const upload = async event => {
     const files = Array.from(event.target.files || []);
     event.target.value = '';
@@ -62,16 +64,19 @@ export default function CostumeWorkspace({ active, userEmail, references, setRef
     } catch (error) { toast.error(t('actor.costume.upload_error','Image upload failed') + ': ' + error.message); }
     finally { setUploading(false); }
   };
-  const generate = async () => {
+  const generate = async variantName => {
     if (!base || !effectiveModel || busy || (!description.trim() && !references.length)) return;
     setGenerating(true);
     try {
       const { data } = await base44.functions.invoke('generateCharacterSheet', { ...input, source_mode:'sheet', prompt_override:prompt, replace_preset:true, model_key:effectiveModel });
       if (!data?.file_url) throw new Error(data?.error || t('actor.costume.generate_error','Costume generation failed'));
+      if (variant) return variant.complete(variantName,data.file_url);
       setResult(data.file_url);
     } catch (error) { toast.error(error.message || t('actor.costume.generate_error','Costume generation failed')); }
     finally { setGenerating(false); }
   };
+  if (variant) return <LodgeVariantEditor variant={variant} description={description} setDescription={setDescription}
+    options={options} model={effectiveModel} setModel={setModel} input={input} loading={modelsLoading} generate={generate}/>;
   const control = 'rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white';
   return <div className="mx-auto grid w-full max-w-7xl gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:p-6">
     <div className="min-w-0 space-y-4">

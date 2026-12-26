@@ -1,3 +1,5 @@
+import LodgeVariantEditor from './LodgeVariantEditor';
+import {variantPrompt} from '@/lib/lodgeVariant';
 import {markDownload} from './MimActions';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -332,7 +334,7 @@ function StepTitle({ number, title, description }) {
   );
 }
 
-export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpenBackgroundGroup, embedded = false, inlineWorkspace = false }) {
+export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpenBackgroundGroup, embedded = false, inlineWorkspace = false, variant }) {
   const t = useStudioTranslation();
   const [creationMode, setCreationMode] = useState(sheet ? 'actor' : null);
   const [costumeBusy, setCostumeBusy] = useState(false);
@@ -398,7 +400,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
   const [generationHistory, setGenerationHistory] = useState([]);
   const [selectedModel, setSelectedModel] = useState(null);
   useAssistantTool({
-    active: creationMode === 'actor',
+    active: !variant && creationMode === 'actor',
     snapshot: { tool_key: 'actor', section: 'Actor', field: 'transformation_prompt', value: transformationPrompt, busy: Boolean(generating || saving || uploading || showSaveVault), project_name: name, project_id: savedCharacterId, details: { character_direction: bio.slice(0, 1600), traits: traits.slice(0, 800), character_description: characterDescription.slice(0, 1600), accessories: accessories.slice(0, 1000), source_mode: sourceMode, source_title: sourceSheet?.title || null, reference_titles: lookReferences.map(ref => ref.title || '').slice(0, 12), aspect_ratio: aspectRatio, prompt_mode: replacePreset ? 'custom' : 'add_to_preset', selected_model: selectedModel } },
     apply: (text, mode) => {
       setPromptHistory(history => [...history, transformationPrompt]);
@@ -407,7 +409,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
   });
   const { data: pilotLibrary = [], isLoading: pilotsLoading, error: pilotsError } = useQuery({
     queryKey: ['actor-ai-pilots', userEmail],
-    enabled: Boolean(userEmail),
+    enabled: !variant && Boolean(userEmail),
     queryFn: async () => {
       const { data: auth, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
@@ -454,7 +456,10 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
     },
   });
 
-  const pricingInput = {
+  const pricingInput = variant ? {
+    aspect_ratio:aspectRatio, prompt:variantPrompt(variant.kind,transformationPrompt),
+    image_urls:[variant.portrait], reference_sheet_url:variant.portrait, angle_urls:[], costume_url:null, look_reference_urls:[],
+  } : {
     aspect_ratio: aspectRatio,
     prompt: transformationPrompt.trim() || characterDescription.trim() || undefined,
   };
@@ -463,12 +468,12 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
     kind: 'image',
     input: pricingInput,
   });
-  const effectiveModel = selectedModel || modelOptions.find(m => m.recommended)?.model_key || modelOptions[0]?.model_key || null;
+  const effectiveModel = (variant && !modelOptions.some(o=>o.model_key===selectedModel) ? null : selectedModel) || modelOptions.find(m => m.recommended)?.model_key || modelOptions[0]?.model_key || null;
   const { quote: priceQuote, loading: priceLoading } = useAiPriceQuote({
     service: 'generateCharacterSheet',
     kind: 'image',
     input: pricingInput,
-    modelKey: effectiveModel,
+    modelKey: effectiveModel, enabled: !variant,
   });
 
   useEffect(() => {
@@ -501,10 +506,10 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
   const { data: vaultAssets = [], refetch: refetchVault } = useQuery({
     queryKey: ['vaultAssetsForCharacterDesigner', userEmail],
     queryFn: () => base44.entities.VaultAsset.filter({ user_email: userEmail }, '-created_date', null),
-    enabled: Boolean(userEmail),
+    enabled: !variant && Boolean(userEmail),
   });
   const { data: categories = [] } = useQuery({
-    queryKey: ['olo-asset-categories-for-character-designer'],
+    queryKey: ['olo-asset-categories-for-character-designer'], enabled: !variant,
     queryFn: async () => {
       const { data, error } = await supabase.from('asset_category').select('id,key,label_en,label_fr,display_order').eq('is_active', true).order('display_order', { ascending: true });
       if (error) throw error;
@@ -512,7 +517,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
     },
   });
   const { data: subcategories = [] } = useQuery({
-    queryKey: ['olo-asset-subcategories-for-character-designer'],
+    queryKey: ['olo-asset-subcategories-for-character-designer'], enabled: !variant,
     queryFn: async () => {
       const { data, error } = await supabase.from('asset_subcategory').select('id,category_id,key,label_en,label_fr,display_order').eq('is_active', true).order('display_order', { ascending: true });
       if (error) throw error;
@@ -520,7 +525,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
     },
   });
   const { data: catalogAssets = [], isLoading: loadingCatalog, error: catalogError } = useQuery({
-    queryKey: ['olo-character-designer-assets'],
+    queryKey: ['olo-character-designer-assets'], enabled: !variant,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('catalog_asset')
@@ -539,10 +544,10 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
       if (error) throw error;
       return data || [];
     },
-    enabled: Boolean(userEmail),
+    enabled: !variant && Boolean(userEmail),
   });
   useQuery({
-    queryKey: ['character-sheet-price'],
+    queryKey: ['character-sheet-price'], enabled: !variant,
     queryFn: async () => {
       const prices = await base44.entities.ToolPricing.filter({ tool_id: 'character_sheet', is_active: true });
       if (prices[0]) setTokenCost(prices[0].token_cost);
@@ -734,7 +739,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
     }
   };
 
-  const generate = async () => {
+  const generate = async variantName => {
     if (!hasCharacterSource) return toast.error(sourceMode === 'sheet' ? 'Choose a complete reference sheet' : sourceMode === 'description' ? 'Describe your character first' : 'Add at least one angle');
     if (sourceMode === 'description') return generateSourceFromDescription();
     setGenerating(true);
@@ -752,7 +757,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
         aspect_ratio: aspectRatio,
         reference_layout_url: referenceLayout,
         accessories,
-        prompt_override: transformationPrompt.trim() || undefined,
+        prompt_override: variant ? pricingInput.prompt : transformationPrompt.trim() || undefined,
         replace_preset: replacePreset && Boolean(transformationPrompt.trim()),
         model_key: effectiveModel || undefined,
       });
@@ -766,6 +771,7 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
       const inputs=sourceMode==='sheet'?[sourceSheet]:PHOTO_SLOTS.filter(({key})=>photos[key])
         .map(({key})=>({...photoSources[key],url:photos[key]}));
       const marked=await registerImage(response.data.file_url,[...inputs,...lookReferences]);
+      if (variant) return variant.complete(variantName,marked.url);
       setGeneratedSheet(marked.url);
       setSourceSheet({ ...marked, title: 'Generated result', source: 'generated', sourceAssetId: null });
       setSourceMode('sheet');
@@ -847,6 +853,8 @@ export default function CharacterSheetEditor({ sheet, userEmail, onClose, onOpen
     }
   };
 
+  if (variant) return <LodgeVariantEditor variant={variant} description={transformationPrompt} setDescription={setTransformationPrompt}
+    options={modelOptions} model={effectiveModel} setModel={setSelectedModel} input={pricingInput} loading={modelsLoading} generate={generate}/>;
   const editor = (
     <motion.div style={inlineWorkspace ? undefined : { zIndex: 7000 }} className={inlineWorkspace ? 'actor-studio-inline relative z-[1000] flex h-[calc(100dvh-7.5rem)] min-h-[440px] w-full flex-col overflow-hidden bg-[#09090b] text-white lg:h-[calc(100dvh-3.5rem)]' : `fixed z-[1000] flex flex-col overflow-hidden bg-[#09090b] text-white ${embedded ? 'top-14 right-0 bottom-[64px] left-0 lg:bottom-0 lg:left-[var(--studio-toolbar-width)]' : 'inset-0'}`} initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 18 }}>
       <header className="relative shrink-0 overflow-hidden border-b border-white/10 bg-black px-4 py-4 sm:px-7">
