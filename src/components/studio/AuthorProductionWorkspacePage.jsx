@@ -418,7 +418,7 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
     setBusy(`panel-${index}`);
     try {
       const input = panelCount === 1
-        ? await singleImageInput(prompt, entries, active.image_aspect_ratio, t)
+        ? await singleImageInput(prompt, entries, '1:1', t)
         : { prompt, reference_image_urls: entries.map(item => item.url), aspect_ratio: '1:1' };
       const response = await base44.integrations.Core.GenerateImage(input);
       if (!response?.file_url) throw new Error('No image returned');
