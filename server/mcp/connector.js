@@ -201,7 +201,7 @@ export const TOOLS = [
   tool('attach_ai_pilot_character_reference','Append an authorized Vault or Assets Shop image to a draft AI Pilot character. Preserve existing references; read the character revision first. No purchase or generation.',obj({character_id:id,source:en('vault','shop'),asset_id:id,image_index:num(0,199),expected_revision:str(100)},['character_id','source','asset_id','expected_revision']),false),
   tool('get_creative_record','Read one creative record, including its revision timestamp. For FotoPlay, use chapter_id and optionally segment_id to read text and saved character zones. A single segment can include verified master image links for marked shots. Large projects return a compact index. For large Dossier page content, request bounded content chunks using content_offset and content_length.',obj({type:types,id,chapter_id:id,segment_id:id,content_offset:num(0,100000000),content_length:num(1,8000)},['type','id'])),
   tool('create_creative_record','Create an aistage one draft or Vault record. Call get_creative_schema first. Never set ownership, publication, payment or access-control fields.',obj({type:types,fields:json},['type','fields']),false),
-  tool('update_creative_record','Patch a draft. For owned novels use only fields.narration_batch. Quote with action=quote, model_key, voice, language_code, Vault folder_id and optional chapter_id/pages. Use status with batch_id. Only after explicit batch cost approval use run with batch_id, confirmed, max_credits, max_provider_usd and applicable publication confirmations. One run queues the whole approved batch. Never loop run. Use status with batch_id and job_id. simulate tests the queue without generating or attaching audio. For an owned published MIM only, preview fields.mim_music_append {vault_asset_id} then pass its rights_scope, confirm_rights:true and confirm_review:true only after explicit rights and manual review approval. Read the record first and pass its current revision exactly to avoid overwriting concurrent edits.',obj({type:types,id,expected_revision:str(100),fields:json},['type','id','expected_revision','fields']),false),
+  tool('update_creative_record','Patch a draft. For owned SCENORAMA dossiers including published editions, fields.lodge_text edits only existing role introductions, display names and look descriptions, names and keywords, with project_id and current revision. For owned novels use only fields.narration_batch. Quote with action=quote, model_key, voice, language_code, Vault folder_id and optional chapter_id/pages. Use status with batch_id. Only after explicit batch cost approval use run with batch_id, confirmed, max_credits, max_provider_usd and applicable publication confirmations. One run queues the whole approved batch. Never loop run. Use status with batch_id and job_id. simulate tests the queue without generating or attaching audio. For an owned published MIM only, preview fields.mim_music_append {vault_asset_id} then pass its rights_scope, confirm_rights:true and confirm_review:true only after explicit rights and manual review approval. Read the record first and pass its current revision exactly to avoid overwriting concurrent edits.',obj({type:types,id,expected_revision:str(100),fields:json},['type','id','expected_revision','fields']),false),
   tool('fotoplay_add_chapter','Add a chapter with nine draft segments using the existing FotoPlay model. Does not generate paid media.',obj({project_id:id,expected_revision:str(100),title:str(300),brief:str()},['project_id','expected_revision','title']),false),
   tool('fotoplay_update_segment','Patch text, camera, narration and continuity instructions on one existing FotoPlay segment, retaining all other chapters and fields.',obj({project_id:id,chapter_id:id,segment_id:id,expected_revision:str(100),fields:obj(segmentFields)},['project_id','chapter_id','segment_id','expected_revision','fields']),false),
   tool('fotoplay_attach_image','Attach an owned Vault image or authorized Assets Shop image to a draft FotoPlay segment; preserve the image version history.',obj({project_id:id,chapter_id:id,segment_id:id,asset_id:id,source:en('vault','shop'),image_index:num(0,199),expected_revision:str(100)},['project_id','chapter_id','segment_id','asset_id','expected_revision']),false),
@@ -752,6 +752,9 @@ export function fotoPlayResult(row, args = {}, projectUrl) {
   const chapters = row.chapters || [];
   const result = {id:row.id, title:row.title, updated_date:row.updated_date, status:row.status,
     compact:true, chapter_count:chapters.length, story_description:row.story_description, genre:row.genre, tone_rules:row.tone_rules, story_rules:row.story_rules};
+  // Keep the cast available even when lengthy chapters require a compact response.
+  const descriptions=(row.characters||[]).map(({id,name,description})=>({id,name,description}));
+  if (JSON.stringify(descriptions).length<48000) result.characters=descriptions;
   const selected = chapter_id ? chapters.filter(c=>c.id===chapter_id) : chapters;
   if (chapter_id && !selected.length) bad('FotoPlay chapter not found');
   if (segment_id) findSegment(chapters,args);
@@ -1032,6 +1035,34 @@ export async function callTool(name,args,ctx){
     }
     case 'create_creative_record':return createRow(db,user,a.type,a.fields);
     case 'update_creative_record': {
+      if (a.type==='dossier' && Object.hasOwn(a.fields,'lodge_text')) {
+        validate(obj({lodge_text:obj({
+          project_id:id,
+          roles:arr(obj({id,intro:str(2000),displayName:str(120)},['id','intro'])),
+          looks:arr(obj({id,name:str(100),description:str(600),keywords:arr(str(80),30)},['id','name','description','keywords']))
+        },['project_id','roles','looks'])},['lodge_text']),a.fields);
+        const patch=a.fields.lodge_text;
+        const owner=()=>db.from('dossier');
+        const row=checked(await owner().select('appearance,updated_date,status').eq('id',a.id)
+          .eq('created_by_id',user.id).maybeSingle());
+        const room=row?.appearance?.scenoramaLodge;
+        if(!room || !['draft','published'].includes(row.status) || room.projectId!==patch.project_id ||
+           row.updated_date!==a.expected_revision) bad('Check dressing room and revision');
+        const linked=checked(await db.from('author_story_project').select('id,characters')
+          .eq('id',room.projectId).eq('created_by_id',user.id).eq('published_dossier_id',a.id).maybeSingle());
+        if(!linked || patch.roles.some(r=>!linked.characters?.some(c=>c.id===r.id))) bad('Invalid project or role');
+        function apply(items,changes) {
+          const updates=new Map(changes.map(item=>[item.id,item]));
+          if(updates.size!==changes.length || changes.some(c=>items.filter(i=>i.id===c.id).length!==1)) bad('Invalid dressing room item');
+          return items.map(item=>updates.has(item.id)?{...item,...updates.get(item.id)}:item);
+        }
+        const scenoramaLodge={...room,roles:apply(room.roles,patch.roles),options:apply(room.options,patch.looks)};
+        const saved=checked(await owner().update({appearance:{...row.appearance,scenoramaLodge}})
+          .eq('id',a.id).eq('created_by_id',user.id).eq('updated_date',a.expected_revision)
+          .eq('status',row.status).select('id,updated_date').maybeSingle());
+        if(!saved) bad('Dossier changed. Read again before editing.');
+        return saved;
+      }
       if(a.type==='dossier'&&Object.hasOwn(a.fields,'narration_batch')){
         validate(obj({narration_batch:narrationBatch},['narration_batch']),a.fields);
         const request=a.fields.narration_batch;

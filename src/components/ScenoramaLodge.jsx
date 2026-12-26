@@ -8,7 +8,7 @@ import {toast} from 'sonner';
 import {base44} from '@/api/base44Client';
 import {useStudioTranslation} from '@/lib/useStudioTranslation';
 import {mim} from './MimRegistry';
-import {prepareLodge} from '@/lib/scenoramaLodge';
+import {prepareLodge,matchesLook} from '@/lib/scenoramaLodge';
 import AtelierAssetPicker from './atelier/AtelierAssetPicker';
 
 const input='mt-1 block w-full min-w-0 rounded-lg border border-white/20 bg-[#181a1e] px-3 py-2 text-sm text-white';
@@ -28,6 +28,7 @@ export default function ScenoramaLodge({dossierId,userEmail,value:saved,onChange
   const [target,setTarget]=useState(null);
   const [open,setOpen]=useState(false);
   const [roleId,setRoleId]=useState('');
+  const [search,setSearch]=useState('');
   const [step,setStep]=useState(0);
   const [preview,setPreview]=useState(false);
   const [picker,setPicker]=useState(null);
@@ -84,8 +85,10 @@ export default function ScenoramaLodge({dossierId,userEmail,value:saved,onChange
       </div>
     </div>;
   }
+  const searching=Boolean(search.trim()) && step>0 && step<4;
+  const visibleGroups=groups.filter(g=>searching ? options.some(o=>o.kind===g[0] && matchesLook(o,search,labelFor(g))) : g[1]===step);
   function variants(g) {
-    const kind=g[0], items=options.filter(o=>o.kind===kind);
+    const kind=g[0], items=options.filter(o=>o.kind===kind && (!searching || matchesLook(o,search,labelFor(g))));
     const base=kind==='build'?t('keep','Garder ma morphologie','Keep my build'):original;
     if (preview && !items.length) return null;
     const selected=items.find(o=>o.id===choices[kind]);
@@ -93,11 +96,11 @@ export default function ScenoramaLodge({dossierId,userEmail,value:saved,onChange
       className={(item && selected?.id===item.id?active:btn)+' flex-col break-words'}
       onClick={()=>setChoices({...choices,[kind]:item?.id})}>
       {item?.image && <img className="h-28 w-full object-contain" src={item.image} alt=""/>}
-      {title}
+      {title}{item?.description && <span className="text-xs font-normal">{item.description}</span>}
     </button>;
     return <section key={kind} className="space-y-2 rounded-lg border border-white/10 bg-black/20 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2"><strong>{labelFor(g)}</strong>
-        {!preview && <div className="flex flex-wrap gap-2">
+        {!preview && !searching && <div className="flex flex-wrap gap-2">
           <button type="button" className={active} onClick={()=>{
             setTarget({id:crypto.randomUUID(),projectId:project.id,
               kind,label:labelFor(g),number:items.length+1});
@@ -112,6 +115,11 @@ export default function ScenoramaLodge({dossierId,userEmail,value:saved,onChange
         <div className="min-w-0 space-y-3">
           <label className="block">{t('variantName','Nom de la variante','Variant name')} {i+1}
             <input className={input} maxLength={100} value={o.name} onChange={e=>changeOption(o.id,{name:e.target.value})}/></label>
+          <label className="block">{t('description','Description du look','Look description')}
+            <textarea className={input} maxLength={600} value={o.description||''} onChange={e=>changeOption(o.id,{description:e.target.value})}/></label>
+          <label className="block">{t('keywords','Mots-clés séparés par des virgules','Comma-separated keywords')}
+            <input className={input} value={(o.keywords||[]).join(',')} onChange={e=>changeOption(o.id,{keywords:e.target.value.split(',')})}
+              onBlur={()=>changeOption(o.id,{keywords:(o.keywords||[]).map(k=>k.trim()).filter(Boolean)})}/></label>
           <button type="button" className={btn} onClick={()=>patch({options:options.filter(item=>item.id!==o.id)})}>
             {t('delete','Supprimer la variante','Delete variant')}</button>
         </div>
@@ -185,10 +193,10 @@ export default function ScenoramaLodge({dossierId,userEmail,value:saved,onChange
           <div className="flex flex-wrap items-end gap-3">
             <label className="min-w-0 flex-1">{t('role','Personnage','Character')}
               <select className={input} value={role.id} onChange={e=>{setRoleId(e.target.value);setChoices({});}}>
-                {currentRoles.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
+                {currentRoles.map(r=><option key={r.id} value={r.id}>{r.displayName || r.name}</option>)}
               </select>
             </label>
-            <button type="button" aria-pressed={preview} className={preview?active:btn} onClick={()=>{setPreview(!preview);setChoices({});setStep(0);}}>
+            <button type="button" aria-pressed={preview} className={preview?active:btn} onClick={()=>{setPreview(!preview);setChoices({});setSearch('');setStep(0);}}>
               <Eye size={16}/>{preview?t('edit','Retour à la configuration','Back to settings'):t('preview','Aperçu de la loge','Preview dressing room')}</button>
           </div>
           {!preview && <>
@@ -204,21 +212,24 @@ export default function ScenoramaLodge({dossierId,userEmail,value:saved,onChange
             {value.backdrop && <img className="absolute inset-0 -z-20 h-full w-full object-cover opacity-70" src={value.backdrop} alt=""/>}
             {value.texture && <img className="absolute inset-0 -z-10 h-full w-full object-cover opacity-20" src={value.texture} alt=""/>}
             <div className="flex flex-wrap items-center gap-4 rounded-lg bg-black/65 p-3">
-              {role.portrait && <img src={role.portrait} alt={role.name} className="max-h-52 max-w-full rounded-lg object-contain"/>}
-              <div className="min-w-0 flex-1 whitespace-pre-wrap break-words"><p>{value.welcome}</p><h3 className="my-2 text-xl font-bold">{role.name}</h3>{role.intro}</div>
+              {role.portrait && <img src={role.portrait} alt={role.displayName || role.name} className="max-h-52 max-w-full rounded-lg object-contain"/>}
+              <div className="min-w-0 flex-1 whitespace-pre-wrap break-words"><p>{value.welcome}</p><h3 className="my-2 text-xl font-bold">{role.displayName || role.name}</h3>{role.intro}</div>
             </div>
             {value.ambience && <audio controls preload="none" className="mt-3 w-full" src={value.ambience}/>}
           </div>}
           <h3 className="border-t border-white/20 pt-4 font-bold">{t('sharedLooks','Looks communs à toute la distribution','Shared looks for the entire cast')} · {options.length}</h3>
-          <div className="flex flex-wrap gap-1">{steps.map((name,i)=><button type="button" key={i} aria-pressed={step===i} className={step===i?active:btn} onClick={()=>setStep(i)}>{i+1} · {name}</button>)}</div>
+          {step>0 && step<4 && <input type="search" className={input} value={search} onChange={e=>setSearch(e.target.value)}
+            aria-label={t('search','Rechercher dans tous les looks','Search all looks')} placeholder={t('search','Rechercher dans tous les looks','Search all looks')}/>}
+          <div className="flex flex-wrap gap-1">{steps.map((name,i)=><button type="button" key={i} aria-pressed={step===i} className={step===i?active:btn} onClick={()=>{setSearch('');setStep(i);}}>{i+1} · {name}</button>)}</div>
           <p className="text-white/80">{hints[step]}</p>
           {step===0 && <ol className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {[t('front','Face','Front'),t('left34','Trois quarts gauche','Left three-quarter'),t('right34','Trois quarts droit','Right three-quarter'),t('left','Profil gauche','Left profile'),t('right','Profil droit','Right profile')].map((name,i)=>
               <li key={i} className="rounded-lg border border-white/10 bg-black/20 p-2 text-xs"><span className="mr-2 text-teal-300">{i+1}</span>{name}</li>)}
           </ol>}
-          {preview && step>0 && step<4 && !groups.some(g=>g[1]===step && options.some(o=>o.kind===g[0])) &&
+          {preview && !searching && step>0 && step<4 && !groups.some(g=>g[1]===step && options.some(o=>o.kind===g[0])) &&
             <p className="rounded-lg border border-white/10 p-3">{step===2?t('keep','Garder ma morphologie','Keep my build'):original}</p>}
-          {groups.filter(g=>g[1]===step).map(variants)}
+          {searching && !visibleGroups.length && <p>{t('emptySearch','Aucun look trouvé','No matching looks')}</p>}
+          {visibleGroups.map(variants)}
           {step===4 && <div className="space-y-2 rounded-lg bg-black/25 p-3">
             <strong>{preview?t('selected','Choix de l’aperçu','Preview choices'):t('configured','Variantes préparées','Configured variants')}</strong>
             {!preview && groups.map(g=>{const n=options.filter(o=>o.kind===g[0]).length;return n?<p key={g[0]}>{labelFor(g)} · {n}</p>:null;})}
@@ -226,10 +237,10 @@ export default function ScenoramaLodge({dossierId,userEmail,value:saved,onChange
             {preview && summary.map(([label,o])=><div className="flex items-center gap-3" key={o.id}>{o.image && <img src={o.image} className="h-16 w-16 object-contain" alt=""/>}{label} · {o.name}</div>)}
           </div>}
           {preview && <div className="flex flex-wrap items-center justify-between gap-2">
-            <button type="button" className={btn} disabled={!step} onClick={()=>setStep(step-1)}>{t('previous','Précédent','Previous')}</button>
+            <button type="button" className={btn} disabled={!step} onClick={()=>{setSearch('');setStep(step-1);}}>{t('previous','Précédent','Previous')}</button>
             <span>{step+1} / {steps.length}</span>
-            {step<4 ? <button type="button" className={active} onClick={()=>setStep(step+1)}>{t('next','Suivant','Next')}</button> :
-              <button type="button" className={btn} onClick={()=>{setPreview(false);setStep(0);setChoices({});}}>{t('end','Fermer l’aperçu','Close preview')}</button>}
+            {step<4 ? <button type="button" className={active} onClick={()=>{setSearch('');setStep(step+1);}}>{t('next','Suivant','Next')}</button> :
+              <button type="button" className={btn} onClick={()=>{setPreview(false);setSearch('');setStep(0);setChoices({});}}>{t('end','Fermer l’aperçu','Close preview')}</button>}
           </div>}
           {preview && <p className="text-xs text-teal-200">{t('simulation','Aperçu des choix uniquement. Aucune photo prise ni transformation générée.','Choices preview only. No photos taken or transformations generated.')}</p>}
         </>}

@@ -92,3 +92,16 @@ test('Authenticated lodge lookup binds owner and dossier and returns only the pu
   data.author_story_project[0].created_by_id='different';
   assert.deepEqual(await registry(db,'owner',request),[]);
 });
+
+test('Use SCENORAMA descriptions once, keeping translated introductions and searchable looks',async()=>{
+  const {matchesLook}=await import('../src/lib/scenoramaLodge.js');
+  const list=[{...cast[0],description:'An actress'}];
+  const room=prepareLodge('p',list);
+  assert.equal(room.roles[0].intro,'An actress');
+  room.roles[0].intro='Une actrice';
+  room.options=[{id:'x',kind:'costume',name:'Robe',description:'Satin rouge',keywords:['soirée']}];
+  const refreshed=prepareLodge('p',list,room);
+  assert.equal(refreshed.roles[0].intro,'Une actrice');
+  assert.ok(matchesLook(refreshed.options[0],'ROBE soiree rouge'));
+  assert.ok(!matchesLook(refreshed.options[0],'robe verte'));
+});

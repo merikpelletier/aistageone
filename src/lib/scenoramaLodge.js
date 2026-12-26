@@ -32,7 +32,7 @@ export function lodgeCast(project) {
     }
   }
   return project.characters.filter(c => c.id && c.name && (used.has(c.id) || lines.has(c.id))).map(c => ({
-    id:c.id, name:c.name, portrait:c.image_url || '', appearances:counts.get(c.id) || 0,
+    id:c.id, name:c.name, ...(c.description?.trim?.() ? {description:c.description.trim().slice(0,2000)} : {}), portrait:c.image_url || '', appearances:counts.get(c.id) || 0,
     lines:lines.get(c.id) || 0,
   }));
 }
@@ -65,7 +65,7 @@ export function prepareLodge(projectId, cast, previous = {}) {
   previous = previous.projectId === projectId ? sharedLodge(previous) : {};
   const roles = cast.map(c => {
     const old = previous.roles?.find(role => role.id === c.id);
-    return { playable:true, intro:'', ...old, id:c.id, name:c.name,
+    return { playable:true, intro:c.description || '', ...old, id:c.id, name:c.name,
       portrait:old?.customPortrait ? old.portrait : c.portrait };
   });
   // Keep work on formerly listed roles, but do not offer them to players.
@@ -83,4 +83,10 @@ export function lodgeMedia(value) {
     if (Array.isArray(role?.options)) for (const option of role.options) urls.push(option?.image);
   }
   return [...new Set(urls.filter(url => typeof url === 'string' && /^https?:\/\//i.test(url)))].sort();
+}
+
+export function matchesLook(item, query, category='') {
+  const normalize = value => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const text = normalize([category,item.name,item.description,...(item.keywords || [])].join(' '));
+  return normalize(query).trim().split(/\s+/).every(word=>text.includes(word));
 }

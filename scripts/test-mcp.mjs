@@ -769,3 +769,23 @@ test('SCENORAMA compact reads preserve legacy character boxes and limit master U
   panel.face_zones.source=panel.image_url;
   assert.equal(entry().image_url,undefined);
 });
+
+test('Owned lodge text patch checks revisions and project, leaves published media intact',async()=>{
+  const original={projectId:'p',roles:[{id:'r',intro:''}],options:[{id:'v',image:'original'}]};
+  const rows={dossier:{id:'d',created_by_id:'u',status:'published',updated_date:'current',appearance:{scenoramaLodge:original,theme:'theme'}},
+    author_story_project:{id:'p',created_by_id:'u',published_dossier_id:'d',characters:[{id:'r'}]}};
+  const db={from(k){let row=rows[k],change;return {select(){return this},update(v){change=v;return this},
+    eq(key,v){if(row?.[key]!==v)row=null;return this},maybeSingle(){if(change&&row)Object.assign(row,change);return {data:row}}}}};
+  const patch={project_id:'p',roles:[{id:'r',intro:'Actrice'}],looks:[{id:'v',name:'Robe',description:'Satin',keywords:['rouge']}]};
+  const run=(delta={},user='u',revision='current')=>callTool('update_creative_record',{type:'dossier',id:'d',expected_revision:revision,fields:{lodge_text:{...patch,...delta}}},{db,user:{id:user}});
+  await assert.rejects(run({},'other'));
+  await assert.rejects(run({},'u','old'));
+  await assert.rejects(run({project_id:'other'}));
+  await assert.rejects(run({looks:[{...patch.looks[0],image:'new'}]}));
+  await assert.rejects(run({roles:[{id:'unlinked',intro:'x'}]}));
+  assert.equal(rows.dossier.appearance.scenoramaLodge,original);
+  await run();
+  assert.equal(rows.dossier.appearance.scenoramaLodge.options[0].image,'original');
+  assert.equal(rows.dossier.appearance.scenoramaLodge.roles[0].intro,'Actrice');
+  assert.equal(rows.dossier.appearance.theme,'theme');
+});
