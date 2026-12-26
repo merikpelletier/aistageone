@@ -789,3 +789,83 @@ test('Owned lodge text patch checks revisions and project, leaves published medi
   assert.equal(rows.dossier.appearance.scenoramaLodge.roles[0].intro,'Actrice');
   assert.equal(rows.dossier.appearance.theme,'theme');
 });
+
+function scenoramaSource(status='published'){
+  const row={id:'p',created_by_id:'owner',updated_date:'v1',status,published_dossier_id:'book',
+    chapters:[{id:'c',title:'I',segments:[
+      {id:'s',status:'approved',image_url:'master',text_overlay_applied_signature:'old',
+        text_boxes:[{id:'a',type:'dialogue',text:'Hi',audio_url:'take',order:1,x:30},
+          {id:'b',type:'narration',text:'Night',audio_url:'other',order:2}]},
+      {id:'empty',text_boxes:[],comic_panels:[{zones:['actor']}]}]},
+      {id:'two',segments:[]}]};
+  const db={from(table){
+    assert.equal(table,'author_story_project');
+    const where={};
+    let patch;
+    return {select(){return this;},or(filter){assert.match(filter,/created_by_id/);return this;},
+      eq(k,v){where[k]=v;return this;},
+      update(data){assert.deepEqual(Object.keys(data),['chapters']);patch=data;return this;},
+      async maybeSingle(){
+        if(patch){
+          assert.equal(where.updated_date,'v1');
+          assert.equal(where.status,status);
+          if(status==='published'){
+            assert.equal(where.created_by_id,'owner');
+            assert.equal(where.published_dossier_id,'book');
+          }
+        }
+        if(Object.entries(where).some(([k,v])=>row[k]!==v))return {data:null};
+        if(patch)Object.assign(row,patch,{updated_date:'v2'});
+        return {data:structuredClone(row)};
+      }};
+  }};
+  const edit=(patch,revision='v1')=>callTool('update_creative_record',{id:'p',type:'author_story_project',
+    expected_revision:revision,fields:{chapter_text:{chapter_id:'c',...patch}}},{db,user:{id:'owner'}});
+  return {edit,row};
+}
+
+test('SCENORAMA exposes chapter writing and edits the source without republishing',async()=>{
+  const schema=await callTool('get_creative_schema',{type:'author_story_project'},{});
+  assert.ok(schema.source_only_patch.chapter_text.properties.segment_texts.items.properties.append);
+  const {row,edit}=scenoramaSource();
+  const before=structuredClone(row);
+  await edit({title:'I bis',brief:'Indice',source_excerpt:'La clé',segment_texts:[
+    {segment_id:'s',edits:[{box_id:'a',text:'Qui est là ?'}]},
+    {segment_id:'empty',summary:'Entrée',narration_text:'Minuit',append:[
+      {type:'dialogue',text:'Rose ?'},{type:'narration',text:'Silence.'}]}]});
+  assert.equal(row.status,'published');
+  assert.equal(row.chapters[0].source_excerpt,'La clé');
+  assert.deepEqual(row.chapters[1],before.chapters[1]);
+  const [first,next]=row.chapters[0].segments;
+  assert.equal(first.image_url,'master');
+  assert.equal(first.text_overlay_applied_signature,'');
+  assert.deepEqual(first.text_boxes[0],{...before.chapters[0].segments[0].text_boxes[0],text:'Qui est là ?',audio_stale:true});
+  assert.deepEqual(first.text_boxes[1],before.chapters[0].segments[0].text_boxes[1]);
+  assert.deepEqual(next.comic_panels,before.chapters[0].segments[1].comic_panels);
+  assert.deepEqual(next.text_boxes.map(b=>[b.order,b.type]),[[1,'dialogue'],[2,'narration']]);
+  assert.ok(next.text_boxes[0].id && next.text_boxes[0].id!==next.text_boxes[1].id);
+  await assert.rejects(edit({brief:'retry'}),/changed/);
+});
+
+test('SCENORAMA rejects invalid batches atomically, inaccessible projects and non-text fields',async()=>{
+  const {row,edit}=scenoramaSource();
+  const before=structuredClone(row);
+  for(const patch of [{status:'draft'},{chapter_id:'missing',title:'X'},{segment_texts:[]},
+    {segment_texts:[{segment_id:'s',summary:'X'},{segment_id:'empty',edits:[{box_id:'a',text:'X'}]}]},
+    {segment_texts:[{segment_id:'s',append:[{type:'dialogue',text:'X',audio_url:'bad'}]}]},
+    {segment_texts:[{segment_id:'s',texts:['one']}]},
+    {segment_texts:[{segment_id:'s',summary:'X'},{segment_id:'s',summary:'Y'}]}])
+    await assert.rejects(edit(patch));
+  assert.deepEqual(row,before);
+  row.created_by_id='someoneElse';
+  await assert.rejects(edit({brief:'X'}),/permission/);
+  await assert.rejects(scenoramaSource('archived').edit({brief:'X'}),/draft/);
+});
+
+test('SCENORAMA preserves legacy draft line edits and skips identical writes',async()=>{
+  const {row,edit}=scenoramaSource('draft');
+  await edit({segment_texts:[{segment_id:'s',texts:['Hi','Night']}]});
+  assert.equal(row.updated_date,'v1');
+  await edit({segment_texts:[{segment_id:'s',texts:['Bonjour','Night']}]});
+  assert.equal(row.chapters[0].segments[0].text_boxes[0].text,'Bonjour');
+});

@@ -67,6 +67,16 @@ const shopInventoryColumns = 'id,updated_at,title,creator_name,description,descr
 const shopColumns='id,title,description,description_fr,description_en,original_language,category_id,subcategory_id,tags,featured_image,preview_images,creator_name,is_product_placement,is_digital_download,created_at';
 const vaultImageColumns='id,updated_date,name,url,media_type,asset_category,actor_name,aspect_ratio,author_name,folder_id,tags,style_tags,color_palette,is_magazine_ready';
 const generation = { prompt: str(12000), model_key: str(200) };
+// SCENORAMA source text only. Never accept a replacement chapter or media fields.
+const chapterText = obj({
+  chapter_id:id, title:str(), brief:str(), source_excerpt:str(60000),
+  segment_texts:arr(obj({
+    segment_id:id, summary:str(), narration_text:str(),
+    texts:arr(str(),200), // legacy full list, same length and order
+    edits:arr(obj({box_id:id,text:str()},['box_id','text'])),
+    append:arr(obj({type:en('dialogue','narration'),text:str()},['type','text']))
+  },['segment_id']))
+},['chapter_id']);
 const segmentFields = {...textFields('summary narration_text narrator_voice image_type transition_notes exact_area environment_direction fixed_set_elements camera_angle camera_composition foreground_background focus_direction continuity_match intentional_changes forbidden_elements image_instruction'), character_ids:arr(id,50), location_ids:arr(id,50), time_periods:arr(str(100),10)};
 const meetingFields = {title:str(200),mode:en('discussion','analysis','production','validation'),...textFields('agenda user_notes elio_notes summary'),decisions:arr(obj({id:uuid,title:str(500),owner:en('creator','elio','both'),status:en('proposed','approved','in_progress','done','verified','deferred'),notes:str(4000)},['id','title','owner','status','notes']),100)};
 const meetingColumns='id,created_date,updated_date,title,mode,agenda,user_notes,elio_notes,summary,decisions';
@@ -201,7 +211,7 @@ export const TOOLS = [
   tool('attach_ai_pilot_character_reference','Append an authorized Vault or Assets Shop image to a draft AI Pilot character. Preserve existing references; read the character revision first. No purchase or generation.',obj({character_id:id,source:en('vault','shop'),asset_id:id,image_index:num(0,199),expected_revision:str(100)},['character_id','source','asset_id','expected_revision']),false),
   tool('get_creative_record','Read one creative record, including its revision timestamp. For FotoPlay, use chapter_id and optionally segment_id to read text and saved character zones. A single segment can include verified master image links for marked shots. Large projects return a compact index. For large Dossier page content, request bounded content chunks using content_offset and content_length.',obj({type:types,id,chapter_id:id,segment_id:id,content_offset:num(0,100000000),content_length:num(1,8000)},['type','id'])),
   tool('create_creative_record','Create an aistage one draft or Vault record. Call get_creative_schema first. Never set ownership, publication, payment or access-control fields.',obj({type:types,fields:json},['type','fields']),false),
-  tool('update_creative_record','Patch a draft. For owned SCENORAMA dossiers including published editions, fields.lodge_text edits only existing role introductions, display names and look descriptions, names and keywords, with project_id and current revision. For owned novels use only fields.narration_batch. Quote with action=quote, model_key, voice, language_code, Vault folder_id and optional chapter_id/pages. Use status with batch_id. Only after explicit batch cost approval use run with batch_id, confirmed, max_credits, max_provider_usd and applicable publication confirmations. One run queues the whole approved batch. Never loop run. Use status with batch_id and job_id. simulate tests the queue without generating or attaching audio. For an owned published MIM only, preview fields.mim_music_append {vault_asset_id} then pass its rights_scope, confirm_rights:true and confirm_review:true only after explicit rights and manual review approval. Read the record first and pass its current revision exactly to avoid overwriting concurrent edits.',obj({type:types,id,expected_revision:str(100),fields:json},['type','id','expected_revision','fields']),false),
+  tool('update_creative_record','For author_story_project use fields.chapter_text alone (see get_creative_schema) to edit the source chapter and edit or append dialogue/narration by segment, even after publication. Never republishes. For owned SCENORAMA dossiers including published editions, fields.lodge_text edits only existing role introductions, display names and look descriptions, names and keywords, with project_id and current revision. For owned novels use only fields.narration_batch. Quote with action=quote, model_key, voice, language_code, Vault folder_id and optional chapter_id/pages. Use status with batch_id. Only after explicit batch cost approval use run with batch_id, confirmed, max_credits, max_provider_usd and applicable publication confirmations. One run queues the whole approved batch. Never loop run. Use status with batch_id and job_id. simulate tests the queue without generating or attaching audio. For an owned published MIM only, preview fields.mim_music_append {vault_asset_id} then pass its rights_scope, confirm_rights:true and confirm_review:true only after explicit rights and manual review approval. Read the record first and pass its current revision exactly to avoid overwriting concurrent edits.',obj({type:types,id,expected_revision:str(100),fields:json},['type','id','expected_revision','fields']),false),
   tool('fotoplay_add_chapter','Add a chapter with nine draft segments using the existing FotoPlay model. Does not generate paid media.',obj({project_id:id,expected_revision:str(100),title:str(300),brief:str()},['project_id','expected_revision','title']),false),
   tool('fotoplay_update_segment','Patch text, camera, narration and continuity instructions on one existing FotoPlay segment, retaining all other chapters and fields.',obj({project_id:id,chapter_id:id,segment_id:id,expected_revision:str(100),fields:obj(segmentFields)},['project_id','chapter_id','segment_id','expected_revision','fields']),false),
   tool('fotoplay_attach_image','Attach an owned Vault image or authorized Assets Shop image to a draft FotoPlay segment; preserve the image version history.',obj({project_id:id,chapter_id:id,segment_id:id,asset_id:id,source:en('vault','shop'),image_index:num(0,199),expected_revision:str(100)},['project_id','chapter_id','segment_id','asset_id','expected_revision']),false),
@@ -812,6 +822,86 @@ export function fotoPlayResult(row, args = {}, projectUrl) {
   }
   return result;
 }
+function oneTextTarget(items,targetId){
+  const matches=(items||[]).filter(item=>item.id===targetId);
+  if(matches.length!==1) bad('Missing or ambiguous chapter, segment or line ID');
+  return matches[0];
+}
+function editSegmentText(segment,patch){
+  const {texts,edits=[],append=[]}=patch;
+  const boxes=segment.text_boxes??[];
+  if(!Array.isArray(boxes) || (texts && (texts.length!==boxes.length || edits.length || append.length)))
+    bad('Page text count changed or conflicting edits');
+  if(append.length && boxes.length+append.length>200) bad('Too many lines');
+  if(!texts?.length && !edits.length && !append.length && patch.summary===undefined && patch.narration_text===undefined)
+    bad('Segment text required');
+  let changed=false;
+  const replace=(box,text)=>{
+    if(box.text===text) return;
+    box.text=text;
+    if(box.audio_url) box.audio_stale=true;
+    changed=true;
+  };
+  texts?.forEach((text,index)=>replace(boxes[index],text));
+  const seen=new Set();
+  for(const {box_id,text} of edits){
+    if(seen.has(box_id)) bad('Duplicate line ID');
+    seen.add(box_id);
+    replace(oneTextTarget(boxes,box_id),text);
+  }
+  let order=boxes.reduce((n,b)=>Math.max(n,Number(b.order)||0),boxes.length);
+  for(const {type,text} of append){
+    if(!text.trim()) bad('Empty line');
+    boxes.push({id:randomUUID(),type,text,order:++order});
+    changed=true;
+  }
+  if(changed){
+    segment.text_boxes=boxes;
+    segment.text_overlay_applied_signature='';
+  }
+  if(patch.narration_text!==undefined && patch.narration_text!==segment.narration_text){
+    segment.narration_text=patch.narration_text;
+    changed=true;
+  }
+  if(changed) segment.audio_stale=true;
+  if(patch.summary!==undefined && patch.summary!==segment.summary){
+    segment.summary=patch.summary;
+    changed=true;
+  }
+  if(changed) segment.status='draft';
+  return changed;
+}
+
+async function editChapterText(db,user,args){
+  const {id:projectId,expected_revision:revision,fields:{chapter_text:patch}}=args;
+  const {chapter_id,segment_texts=[],...header}=patch;
+  const type='author_story_project', s=spec(type);
+  const project=await getRow(db,user,type,projectId);
+  // Publication copies selected chapters to a dossier. Only the working source is editable here.
+  if(project.status==='published'){
+    if(!user.id || !project.published_dossier_id) bad('Published source link required');
+  } else assertDraft(s,project);
+  if(project.updated_date!==revision) bad('Project changed. Read again before editing.');
+  const chapters=structuredClone(project.chapters||[]);
+  const chapter=oneTextTarget(chapters,chapter_id);
+  if(!Object.keys(header).length && !segment_texts.length) bad('Chapter text required');
+  let changed=Object.keys(header).some(key=>chapter[key]!==header[key]);
+  Object.assign(chapter,header);
+  const seen=new Set();
+  for(const segmentPatch of segment_texts){
+    const key=segmentPatch.segment_id;
+    if(seen.has(key)) bad('Duplicate segment ID');
+    seen.add(key);
+    if(editSegmentText(oneTextTarget(chapter.segments,key),segmentPatch)) changed=true;
+  }
+  if(!changed) return fotoPlayResult(project);
+  let write=restrict(db.from(type).update({chapters}),s,user)
+    .eq('id',projectId).eq(s.stamp,revision).eq('status',project.status);
+  if(project.status==='published') write=write.eq('created_by_id',user.id).eq('published_dossier_id',project.published_dossier_id);
+  const saved=checked(await write.select(columns(s)).maybeSingle());
+  if(!saved) bad('Record changed or permission denied');
+  return fotoPlayResult(publicRow(s,saved));
+}
 async function changeFotoPlay(db,user,args,change){
   const project=await getRow(db,user,'author_story_project',args.project_id);
   assertDraft(spec('author_story_project'),project);
@@ -958,7 +1048,7 @@ export async function callTool(name,args,ctx){
       const row=checked(await q.update(fields).eq('created_by_id',user.id).eq('id',a.id).eq('updated_date',a.expected_revision).select(meetingColumns).maybeSingle());
       if(!row)bad('Meeting changed or permission denied. Read again before editing.');return row;
     }
-    case 'get_creative_schema': {const s=spec(a.type);return {type:a.type,fields:s.fields,...(a.type==='dossier'?{published_mim_patch:{mim_music_append:musicAppend},narration_batch:narrationBatch}:{}),required_on_create:s.required,revision_field:s.stamp,admin_catalog:!!s.catalog};}
+    case 'get_creative_schema': {const s=spec(a.type);return {type:a.type,fields:s.fields,...(a.type==='author_story_project'?{source_only_patch:{chapter_text:chapterText}}:{}),...(a.type==='dossier'?{published_mim_patch:{mim_music_append:musicAppend},narration_batch:narrationBatch}:{}),required_on_create:s.required,revision_field:s.stamp,admin_catalog:!!s.catalog};}
     case 'list_assets_shop_categories': {
       const fields='id,key,label_en,label_fr,display_order';
       const rows=checked(await db.from('asset_category').select(fields).eq('is_active',true).order('display_order').order('id'));
@@ -1084,26 +1174,8 @@ export async function callTool(name,args,ctx){
         return appendMusic(ctx,a,asset);
       }
       if (a.type==='author_story_project' && Object.hasOwn(a.fields,'chapter_text')) {
-        validate(obj({chapter_text:obj({chapter_id:id,title:str(),brief:str(),source_excerpt:str(60000),segment_texts:arr(obj({segment_id:id,texts:arr(str(),200)},['segment_id','texts']),200)},['chapter_id'])},['chapter_text']),a.fields);
-        const {chapter_id,...patch}=a.fields.chapter_text;
-        if (!Object.keys(patch).length) bad('Chapter text required');
-        return changeFotoPlay(db,user,{project_id:a.id,expected_revision:a.expected_revision},chapters=>{
-          const chapter=chapters.find(c=>c.id===chapter_id);
-          if (!chapter) bad('FotoPlay chapter not found');
-          const {segment_texts=[],...header}=patch;
-          for (const {segment_id,texts} of segment_texts) {
-            const segment=chapter.segments.find(s=>s.id===segment_id);
-            if (!segment || !Array.isArray(segment.text_boxes) || segment.text_boxes.length!==texts.length) bad('Page text count changed');
-            segment.text_boxes.forEach((box,i)=>{
-              if (box.text===texts[i]) return;
-              box.text=texts[i];
-              if (box.audio_url) box.audio_stale=true;
-            });
-            segment.status='draft';
-            segment.audio_stale=true;
-          }
-          Object.assign(chapter,header);
-        });
+        validate(obj({chapter_text:chapterText},['chapter_text']),a.fields);
+        return editChapterText(db,user,a);
       }
       const saved=await updateRow(db,user,a.type,a.id,a.expected_revision,a.fields);
       return a.type==='author_story_project'?fotoPlayResult(saved):saved;
