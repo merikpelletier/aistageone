@@ -777,8 +777,10 @@ export function fotoPlayResult(row, args = {}, projectUrl) {
         return {id,name,box:{x,y,w,h}};
       });
       const entry={chapter_id:chapter.id,segment_id:segment.id,shot:index+1,roles,
-        cast_size:cast.length,source_changed:panel.face_zones.source!==panel.image_url};
-      if (segment_id && roles.length && projectUrl) {
+        cast_size:cast.length,establishing:panel.frame_type==='establishing',
+        unassigned:cast.filter(c=>!roles.some(role=>role.id===c.id)).map(c=>c.name),
+        saved_count:panel.face_zones.roles.length,source_changed:panel.face_zones.source!==panel.image_url};
+      if (segment_id && panel.image_url && projectUrl) {
         try { entry.image_url=safeImageUrl(panel.image_url,projectUrl); }
         catch { /* Never return unverified links or signed query strings. */ }
       }

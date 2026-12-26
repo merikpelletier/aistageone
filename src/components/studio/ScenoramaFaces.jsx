@@ -34,9 +34,10 @@ export default function ScenoramaFaces({ panel, cast, t, disabled, onSave }) {
   function begin(e) {
     if (!e.isPrimary || e.button !== 0 || saving || !loaded) return;
     const target = e.target.closest('[data-role]');
-    const role = cast.find(c => c.id === id);
+    const role = target ? cast[Number(target.dataset.role)] : cast.find(c => c.id === id);
     const box = roles.find(r => r.id === role.id)?.box;
-    const mode = !target || cast[Number(target.dataset.role)]?.id !== id ? 'draw' : e.target.dataset.resize ? 'resize' : 'move';
+    const mode = !target ? 'draw' : e.target.dataset.resize ? 'resize' : 'move';
+    setId(role.id);
     drag.current = { start: point(e), mode, box, id: role.id, previous: roles };
     e.currentTarget.setPointerCapture(e.pointerId);
   }
@@ -70,7 +71,7 @@ export default function ScenoramaFaces({ panel, cast, t, disabled, onSave }) {
     {createPortal(<dialog ref={dialog} aria-label={title} onCancel={e => saving && e.preventDefault()}
       className="m-auto w-[96vw] max-w-6xl rounded-lg bg-[#111418] p-4 text-white backdrop:bg-black/80">
       <h2 className="font-bold">{title}</h2>
-      <p className="my-2 text-sm text-white/80">{label('help', 'Choisissez un rôle et encadrez toute la partie visible du personnage, même de dos. Seul le cadre sélectionné se déplace. Tirez le coin inférieur droit pour le redimensionner.', 'Select a role and frame the entire visible character, even from behind. Only the selected box moves. Drag its bottom right corner to resize.')}</p>
+      <p className="my-2 text-sm text-white/80">{label('help', 'Choisissez un rôle et encadrez toute la partie visible du personnage, même de dos. Glissez un cadre pour le déplacer. Tirez le coin inférieur droit pour le redimensionner.', 'Select a role and frame the entire visible character, even from behind. Drag a box to move it. Drag its bottom right corner to resize.')}</p>
       <div className="mb-3 flex flex-wrap gap-2">
         {cast.map((c, i) => {
           const role = roles.find(r => r.id === c.id);
@@ -90,7 +91,7 @@ export default function ScenoramaFaces({ panel, cast, t, disabled, onSave }) {
             const index = cast.findIndex(c => c.id === key);
             if (index < 0) return null;
             return <div key={key} data-role={index} className={'absolute cursor-move border-2 ' +
-              (key === id ? 'z-10 border-[#23c7be] bg-teal-400/10' : 'pointer-events-none border-white')}
+              (key === id ? 'z-10 border-[#23c7be] bg-teal-400/10' : 'border-white')}
               style={{left: percent(box.x), top: percent(box.y), width: percent(box.w), height: percent(box.h)}}>
               <span className="absolute left-0 top-0 bg-black/80 px-1 text-xs">{index+1}</span>
               {key === id && <span data-resize="1" className="absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize bg-[#23c7be]" />}
