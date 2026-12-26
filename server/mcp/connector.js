@@ -3,6 +3,7 @@ import {setProjects} from './setProjects.js';
 import {textModels} from './textModels.js';
 import {randomUUID,createHash} from 'node:crypto';
 import {writerNotes,writerNoteStatuses,hasStructuredWriterNotes,addWriterNote,editWriterNote} from '../../src/lib/writerNotes.js';
+import { planFaces } from '../../src/components/studio/scenoramaFaceZones.js';
 import { newChapter, saveVersion } from '../../src/components/studio/authorStoryModel.js';
 import { audioInput } from '../../supabase/functions/_shared/studioAudioInput.js';
 import { parseDossierEditorialContent, buildDossierEditorialContent } from '../../src/lib/dossierEditorial.js';
@@ -198,7 +199,7 @@ export const TOOLS = [
   tool('publish_vault_asset_to_shop','Publish an owned eligible Vault asset using the existing seller publication workflow. Supply faithful French and English descriptions, with description matching the original language. Obtain explicit approval of the final listing, sale credit price and rights declaration first. Never retry blindly after uncertain results.',obj({vault_asset_id:id,category_id:id,subcategory_id:id,title:str(200),description:str(),description_fr:str(),description_en:str(),language:en('fr','en'),creator_name:str(200),tags:arr(str(80),30),preview_asset_ids:arr(id,8),expected_credits:num(1,1000000000),rights_confirmed:{type:'boolean',enum:[true]},confirmed:{type:'boolean',enum:[true]}},['vault_asset_id','category_id','title','description','description_fr','description_en','language','creator_name','tags','expected_credits','rights_confirmed','confirmed']),false,true),
   tool('publish_studio_shop_item','Publish an existing studio or platform draft or review listing through the existing administrator publication rules. Requires confirmed rights already recorded, current revision, current sale price and explicit approval. Does not change prices, ownership or licenses.',obj({asset_id:id,expected_revision:str(100),expected_credits:num(1,1000000000),confirmed:{type:'boolean',enum:[true]}},['asset_id','expected_revision','expected_credits','confirmed']),false,true),
   tool('attach_ai_pilot_character_reference','Append an authorized Vault or Assets Shop image to a draft AI Pilot character. Preserve existing references; read the character revision first. No purchase or generation.',obj({character_id:id,source:en('vault','shop'),asset_id:id,image_index:num(0,199),expected_revision:str(100)},['character_id','source','asset_id','expected_revision']),false),
-  tool('get_creative_record','Read one creative record, including its revision timestamp. For FotoPlay, use chapter_id and optionally segment_id to read text without media. Large projects return a compact index. For large Dossier page content, request bounded content chunks using content_offset and content_length.',obj({type:types,id,chapter_id:id,segment_id:id,content_offset:num(0,100000000),content_length:num(1,8000)},['type','id'])),
+  tool('get_creative_record','Read one creative record, including its revision timestamp. For FotoPlay, use chapter_id and optionally segment_id to read text and saved character zones. A single segment can include verified master image links for marked shots. Large projects return a compact index. For large Dossier page content, request bounded content chunks using content_offset and content_length.',obj({type:types,id,chapter_id:id,segment_id:id,content_offset:num(0,100000000),content_length:num(1,8000)},['type','id'])),
   tool('create_creative_record','Create an aistage one draft or Vault record. Call get_creative_schema first. Never set ownership, publication, payment or access-control fields.',obj({type:types,fields:json},['type','fields']),false),
   tool('update_creative_record','Patch a draft. For owned novels use only fields.narration_batch. Quote with action=quote, model_key, voice, language_code, Vault folder_id and optional chapter_id/pages. Use status with batch_id. Only after explicit batch cost approval use run with batch_id, confirmed, max_credits, max_provider_usd and applicable publication confirmations. One run queues the whole approved batch. Never loop run. Use status with batch_id and job_id. simulate tests the queue without generating or attaching audio. For an owned published MIM only, preview fields.mim_music_append {vault_asset_id} then pass its rights_scope, confirm_rights:true and confirm_review:true only after explicit rights and manual review approval. Read the record first and pass its current revision exactly to avoid overwriting concurrent edits.',obj({type:types,id,expected_revision:str(100),fields:json},['type','id','expected_revision','fields']),false),
   tool('fotoplay_add_chapter','Add a chapter with nine draft segments using the existing FotoPlay model. Does not generate paid media.',obj({project_id:id,expected_revision:str(100),title:str(300),brief:str()},['project_id','expected_revision','title']),false),
@@ -744,7 +745,7 @@ function photoReferences(row,selected) {
     chapters:selected.map(c=>({id:c.id,segments:(c.segments||[]).map(s=>({id:s.id,image:key(s.image_url),original:key(s.text_overlay_source_url),
       panels:keys((s.comic_panels||[]).map(p=>p.image_url)),characters:refs(s.character_reference_images),generated:refs(s.character_generated_reference_images),locations:refs(s.location_reference_images)}))})),images};
 }
-export function fotoPlayResult(row, args = {}) {
+export function fotoPlayResult(row, args = {}, projectUrl) {
   const {chapter_id, segment_id} = args;
   if (segment_id && !chapter_id) bad('Specify chapter_id with segment_id');
   if (!chapter_id && JSON.stringify(row).length <= 100000) return row;
@@ -761,6 +762,33 @@ export function fotoPlayResult(row, args = {}) {
       has_audio:Boolean(s.narration_url), audio_stale:s.audio_stale
     }))
   }));
+  // Keep large project reads compact. Only a targeted segment exposes verified masters.
+  const zones=[];
+  for (const chapter of selected) for (const segment of chapter.segments || []) {
+    if (segment_id && segment.id !== segment_id) continue;
+    const cast=(row.characters || []).filter(c=>segment.character_ids?.includes(c.id));
+    const limit=segment.visual_format==='single'?1:segment.comic_panel_count??3;
+    for (const [index,panel] of (segment.comic_panels || []).slice(0,limit).entries()) {
+      if (!panel?.face_zones?.roles?.length) continue;
+      const roles=planFaces(panel,cast).map(({id,hidden,box})=>{
+        const name=cast.find(c=>c.id===id)?.name;
+        if (hidden) return {id,name,hidden:true};
+        const {x,y,w,h}=box;
+        return {id,name,box:{x,y,w,h}};
+      });
+      const entry={chapter_id:chapter.id,segment_id:segment.id,shot:index+1,roles,
+        cast_size:cast.length,source_changed:panel.face_zones.source!==panel.image_url};
+      if (segment_id && roles.length && projectUrl) {
+        try { entry.image_url=safeImageUrl(panel.image_url,projectUrl); }
+        catch { /* Never return unverified links or signed query strings. */ }
+      }
+      zones.push(entry);
+    }
+  }
+  if (zones.length) {
+    if (JSON.stringify(zones).length+JSON.stringify(result).length<99900) result.character_zones=zones;
+    else result.marked_segments=[...new Set(zones.map(z=>z.segment_id))];
+  }
   if (Array.isArray(row.characters) && !segment_id) {
     const photos=photoReferences(row,selected);
     if (JSON.stringify(result).length+JSON.stringify(photos).length<99930) result.photo_references=photos;
@@ -974,7 +1002,7 @@ export async function callTool(name,args,ctx){
     }
     case 'get_creative_record': {
       const row=await getRow(db,user,a.type,a.id);
-      if(a.type==='author_story_project') return fotoPlayResult(row,a);
+      if(a.type==='author_story_project') return fotoPlayResult(row,a,projectUrl);
       if(a.type!=='dossier_page' || a.content_offset===undefined) return row;
       const source=String(row.content||'');
       const offset=Math.max(0,Math.floor(a.content_offset||0));

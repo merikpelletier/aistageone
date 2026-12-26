@@ -751,3 +751,21 @@ test('Production DNA: owner-only profile access, five sectors, partial edits and
   await assert.rejects(patch({name:'race'},saved.revision),/latest revision/);
   assert.equal(old.name,'Rita');
 });
+
+test('SCENORAMA compact reads preserve legacy character boxes and limit master URLs to verified single segment requests',()=>{
+  const origin='https://example.test';
+  const url=origin+'/storage/v1/object/public/media/cast.jpg';
+  const box={x:.2,y:0,w:.3,h:.95};
+  const panel={image_url:url,face_zones:{source:url,roles:[{id:'r',box},{id:'h',hidden:true}]}};
+  const row={characters:[{id:'r',name:'Rose'},{id:'h',name:'Henry'}],
+    chapters:[{id:'c',segments:[{id:'s',character_ids:['r','h'],comic_panels:[panel]}]}]};
+  const args={chapter_id:'c',segment_id:'s'};
+  const entry=()=>fotoPlayResult(row,args,origin).character_zones[0];
+  assert.equal(fotoPlayResult(row,{chapter_id:'c'},origin).character_zones[0].image_url,undefined);
+  assert.deepEqual(entry().roles,[{id:'r',name:'Rose',box},{id:'h',name:'Henry',hidden:true}]);
+  assert.equal(entry().image_url,url);
+  panel.image_url=url+'?secret=1';
+  assert.deepEqual(entry().roles,[]);
+  panel.face_zones.source=panel.image_url;
+  assert.equal(entry().image_url,undefined);
+});
