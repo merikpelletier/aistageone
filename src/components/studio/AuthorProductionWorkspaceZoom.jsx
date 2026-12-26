@@ -25,22 +25,6 @@ function findToolDrawer(root) {
   }) || null;
 }
 
-function findRightRail(root) {
-  if (!root) return null;
-  return [...root.querySelectorAll('aside')].find((node) => {
-    const className = typeof node.className === 'string' ? node.className : '';
-    return className.includes('border-l');
-  }) || null;
-}
-
-function drawerSide(drawer) {
-  if (!drawer) return '';
-  const className = typeof drawer.className === 'string' ? drawer.className : '';
-  if (className.includes('left-[62px]')) return 'left';
-  if (className.includes('right-[62px]')) return 'right';
-  return '';
-}
-
 function pageBaseWidth(canvas) {
   const ratio = String(canvas?.style?.aspectRatio || '16 / 9').split('/').map((part) => Number(part.trim()));
   const rw = ratio[0] || 16;
@@ -185,32 +169,24 @@ const mobileStyles = `
     overflow: visible !important;
   }
 
-  [data-fotoplay-workspace="true"] [class*="grid-cols-[62px_minmax(0,1fr)_62px]"] {
+  [data-fotoplay-workspace="true"] [data-scenorama-stage] {
     display: flex !important;
     flex-direction: column !important;
     height: auto !important;
   }
 
-  [data-fotoplay-workspace="true"] [class*="grid-cols-[62px_minmax(0,1fr)_62px]"] > aside {
-    display: grid !important;
-    grid-template-columns: repeat(6, 40px) !important;
-    justify-content: center !important;
-    align-items: center !important;
-    gap: 4px !important;
-    width: 100% !important;
-    min-height: 48px !important;
-    padding: 4px !important;
-    overflow: visible !important;
-    border-left: 0 !important;
-    border-right: 0 !important;
+  [data-fotoplay-workspace="true"] [data-scenorama-tools] {
+    order: 1;
+    display: grid;
+    grid-template-columns: repeat(10, minmax(26px, 1fr));
+    gap: 2px;
+    padding: 3px 1px;
+    overflow-x: auto;
+    border-left: 0;
+    border-bottom: 1px solid rgba(255,255,255,.1);
   }
 
-  [data-fotoplay-workspace="true"] [class*="grid-cols-[62px_minmax(0,1fr)_62px]"] > aside:first-child {
-    order: 1 !important;
-    border-bottom: 1px solid rgba(255,255,255,.1) !important;
-  }
-
-  [data-fotoplay-workspace="true"] [class*="grid-cols-[62px_minmax(0,1fr)_62px]"] > main {
+  [data-fotoplay-workspace="true"] [data-scenorama-stage] > main {
     order: 2 !important;
     width: 100% !important;
     min-height: 58dvh !important;
@@ -218,36 +194,30 @@ const mobileStyles = `
     overflow: visible !important;
   }
 
-  [data-fotoplay-workspace="true"] [class*="grid-cols-[62px_minmax(0,1fr)_62px]"] > main > div:first-child p:first-child {
+  [data-fotoplay-workspace="true"] [data-scenorama-stage] > main > div:first-child p:first-child {
     font-size: 7px !important;
     line-height: 1.1 !important;
   }
 
-  [data-fotoplay-workspace="true"] [class*="grid-cols-[62px_minmax(0,1fr)_62px]"] > main > div:first-child p:last-child {
+  [data-fotoplay-workspace="true"] [data-scenorama-stage] > main > div:first-child p:last-child {
     font-size: 9px !important;
     line-height: 1.2 !important;
   }
 
-  [data-fotoplay-workspace="true"] [class*="grid-cols-[62px_minmax(0,1fr)_62px]"] > main > div:first-child span {
+  [data-fotoplay-workspace="true"] [data-scenorama-stage] > main > div:first-child span {
     font-size: 8px !important;
     padding: 4px 6px !important;
   }
 
-  [data-fotoplay-workspace="true"] [class*="grid-cols-[62px_minmax(0,1fr)_62px]"] > aside:last-child {
-    order: 3 !important;
-    border-top: 1px solid rgba(255,255,255,.1) !important;
+  [data-fotoplay-workspace="true"] [data-scenorama-tools] button {
+    width: 100%;
+    height: 40px;
+    padding: 0;
   }
 
-  [data-fotoplay-workspace="true"] [class*="grid-cols-[62px_minmax(0,1fr)_62px]"] > aside button {
-    width: 40px !important;
-    height: 40px !important;
-    min-height: 40px !important;
-    padding: 0 !important;
-  }
-
-  [data-fotoplay-workspace="true"] [class*="grid-cols-[62px_minmax(0,1fr)_62px]"] > aside button svg {
-    width: 16px !important;
-    height: 16px !important;
+  [data-fotoplay-workspace="true"] [data-scenorama-tools] button svg {
+    width: 17px;
+    height: 17px;
   }
 
   [data-fotoplay-workspace="true"] [class*="w-[430px]"][class*="absolute"] {
@@ -288,20 +258,15 @@ export default function AuthorProductionWorkspaceZoom(props) {
   const rootRef = useRef(null);
   const [zoom, setZoom] = useState(80);
   const [fitActive, setFitActive] = useState(false);
-  const [toolSide, setToolSide] = useState('');
   const [zoomOpen, setZoomOpen] = useState(false);
   const [rightRail, setRightRail] = useState(null);
 
   const applyWorkspaceLayout = useCallback(() => {
     const root = rootRef.current;
-    const canvas = findPageCanvas(root);
-    if (!root || !canvas) return;
-    const main = canvas.closest('main');
+    const main = root?.querySelector('[data-scenorama-stage] > main');
     if (!main) return;
 
     const drawer = findToolDrawer(root);
-    const side = drawerSide(drawer);
-    setToolSide(side);
 
     main.style.boxSizing = 'border-box';
     if (isMobileViewport()) {
@@ -315,8 +280,8 @@ export default function AuthorProductionWorkspaceZoom(props) {
       return;
     }
 
-    main.style.paddingLeft = side === 'left' ? `${TOOL_WIDTH + 24}px` : '16px';
-    main.style.paddingRight = side === 'right' ? `${TOOL_WIDTH + 24}px` : '16px';
+    main.style.paddingLeft = '16px';
+    main.style.paddingRight = drawer ? `${TOOL_WIDTH + 24}px` : '16px';
     main.style.transition = 'padding 160ms ease';
 
     if (drawer) {
@@ -426,7 +391,8 @@ export default function AuthorProductionWorkspaceZoom(props) {
     if (!root) return undefined;
 
     const refreshRail = () => {
-      const rail = findRightRail(root);
+      const rail = isMobileViewport() ? null : root.querySelector('[data-scenorama-tools]');
+      if (!rail) setZoomOpen(false);
       setRightRail((current) => current === rail ? current : rail);
     };
 
@@ -459,10 +425,11 @@ export default function AuthorProductionWorkspaceZoom(props) {
       onClick={() => setZoomOpen((open) => !open)}
       title={t('fotoplay.zoom.title', 'Page zoom')}
       aria-label={t('fotoplay.zoom.title', 'Page zoom')}
-      className={`flex h-12 w-12 items-center justify-center border transition ${zoomOpen ? 'border-[#23c7be] bg-[#23c7be] text-black' : 'border-white/10 bg-[#16191d] text-white/70 hover:border-white/30 hover:text-white'}`}
+      aria-pressed={zoomOpen}
+      className={`flex h-9 w-9 shrink-0 items-center justify-center border transition ${zoomOpen ? 'border-[#23c7be] bg-[#23c7be] text-black' : 'border-white/10 bg-[#16191d] text-white/70 hover:border-white/30 hover:text-white'}`}
       data-fotoplay-page-zoom-tool="true"
     >
-      <ZoomIn size={19} />
+      <ZoomIn size={18} />
     </button>,
     rightRail
   ) : null;
