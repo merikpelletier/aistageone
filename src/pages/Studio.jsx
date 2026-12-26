@@ -18,7 +18,7 @@ const DEFAULT_HOME_ITEMS = [
   { key: 'stages', label: 'Stages', description: 'Sketch generators', icon: 'Theater', background_image: '', visible: true, order: 2 },
   { key: 'tools', label: 'Tools', description: 'AI production tools', icon: 'Wrench', background_image: '', visible: true, order: 3 },
   { key: 'my_vault', label: 'My Vault', description: 'Saved assets & references', icon: 'Bookmark', background_image: '', visible: true, order: 4 },
-  { key: 'fotoplay', label: 'FotoPlay', description: 'Interactive AI storytelling', icon: 'BookOpen', background_image: '', visible: true, order: 5 },
+  { key: 'fotoplay', label: 'SCENORAMA', description: 'Interactive AI storytelling', icon: 'BookOpen', background_image: '', visible: true, order: 5 },
 ];
 import CharacterSheetEditor from '@/components/CharacterSheetEditor';
 import BackgroundGroupEditor from '@/components/studio/BackgroundGroupEditor';
@@ -61,7 +61,7 @@ const STUDIO_TOOL_SECTIONS = [
     key: 'create',
     label: 'Create',
     tools: [
-      { key: 'fotoplay', label: 'FotoPlay', icon: BookOpen, action: 'fotoplay' },
+      { key: 'fotoplay', label: 'SCENORAMA', icon: BookOpen, action: 'fotoplay' },
       { key: 'dossiers', label: 'Dossiers', icon: FolderOpen, action: 'workspace' },
       { key: 'actor', label: 'Actor', icon: Users, action: 'actor' },
       { key: 'set', label: 'Set', icon: Layers, action: 'set' },
@@ -141,8 +141,8 @@ function StudioShellButton({ tool, active, onClick, compact = false, t = (_, fal
     <button
       type="button"
       onClick={onClick}
-      title={t(`studio.tool.${tool.key}`, tool.label)}
-      aria-label={t(`studio.tool.${tool.key}`, tool.label)}
+      title={tool.key === 'fotoplay' ? 'SCENORAMA' : t(`studio.tool.${tool.key}`, tool.label)}
+      aria-label={tool.key === 'fotoplay' ? 'SCENORAMA' : t(`studio.tool.${tool.key}`, tool.label)}
       className={`group flex items-center transition-colors ${compact ? 'min-h-[54px] px-3 gap-2 w-full' : 'w-full min-h-[42px] px-3 gap-2'} ${
         active
           ? 'bg-[#1d2126] text-white shadow-[inset_2px_0_0_#23c7be]'
@@ -150,7 +150,7 @@ function StudioShellButton({ tool, active, onClick, compact = false, t = (_, fal
       }`}
     >
       <Icon size={compact ? 19 : 17} strokeWidth={2} className={`flex-shrink-0 ${active ? 'text-[#23c7be]' : ''}`} />
-      <span className={`${compact ? 'text-xs' : 'text-[11px]'} font-semibold leading-tight text-left`}>{t(`studio.tool.${tool.key}`, tool.label)}</span>
+      <span className={`${compact ? 'text-xs' : 'text-[11px]'} font-semibold leading-tight text-left`}>{tool.key === 'fotoplay' ? 'SCENORAMA' : t(`studio.tool.${tool.key}`, tool.label)}</span>
     </button>
   );
 }
@@ -289,8 +289,8 @@ function UnifiedStudioShell({ activeKey, onTool, title, subtitle, children, isAd
                     key={tool.key}
                     type="button"
                     onClick={() => onTool(tool)}
-                    title={t(`studio.tool.${tool.key}`, tool.label)}
-                    aria-label={t(`studio.tool.${tool.key}`, tool.label)}
+                    title={tool.key === 'fotoplay' ? 'SCENORAMA' : t(`studio.tool.${tool.key}`, tool.label)}
+                    aria-label={tool.key === 'fotoplay' ? 'SCENORAMA' : t(`studio.tool.${tool.key}`, tool.label)}
                     className={`w-16 h-12 flex items-center justify-center transition-colors ${active ? 'bg-[#1d2126] text-[#23c7be] shadow-[inset_2px_0_0_#23c7be]' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
                   >
                     <Icon size={19} />
@@ -330,7 +330,7 @@ function UnifiedStudioShell({ activeKey, onTool, title, subtitle, children, isAd
                 className={`flex flex-col items-center justify-center gap-1 px-1 ${active ? 'bg-[#1d2126] text-[#23c7be] border-t-2 border-[#23c7be]' : 'text-white/75'}`}
               >
                 <tool.icon size={19} />
-                <span className="text-[9px] font-semibold">{t(`studio.tool.${tool.key}`, tool.label)}</span>
+                <span className="text-[9px] font-semibold">{tool.key === 'fotoplay' ? 'SCENORAMA' : t(`studio.tool.${tool.key}`, tool.label)}</span>
               </button>
             );
           })}
@@ -918,7 +918,7 @@ export default function Studio() {
         <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="flex items-end justify-between gap-4">
           <div>
             <p className="text-white/45 text-[10px] tracking-[0.22em] uppercase font-bold mb-1">{user?.full_name || 'CREATOR'}</p>
-            <h1 className="text-white text-3xl md:text-4xl font-bold tracking-tight">{studioT(`studio.tool.${activeShellKey}`, STUDIO_SHELL_TOOLS.find((tool) => tool.key === activeShellKey)?.label || 'Studio')}</h1>
+            <h1 className="text-white text-3xl md:text-4xl font-bold tracking-tight">{activeShellKey === 'fotoplay' ? 'SCENORAMA' : studioT(`studio.tool.${activeShellKey}`, STUDIO_SHELL_TOOLS.find((tool) => tool.key === activeShellKey)?.label || 'Studio')}</h1>
           </div>
           <div className="hidden md:flex items-center gap-2 text-white/45 text-xs font-semibold"><FolderOpen size={15} />Creative workspace</div>
         </motion.div>
@@ -935,7 +935,7 @@ export default function Studio() {
           </div>
           <p className="text-white text-sm font-bold tracking-widest uppercase pt-6">Navigation</p>
           {homeItems.map((item) => (
-            <StudioCard key={item.key} icon={HOME_ICON_MAP[item.icon] || Home} iconImage={item.icon_image?.trim() ? item.icon_image : null} title={item.label} subtitle={item.description} color={homeItemColors[item.key] || 'bg-yellow-300'} badge={homeItemBadges[item.key] || 0} backgroundImage={item.background_image} onClick={homeItemActions[item.key] || (() => {})} />
+            <StudioCard key={item.key} icon={HOME_ICON_MAP[item.icon] || Home} iconImage={item.icon_image?.trim() ? item.icon_image : null} title={item.key === 'fotoplay' ? 'SCENORAMA' : item.label} subtitle={item.description} color={homeItemColors[item.key] || 'bg-yellow-300'} badge={homeItemBadges[item.key] || 0} backgroundImage={item.background_image} onClick={homeItemActions[item.key] || (() => {})} />
           ))}
         </motion.div>
       )}
@@ -1025,7 +1025,7 @@ export default function Studio() {
         <MyAIPilots embedded onOpenStoryTool={openPilotStoryTool} />
         {pilotStoryTool && <div className="fixed bottom-0 left-0 right-0 top-14 z-[700] flex flex-col overflow-y-auto bg-[#202328] lg:left-[var(--studio-toolbar-width)]">
           <div className="sticky top-0 z-40 flex min-h-12 shrink-0 items-center justify-between gap-3 border-b border-white/15 bg-[#17191d] px-4 py-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-white">{pilotStoryTool === 'set' ? studioT('Open Set Designer','Set Designer') : pilotStoryTool === 'compose' ? studioT('Open Compose a Scene','Compose a Scene') : pilotStoryTool === 'fotoplay' ? studioT('Open FotoPlay','FotoPlay') : studioT('Open Shoot','Shoot')}</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-white">{pilotStoryTool === 'set' ? studioT('Open Set Designer','Set Designer') : pilotStoryTool === 'compose' ? studioT('Open Compose a Scene','Compose a Scene') : pilotStoryTool === 'fotoplay' ? 'SCENORAMA' : studioT('Open Shoot','Shoot')}</span>
             <button type="button" onClick={() => setPilotStoryTool(null)} className="inline-flex items-center gap-2 border border-white/20 px-3 py-2 text-xs font-semibold text-white hover:bg-white/10"><ChevronLeft size={15}/>{studioT('Back to My Story','Back to My Story')}</button>
           </div>
           <div className="min-h-0 flex-1">

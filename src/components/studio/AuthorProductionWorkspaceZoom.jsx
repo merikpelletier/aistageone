@@ -473,7 +473,7 @@ export default function AuthorProductionWorkspaceZoom(props) {
     {zoomToolButton}
     {zoomOpen && <div className="fixed right-[72px] top-[220px] z-[195] w-[250px] border border-white/15 bg-[#111418] p-4 text-white shadow-2xl" data-fotoplay-zoom-panel="true">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <div><p className="text-[10px] font-black uppercase tracking-[.16em] text-[#23c7be]">{t('fotoplay.page.tool', 'FotoPlay tool')}</p><p className="font-black">{t('fotoplay.zoom.title', 'Page zoom')}</p></div>
+        <div><p className="text-[10px] font-black uppercase tracking-[.16em] text-[#23c7be]">{t('scenorama.page.tool', { en: 'SCENORAMA', fr: 'SCENORAMA' })}</p><p className="font-black">{t('fotoplay.zoom.title', 'Page zoom')}</p></div>
         <button type="button" onClick={() => setZoomOpen(false)} className="p-2 text-white/60 hover:text-white"><X size={16} /></button>
       </div>
       <div className="grid grid-cols-[44px_1fr_44px] gap-2">

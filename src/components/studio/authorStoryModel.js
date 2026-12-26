@@ -140,3 +140,29 @@ export function saveVersion(list, value, extra = {}) {
 export function selectedItems(ids, items) {
   return (ids || []).map((id) => items.find((item) => item.id === id)).filter(Boolean);
 }
+
+// Acts reuse the persisted chapter and segment IDs. Keep longer legacy projects intact.
+export function scenoramaActs(chapters = []) {
+  if (chapters.length >= 4) return chapters;
+  const acts = [...chapters];
+  while (acts.length < 4) {
+    const act = newChapter(acts.length, 'manual', null);
+    act.image_aspect_ratio = chapters.at(-1)?.image_aspect_ratio || '16:9';
+    acts.push(act);
+  }
+  return acts;
+}
+
+export function prepareScenoramaPublication(project, chapterIds) {
+  const selected = new Set(chapterIds);
+  return {
+    ...project,
+    chapters: project.chapters.map(act => !selected.has(act.id) ? act : {
+      ...act,
+      segments: act.segments.map(segment => ({
+        ...segment,
+        webtoon: { ...segment.webtoon, format: 'scenorama' },
+      })),
+    }),
+  };
+}

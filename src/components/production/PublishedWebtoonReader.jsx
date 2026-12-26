@@ -19,7 +19,7 @@ function FrameImage({ panel, camera = false }) {
 function sequence(block) {
   const info = block.webtoon || {};
   const frames = Array.isArray(info.frames) && info.frames.length
-    ? info.frames : [{ id: block.id, image_url: info.source_image_url || block.reference_media?.[0] }];
+    ? info.frames : [{ id: block.id, image_url: info.source_image_url || block.reference_media?.[0] || block.media_url }];
   const boxes = Array.isArray(info.text_boxes) ? info.text_boxes.filter(b => typeof b.text === 'string' && b.text.trim()) : [];
   const captions = boxes.length ? boxes : info.narration_text?.trim() ? [{ text: info.narration_text }] : [];
   const portrait = Boolean(info.portrait);
@@ -59,6 +59,7 @@ function TypeCaption({ value, playing }) {
   return <span aria-label={value}>{value.slice(0, length)}</span>;
 }
 export default function PublishedWebtoonReader({ blocks = [], coverUrl = '', onClassic }) {
+  const scenorama = blocks.some(item => item.webtoon?.format === 'scenorama');
   const sorted = useMemo(() => [...blocks].sort((a,b) => (a.order || 0) - (b.order || 0)), [blocks]);
   const [blockIndex, setBlockIndex] = useState(0);
   const [stepIndex, setStepIndex] = useState(-1);
@@ -182,7 +183,7 @@ export default function PublishedWebtoonReader({ blocks = [], coverUrl = '', onC
     </div>
     {block.narration_audio && <audio ref={audio} key={block.id} src={block.narration_audio} preload="metadata" onLoadedMetadata={() => { setAudioDuration(Number.isFinite(audio.current?.duration) ? audio.current.duration : 0); updateAudioPosition(); }} onDurationChange={() => setAudioDuration(Number.isFinite(audio.current?.duration) ? audio.current.duration : 0)} onTimeUpdate={updateAudioPosition} onSeeking={updateAudioPosition} onEnded={() => { setAudioFinished(true); if (playing) nextBlock(); }} />}
     <div className="absolute left-3 top-3 z-30 flex items-center gap-2" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
-      <div className="flex min-w-0 gap-2 rounded-full bg-black/70 p-1 text-xs font-bold"><button onClick={onClassic} className="rounded-full px-3 py-2 text-white/70">Classic</button><span className="rounded-full bg-white px-3 py-2 text-black">Webtoon</span></div>
+      <div className="flex min-w-0 gap-2 rounded-full bg-black/70 p-1 text-xs font-bold">{!scenorama && <button onClick={onClassic} className="rounded-full px-3 py-2 text-white/70">Classic</button>}<span className="rounded-full bg-white px-3 py-2 text-black">{scenorama ? 'SCENORAMA' : 'Webtoon'}</span></div>
     </div>
     <div className="absolute bottom-3 left-1/2 z-30 flex max-w-[95vw] -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 px-2 py-2" style={{ marginBottom:'env(safe-area-inset-bottom)' }}>
       <button onClick={() => navigateBlock(-1)} disabled={blockIndex === 0} aria-label="Previous section" className="rounded-full p-2 disabled:opacity-35"><ChevronLeft size={20}/></button>

@@ -227,7 +227,7 @@ export default function FotoPlayAudioPanel({ boxes, characters = [], segment, pr
       const uploaded = await base44.integrations.Core.UploadFile({ file });
       const signature = JSON.stringify(next.map((box) => ({ id: box.id, order: box.order, text: box.text, voice: resolveVoice(box), characterVoiceId: usesCharacterVoice(box) ? (resolveCharacter(box)?.voice_id || savedVoiceSample(resolveCharacter(box), resolveLanguage(box)) || '') : '', language: resolveLanguage(box), pause: box.pause_after ?? 0.35 })));
       await onPersist({ text_boxes: next, narration_url: uploaded.file_url, audio_sequence: timeline, audio_source_text: signature, audio_voice: 'multi', audio_stale: false, status: 'draft' });
-      toast.success(totalCharged > 0 ? `${t('fotoplay.audio.audio_generated', 'FotoPlay final audio generated')} · ${totalCharged} ${t('fotoplay.audio.credits', 'credits')} ${t('fotoplay.audio.charged', 'charged')}` : t('fotoplay.audio.audio_assembled', 'FotoPlay final audio assembled · no new credits charged'));
+      toast.success(totalCharged > 0 ? `${t('scenorama.audio.audio_generated', { en: 'Final SCENORAMA audio generated', fr: 'Audio final SCENORAMA généré' })} · ${totalCharged} ${t('fotoplay.audio.credits', 'credits')} ${t('fotoplay.audio.charged', 'charged')}` : t('scenorama.audio.audio_assembled', { en: 'Final SCENORAMA audio assembled · no new credits charged', fr: 'Audio final SCENORAMA assemblé · aucun crédit supplémentaire débité' }));
     } finally {
       setBusy?.('');
     }
@@ -262,7 +262,7 @@ export default function FotoPlayAudioPanel({ boxes, characters = [], segment, pr
   return <div className="space-y-3">
     <div className="border border-white/10 bg-[#181c21] p-3">
       <p className="text-xs font-black uppercase tracking-[.12em] text-[#23c7be]" >{t('fotoplay.audio.reading_order', 'Reading order')}</p>
-      <p className="mt-1 text-xs text-white/55">{t('fotoplay.audio.order_help', 'Audio follows this order, not the visual position of the boxes.')}</p>
+      <p className="mt-1 text-xs text-white/55">{t('scenorama.audio.order_help', { en: 'Audio follows the order of these lines.', fr: 'L’audio suit l’ordre de ces répliques.' })}</p>
     </div>
 
     {ordered.map((box, index) => {
@@ -330,7 +330,7 @@ export default function FotoPlayAudioPanel({ boxes, characters = [], segment, pr
       </div>;
     })}
 
-    {!ordered.length && <div className="border border-white/10 bg-[#181c21] p-4 text-sm font-semibold text-white/50">{t('fotoplay.audio.no_lines', 'Add narration or dialogue boxes first. Their order will appear here automatically.')}</div>}
+    {!ordered.length && <div className="border border-white/10 bg-[#181c21] p-4 text-sm font-semibold text-white/50">{t('scenorama.audio.no_lines', { en: 'Add narration or dialogue in Script first.', fr: 'Ajoutez une narration ou un dialogue dans Texte.' })}</div>}
 
     <div className="grid grid-cols-2 gap-2">
       <button type="button" onClick={playSequence} disabled={!ordered.some((box) => box.audio_url)} className={`${action} bg-white text-black`}><Play size={14} /> {playing ? t('fotoplay.audio.stop', 'Stop playback') : t('fotoplay.audio.play', 'Play sequence')}</button>

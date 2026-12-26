@@ -850,7 +850,7 @@ export default function StoryBlocks({ user, onBack, onOpenActor, onOpenSet }) {
             <>
               <div className="mb-8" style={gatewayView.background_image ? { backgroundImage: `url(${gatewayView.background_image})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
                 <p className="text-xs font-black uppercase tracking-[0.22em] text-black/55">{gatewayView.description || 'Choose your experience'}</p>
-                <h2 className="text-3xl font-black text-black lg:text-5xl">{gatewayView.label || 'FotoPlay'}</h2>
+                <h2 className="text-3xl font-black text-black lg:text-5xl">{(gatewayView.label || 'SCENORAMA').replace(/fotoplay/ig, 'SCENORAMA')}</h2>
               </div>
 
               {authorView.visible !== false && (
@@ -860,7 +860,7 @@ export default function StoryBlocks({ user, onBack, onOpenActor, onOpenSet }) {
                       <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-black lg:h-20 lg:w-20"><span aria-hidden="true" className="text-[34px] leading-none text-yellow-400 lg:text-[40px]">✎</span></div>
                       <div className="mt-auto pt-16">
                         <p className="mb-3 text-xs font-black uppercase tracking-[0.24em] text-black/60">One private author workspace</p>
-                        <h3 className="text-3xl font-black leading-tight text-black lg:text-5xl">{authorView.label || 'FotoPlay Author'}</h3>
+                        <h3 className="text-3xl font-black leading-tight text-black lg:text-5xl">{(authorView.label || 'SCENORAMA').replace(/fotoplay/ig, 'SCENORAMA')}</h3>
                         <p className="mt-4 max-w-3xl text-sm font-semibold leading-relaxed text-black/65 lg:text-base">{authorView.description}</p>
                         <div className="mt-8 flex items-center gap-2 text-sm font-black text-black">Start creating <ChevronRight size={19} className="transition-transform group-hover:translate-x-1" /></div>
                       </div>

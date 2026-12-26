@@ -188,9 +188,27 @@ for(const [source,marker] of [[universalContext,'registerAssistantTool'],[univer
 console.log('Actor and Costume assistant bridge contract passed.');
 
 const pageChapterEditor=readFileSync(new URL('../src/components/studio/AuthorProductionWorkspacePage.jsx',import.meta.url),'utf8');
-for(const marker of ['data-fotoplay-new-chapter','onClick={addChapter}',"newChapter(project.chapters.length, 'manual', null)",'chapters: [...current.chapters, chapter]','setActiveChapterId(chapter.id)','setSelectedId(chapter.segments[0].id)',"t('fotoplay.editor.new_chapter', 'New chapter')"]) if(!pageChapterEditor.includes(marker)) throw new Error('FotoPlay page chapter creation contract missing: '+marker);
+for (const marker of ['data-scenorama-acts', 'setActiveChapterId(act.id)', 'FotoPlayAudioPanel boxes={boxes}', 'prepareScenoramaPublication(project, publication.chapter_ids)']) {
+  if (!pageChapterEditor.includes(marker)) throw new Error('SCENORAMA editor missing ' + marker);
+}
+if (/addTextBoxesToFile|DialoguePointerPath|triangle_help|textMode=/.test(pageChapterEditor)) throw new Error('SCENORAMA must compose without balloons');
 const chapterModelUrl=new URL('../src/components/studio/authorStoryModel.js',import.meta.url);
 const chapterModel=await import(chapterModelUrl.href);
 const createdChapter=chapterModel.newChapter(1,'manual',null);
 if(createdChapter.number!==2 || createdChapter.segments.length!==9 || new Set(createdChapter.segments.map(s=>s.id)).size!==9 || createdChapter.segments.some(s=>s.status==='approved'))throw new Error('New chapter must have nine unique unapproved segments');
-console.log('FotoPlay page chapter creation contract passed.');
+const acts = chapterModel.scenoramaActs();
+if (acts.length !== 4 || acts.some((act,i) => act.number !== i+1 || act.segments.length !== 9) ||
+    new Set(acts.flatMap(act => act.segments.map(segment => segment.id))).size !== 36) throw new Error('Expected four acts with 36 unique segments');
+const firstAct = acts[0];
+Object.assign(firstAct.segments[0], { text_boxes: [{text:'Hello', audio_url:'voice', pointer_path:[{x:5,y:6}]}], narration_url:'sound', webtoon:{cameraZoom:1.4}, comic_panels:[{image_url:'image'}] });
+const originalAct = JSON.stringify(firstAct);
+const expanded = chapterModel.scenoramaActs([firstAct]);
+const legacy = [...acts, chapterModel.newChapter(4,'manual',null)];
+const prepared = chapterModel.prepareScenoramaPublication({chapters:expanded}, [firstAct.id]);
+const publishedSegment = prepared.chapters[0].segments[0];
+if (expanded[0] !== firstAct || expanded.length !== 4 || chapterModel.scenoramaActs(legacy) !== legacy ||
+    JSON.stringify(firstAct) !== originalAct || publishedSegment.webtoon.cameraZoom !== 1.4 ||
+    publishedSegment.text_boxes[0].audio_url !== 'voice' || publishedSegment.narration_url !== 'sound' ||
+    publishedSegment.comic_panels[0].image_url !== 'image' || prepared.chapters[1] !== expanded[1] ||
+    prepared.chapters[0].segments.some(segment => segment.webtoon?.format !== 'scenorama')) throw new Error('SCENORAMA legacy data or publication regression');
+console.log('SCENORAMA acts, legacy project and publication contracts passed.');
