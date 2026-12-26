@@ -23,7 +23,10 @@ export async function registry(db,user,body,keys) {
     for(const field of fields) if(typeof body.form?.[field]==='string') dossier[field]=body.form[field];
     if (typeof body.form?.backgroundImage==='string') {
       const tracks = Array.isArray(body.form.musicUrls) ? body.form.musicUrls.map(url=>({url})) : [];
-      dossier.appearance={...dossier.appearance,backgroundImage:body.form.backgroundImage,mimMusic:{tracks}};
+      const lodgeUrls = Array.isArray(body.form.lodgeUrls) ? body.form.lodgeUrls : [];
+      // The rights check needs only the asset URLs of the unsaved dressing room.
+      const roles = lodgeUrls.filter(url=>typeof url==='string' && /^https?:\/\//i.test(url)).map(portrait=>({portrait}));
+      dossier.appearance={...dossier.appearance,backgroundImage:body.form.backgroundImage,mimMusic:{tracks},scenoramaLodge:{roles}};
     }
     const {checks,review,pages}=await inspect(db,user,dossier,holder,keys);
     return {checks,review,rightsScope:scopeFor(pages),revision:revisionFor(pages)};

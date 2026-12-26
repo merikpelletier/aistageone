@@ -1,0 +1,210 @@
+import React, {useState} from 'react';
+import {useQuery} from '@tanstack/react-query';
+import {ChevronDown, Eye, Plus, Theater, Trash2} from 'lucide-react';
+import {toast} from 'sonner';
+import {base44} from '@/api/base44Client';
+import {useStudioTranslation} from '@/lib/useStudioTranslation';
+import {lodgeCast,prepareLodge} from '@/lib/scenoramaLodge';
+import AtelierAssetPicker from './atelier/AtelierAssetPicker';
+
+const input='mt-1 block w-full min-w-0 rounded-lg border border-white/20 bg-[#181a1e] px-3 py-2 text-sm text-white';
+const btn='inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-white/20 px-3 py-2 text-xs font-semibold hover:border-teal-300 disabled:opacity-50';
+const active=btn+' bg-teal-300 text-black';
+const groups=[
+  ['makeup',1,'Maquillage','Makeup'],['hair',1,'Coiffure et couleur','Hair and color'],
+  ['beard',1,'Barbe, moustache et favoris','Beard, moustache and sideburns'],['brows',1,'Sourcils','Eyebrows'],
+  ['build',2,'Taille, corpulence et proportions','Height, build and proportions'],
+  ['costume',3,'Costume','Costume'],['shoes',3,'Chaussures','Shoes'],
+  ['jewelry',3,'Bijoux','Jewelry'],['accessory',3,'Accessoires','Accessories'],
+];
+
+export default function ScenoramaLodge({dossierId,userEmail,value,onChange,busy,onBusy}) {
+  const translate=useStudioTranslation();
+  const t=(key,fr,en)=>translate('scenorama.lodge.'+key,{fr,en});
+  const [open,setOpen]=useState(false);
+  const [roleId,setRoleId]=useState('');
+  const [step,setStep]=useState(0);
+  const [preview,setPreview]=useState(false);
+  const [picker,setPicker]=useState(null);
+  const [choices,setChoices]=useState({});
+  const query=useQuery({
+    queryKey:['lodgeCast',userEmail,dossierId], enabled:open && !!dossierId, retry:1,
+    queryFn:async()=>{
+      const projects=await base44.entities.AuthorStoryProject.filter({published_dossier_id:dossierId});
+      return projects.map(p=>({id:p.id,title:p.title,cast:lodgeCast(p)}));
+    },
+  });
+  const project=query.data?.find(p=>p.id===value?.projectId) || (!value?.projectId && query.data?.length===1 ? query.data[0] : null);
+  const role=value?.roles?.find(r=>r.id===roleId) || value?.roles?.[0];
+  const source=project?.cast.find(c=>c.id===role?.id);
+  const patch=fields=>onChange({...value,...fields});
+  const patchRole=fields=>patch({roles:value.roles.map(r=>r.id===role.id?{...r,...fields}:r)});
+  const options=role?.options || [];
+  const changeOption=(id,fields)=>patchRole({options:options.map(o=>o.id===id?{...o,...fields}:o)});
+  const steps=[t('face','Mon visage','My face'),t('style','Ma mise en beauté','Hair and makeup'),
+    t('shape','Ma morphologie','My build'),t('wardrobe','Mes costumes','My costumes'),
+    t('result','Ma transformation','My transformation')];
+  const hints=[
+    t('faceHint','Prenez cinq photos du visage. Commencez de face, puis passez aux deux trois quarts et aux deux profils.','Take five photos. Start facing forward, then capture both three-quarter views and both profiles.'),
+    t('styleHint','Choisissez votre maquillage, votre coiffure et votre pilosité.','Choose makeup, hair and facial hair.'),
+    t('shapeHint','Gardez vos proportions ou essayez une autre silhouette.','Keep your proportions or try a different build.'),
+    t('dressHint','Le costume original est proposé par défaut.','The original costume is selected by default.'),
+    t('resultHint','Vérifiez vos choix avant de valider la fiche multiangles.','Review your choices before confirming the multi-angle sheet.'),
+  ];
+  const original=t('original','Version originale','Original');
+  const labelFor=g=>t(g[0],g[2],g[3]);
+  function media(title,url,apply,type='image') {
+    const audio=type==='audio';
+    return <div className="min-w-0 space-y-2">
+      <div className="text-xs font-semibold text-white/75">{title}</div>
+      {url && (audio?<audio controls preload="none" className="w-full" src={url}/>:
+        <img className="h-32 w-full rounded-lg bg-black/40 object-contain" alt={title} src={url}/>)}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={btn} onClick={()=>setPicker({type,apply})}>{t('vault','Voûte','Vault')}</button>
+        <label className={btn+' cursor-pointer'}>{t('upload','Téléverser','Upload')}
+          <input className="sr-only" type="file" accept={type+'/*'} onChange={async e=>{
+            const file=e.target.files?.[0]; e.target.value='';
+            if(!file)return;
+            onBusy(true);
+            try {
+              const {file_url}=await base44.integrations.Core.UploadFile({file});
+              if(!file_url)throw Error();
+              apply(file_url);
+            } catch {toast.error(t('failed','Échec du téléversement.','Upload failed.'));}
+            finally {onBusy(false);}
+          }}/>
+        </label>
+        {url && <button type="button" className={btn} aria-label={t('remove','Retirer','Remove')+' '+title} onClick={()=>apply('')}><Trash2 size={15}/></button>}
+      </div>
+    </div>;
+  }
+  function variants(g) {
+    const kind=g[0], items=options.filter(o=>o.kind===kind);
+    const base=kind==='build'?t('keep','Garder ma morphologie','Keep my build'):original;
+    if (preview && !items.length) return null;
+    const fixed=items.filter(o=>o.required);
+    const selected=items.find(o=>o.id===choices[kind] && !o.required);
+    const card=(item,title)=> <button type="button" key={item?.id||'base'} disabled={item?.required}
+      className={(item?.required || selected?.id===item?.id?active:btn)+' flex-col break-words'}
+      onClick={()=>setChoices({...choices,[kind]:item?.id})}>
+      {item?.image && <img className="h-28 w-full object-contain" src={item.image} alt=""/>}
+      {title}{item?.required && ' · '+t('required','Obligatoire','Required')}
+    </button>;
+    return <section key={kind} className="space-y-2 rounded-lg border border-white/10 bg-black/20 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2"><strong>{labelFor(g)}</strong>
+        {!preview && <button type="button" className={btn} onClick={()=>patchRole({options:[...options,{kind,id:crypto.randomUUID(),name:'',image:''}]})}>
+          <Plus size={14}/>{t('variant','Ajouter une variante','Add variant')}</button>}
+      </div>
+      {preview ? <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {(!fixed.length || items.length>fixed.length) && card(null,base)}
+        {items.map(o=>card(o,o.name||labelFor(g)))}
+      </div> : items.map((o,i)=><div key={o.id} className="grid min-w-0 gap-3 border-t border-white/10 py-3 sm:grid-cols-2">
+        <div className="min-w-0 space-y-3">
+          <label className="block">{t('variantName','Nom de la variante','Variant name')} {i+1}
+            <input className={input} maxLength={100} value={o.name} onChange={e=>changeOption(o.id,{name:e.target.value})}/></label>
+          {['accessory','jewelry'].includes(kind) && <label className="flex gap-2"><input type="checkbox" checked={!!o.required} onChange={e=>changeOption(o.id,{required:e.target.checked})}/>{t('required','Obligatoire','Required')}</label>}
+          <button type="button" className={btn} onClick={()=>patchRole({options:options.filter(item=>item.id!==o.id)})}>
+            {t('delete','Supprimer la variante','Delete variant')}</button>
+        </div>
+        {media(t('reference','Référence visuelle','Visual reference'),o.image,image=>changeOption(o.id,{image}))}
+      </div>)}
+    </section>;
+  }
+  const summary=groups.flatMap(g=>{
+    const entries=options.filter(o=>o.kind===g[0] && (o.required || o.id===choices[g[0]]));
+    return entries.map(o=>[labelFor(g),o]);
+  });
+  return <fieldset disabled={busy} className="mt-4 min-w-0 rounded-xl border border-white/15 text-sm text-white">
+    <button type="button" className="flex w-full items-center gap-3 p-4 text-left font-semibold" aria-expanded={open} onClick={()=>setOpen(!open)}>
+      <Theater className="text-teal-300" size={20}/>{t('title','SCENORAMA · La loge','SCENORAMA · Dressing room')}
+      <ChevronDown size={16} className={'ml-auto '+(open?'rotate-180':'')}/>
+    </button>
+    {open && <div className="min-w-0 space-y-4 px-4 pb-4">
+      {query.isFetching && <p role="status">{t('loading','Lecture de la distribution…','Loading cast…')}</p>}
+      {query.isError && <button type="button" className={btn} onClick={()=>query.refetch()}>{t('retry','Réessayer de charger la distribution','Retry loading cast')}</button>}
+      {(!dossierId || query.data?.length===0) && <p>{t('link','Ouvrez le dossier créé depuis la publication de votre SCENORAMA pour retrouver sa distribution.','Open the dossier created by publishing your SCENORAMA to access its cast.')}</p>}
+      {!value && query.data?.map(p=><div key={p.id} className="flex flex-wrap items-center gap-3">
+        <strong>{p.title} · {p.cast.length} {t('roles','rôles','roles')}</strong>
+        <button type="button" disabled={!p.cast.length} className={active} onClick={()=>onChange(prepareLodge(p.id,p.cast))}>
+          {t('create','Créer la loge','Create dressing room')}</button>
+      </div>)}
+      {value && <>
+        {query.data?.length>0 && !project && <p role="alert">{t('changed','Le projet associé a changé. Les réglages précédents sont conservés.','The linked project has changed. Previous settings are preserved.')}</p>}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <label className="flex items-center gap-2"><input type="checkbox" checked={!!value.enabled} onChange={e=>patch({enabled:e.target.checked})}/>
+            {t('enabled','Activer la loge','Enable dressing room')}</label>
+          {project && <button type="button" className={btn} onClick={async()=>{
+            onBusy(true);
+            const updated=await query.refetch().finally(()=>onBusy(false));
+            const fresh=updated.data?.find(p=>p.id===value.projectId);
+            if(!updated.isError && fresh) onChange({...prepareLodge(fresh.id,fresh.cast,value),enabled:value.enabled});
+          }} disabled={query.isFetching}>
+            {t('refresh','Actualiser la distribution','Refresh cast')}</button>}
+        </div>
+        <details className="rounded-lg border border-white/15 p-3">
+          <summary className="cursor-pointer font-semibold">{t('theme','Accueil et décor communs','Shared welcome and set')}</summary>
+          <label className="mt-3 block">{t('welcome','Message d’accueil','Welcome message')}<textarea className={input} maxLength={1200} value={value.welcome||''} onChange={e=>patch({welcome:e.target.value})}/></label>
+          <label className="my-3 flex items-center gap-3">{t('color','Couleur de la loge','Room color')}<input type="color" value={value.color||'#123635'} onChange={e=>patch({color:e.target.value})}/></label>
+          <div className="grid gap-4 md:grid-cols-2">
+            {media(t('set','Décor','Set'),value.backdrop,backdrop=>patch({backdrop}))}
+            {media(t('texture','Texture','Texture'),value.texture,texture=>patch({texture}))}
+            {media(t('ambience','Ambiance sonore','Ambient sound'),value.ambience,ambience=>patch({ambience}),'audio')}
+          </div>
+        </details>
+        {role && <>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="min-w-0 flex-1">{t('role','Personnage','Character')}
+              <select className={input} value={role.id} onChange={e=>{setRoleId(e.target.value);setStep(0);setChoices({});}}>
+                {value.roles.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
+              </select>
+            </label>
+            <button type="button" aria-pressed={preview} className={preview?active:btn} onClick={()=>{setPreview(!preview);setChoices({});setStep(0);}}>
+              <Eye size={16}/>{preview?t('edit','Retour à la configuration','Back to settings'):t('preview','Aperçu de la loge','Preview dressing room')}</button>
+          </div>
+          {!preview && <>
+            <label className="flex gap-2"><input type="checkbox" checked={role.playable} onChange={e=>patchRole({playable:e.target.checked})}/>{t('play','Rôle proposé aux joueurs','Offer this role to players')}</label>
+            {source && <p className="text-xs text-teal-200">{source.appearances} {t('shots','apparitions encadrées','marked appearances')} · {source.lines} {t('lines','passages attribués','assigned lines')}</p>}
+            <div className="grid gap-3 sm:grid-cols-2">
+              {media(t('portrait','Portrait en costume original','Original costume portrait'),role.portrait,portrait=>patchRole({portrait,customPortrait:true}))}
+              <label>{t('intro','Présentation du personnage et indications de jeu','Character introduction and acting notes')}
+                <textarea className={input} rows={5} maxLength={2000} value={role.intro} onChange={e=>patchRole({intro:e.target.value})}/></label>
+            </div>
+          </>}
+          {preview && <div className="relative isolate overflow-hidden rounded-xl p-4" style={{backgroundColor:value.color||'#123635'}}>
+            {value.backdrop && <img className="absolute inset-0 -z-20 h-full w-full object-cover opacity-70" src={value.backdrop} alt=""/>}
+            {value.texture && <img className="absolute inset-0 -z-10 h-full w-full object-cover opacity-20" src={value.texture} alt=""/>}
+            <div className="flex flex-wrap items-center gap-4 rounded-lg bg-black/65 p-3">
+              {role.portrait && <img src={role.portrait} alt={role.name} className="max-h-52 max-w-full rounded-lg object-contain"/>}
+              <div className="min-w-0 flex-1 whitespace-pre-wrap break-words"><p>{value.welcome}</p><h3 className="my-2 text-xl font-bold">{role.name}</h3>{role.intro}</div>
+            </div>
+            {value.ambience && <audio controls preload="none" className="mt-3 w-full" src={value.ambience}/>}
+          </div>}
+          <div className="flex flex-wrap gap-1">{steps.map((name,i)=><button type="button" key={i} aria-pressed={step===i} className={step===i?active:btn} onClick={()=>setStep(i)}>{i+1} · {name}</button>)}</div>
+          <p className="text-white/80">{hints[step]}</p>
+          {step===0 && <ol className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {[t('front','Face','Front'),t('left34','Trois quarts gauche','Left three-quarter'),t('right34','Trois quarts droit','Right three-quarter'),t('left','Profil gauche','Left profile'),t('right','Profil droit','Right profile')].map((name,i)=>
+              <li key={i} className="rounded-lg border border-white/10 bg-black/20 p-2 text-xs"><span className="mr-2 text-teal-300">{i+1}</span>{name}</li>)}
+          </ol>}
+          {preview && step>0 && step<4 && !groups.some(g=>g[1]===step && options.some(o=>o.kind===g[0])) &&
+            <p className="rounded-lg border border-white/10 p-3">{step===2?t('keep','Garder ma morphologie','Keep my build'):original}</p>}
+          {groups.filter(g=>g[1]===step).map(variants)}
+          {step===4 && <div className="space-y-2 rounded-lg bg-black/25 p-3">
+            <strong>{role.name} · {preview?t('selected','Choix de l’aperçu','Preview choices'):t('configured','Variantes préparées','Configured variants')}</strong>
+            {!preview && groups.map(g=>{const n=options.filter(o=>o.kind===g[0]).length;return n?<p key={g[0]}>{labelFor(g)} · {n}</p>:null;})}
+            {(preview?!summary.length:!options.length) && <p>{original}</p>}
+            {preview && summary.map(([label,o])=><div className="flex items-center gap-3" key={o.id}>{o.image && <img src={o.image} className="h-16 w-16 object-contain" alt=""/>}{label} · {o.name}</div>)}
+          </div>}
+          {preview && <div className="flex flex-wrap items-center justify-between gap-2">
+            <button type="button" className={btn} disabled={!step} onClick={()=>setStep(step-1)}>{t('previous','Précédent','Previous')}</button>
+            <span>{step+1} / {steps.length}</span>
+            {step<4 ? <button type="button" className={active} onClick={()=>setStep(step+1)}>{t('next','Suivant','Next')}</button> :
+              <button type="button" className={btn} onClick={()=>{setPreview(false);setStep(0);setChoices({});}}>{t('end','Fermer l’aperçu','Close preview')}</button>}
+          </div>}
+          {preview && <p className="text-xs text-teal-200">{t('simulation','Aperçu des choix uniquement. Aucune photo prise ni transformation générée.','Choices preview only. No photos taken or transformations generated.')}</p>}
+        </>}
+        <p className="text-xs text-white/65">{t('save','Enregistrez le dossier pour conserver la configuration de la loge.','Save the dossier to keep the dressing room settings.')}</p>
+      </>}
+    </div>}
+    {picker && <div className="relative z-[150]"><AtelierAssetPicker userEmail={userEmail} mediaType={picker.type} onSelect={url=>picker.apply(url)} onClose={()=>setPicker(null)}/></div>}
+  </fieldset>;
+}

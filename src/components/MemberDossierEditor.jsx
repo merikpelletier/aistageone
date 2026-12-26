@@ -4,6 +4,7 @@ import { MimLink } from './mobile/MimDistribution';
 import { getPlatformLanguage } from '@/lib/translationDictionary';
 import { rightsContent } from '@/lib/mimRights';
 import { MimCommunityTools } from './MimAuthorPanel';
+import ScenoramaLodge from './ScenoramaLodge';
 import MimMusicSettings from './MimMusicSettings';
 import MimAuthorSettings from './MimAuthorSettings';
 import { authorOptions, withAuthor } from '@/lib/mimAuthor';
@@ -24,6 +25,7 @@ import { useStudioTranslation } from '@/lib/useStudioTranslation';
 export default function MemberDossierEditor({ dossier = null, userEmail, onClose, onSaved, embedded = false }) {
   const qc = useQueryClient();
   const t = useStudioTranslation();
+  const [lodgeBusy,setLodgeBusy] = useState(false);
   const [musicBusy,setMusicBusy] = useState(false);
   const [posterBusy,setPosterBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -218,7 +220,14 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
     },
   });
 
-  const changeTheme = value => set('appearance', form.appearance?.mimMusic ? {...value,mimMusic:form.appearance.mimMusic} : value);
+  const changeTheme = value => {
+    const {mimMusic,scenoramaLodge} = form.appearance || {};
+    set('appearance', mimMusic || scenoramaLodge ? {...value, ...(mimMusic && {mimMusic}), ...(scenoramaLodge && {scenoramaLodge})} : value);
+  };
+  const changeLodge = scenoramaLodge => {
+    setAudit(null);
+    setForm(prev => ({...prev,appearance:{...prev.appearance,scenoramaLodge}}));
+  };
   const changeMusic = mimMusic => {
     setAudit(null);
     setForm(prev=>({...prev,appearance:{...prev.appearance,mimMusic}}));
@@ -324,6 +333,9 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
               {form.mobile_enabled && dossier?.mobile_enabled && dossier.status==='published' && dossier.appearance?.mimAuthor?.enabled &&
                 <MimCommunityTools dossier={dossier}/>}
               {form.mobile_enabled && dossier?.mobile_public_id && <MimAudience key={dossier.id} dossierId={dossier.id}/>}
+              {form.mobile_enabled && <ScenoramaLodge dossierId={dossier?.id} userEmail={userEmail}
+                value={form.appearance?.scenoramaLodge} onChange={changeLodge}
+                busy={lodgeBusy || saveMutation.isPending} onBusy={setLodgeBusy}/>}
               {form.mobile_enabled && <MimMusicSettings value={form.appearance?.mimMusic} onChange={changeMusic}
                 userEmail={userEmail} busy={musicBusy} onBusy={setMusicBusy} saving={saveMutation.isPending}/>}
               {form.mobile_enabled && <MimAuthorSettings dossierId={dossier?.id} onUploading={setPosterBusy} saving={saveMutation.isPending} value={author} onChange={setAuthor} userEmail={userEmail} />}
@@ -513,7 +525,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
 
           <div className="flex shrink-0 items-center justify-end gap-2 border-t border-white/15 bg-[#101214] px-5 py-3 md:px-7">
             <Button type="button" variant="ghost" onClick={onClose} className="text-white hover:bg-white/10">{t('Cancel','Cancel')}</Button>
-            <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || musicBusy || posterBusy || uploading || (needsConfirmation && loadingRights)} className="bg-white px-5 text-black hover:bg-white/90">
+            <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || lodgeBusy || musicBusy || posterBusy || uploading || (needsConfirmation && loadingRights)} className="bg-white px-5 text-black hover:bg-white/90">
               {saveMutation.isPending && <Loader2 size={14} className="mr-2 animate-spin" />}
               {authorOnly ? t('mim.author.save',{fr:'Enregistrer les options de l’auteur',en:'Save author settings'}) : isPublishing ? t('Save & publish','Save & publish') : t('Save','Save')}
             </Button>
@@ -655,7 +667,7 @@ export default function MemberDossierEditor({ dossier = null, userEmail, onClose
 
           <div className="flex shrink-0 items-center justify-end gap-2 border-t border-white/15 bg-[#101214] px-5 py-3 md:px-7">
             <Button type="button" variant="ghost" onClick={onClose} className="text-white hover:bg-white/10">{t('Cancel','Cancel')}</Button>
-            <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || musicBusy || posterBusy || uploading || (needsConfirmation && loadingRights)} className="bg-white px-5 text-black hover:bg-white/90">
+            <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || lodgeBusy || musicBusy || posterBusy || uploading || (needsConfirmation && loadingRights)} className="bg-white px-5 text-black hover:bg-white/90">
               {saveMutation.isPending && <Loader2 size={14} className="mr-2 animate-spin" />}
               {authorOnly ? t('mim.author.save',{fr:'Enregistrer les options de l’auteur',en:'Save author settings'}) : isPublishing ? t('Save & publish','Save & publish') : t('Save','Save')}
             </Button>
