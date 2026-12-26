@@ -1075,7 +1075,7 @@ export default function DossierViewer({ initialPosition, readerLocations=[], onP
 
 
 
-      {external && readerId && copySerial && readerLocation && <MimReaderMenu musicSettings={dossier?.appearance?.mimMusic} title={dossier?.title}
+      {external && readerId && copySerial && readerLocation && <MimReaderMenu lodgeProject={dossier?.appearance?.scenoramaLodge?.enabled ? dossier.appearance.scenoramaLodge.projectId : null} musicSettings={dossier?.appearance?.mimMusic} title={dossier?.title}
         key={copySerial} open={showIndex} setOpen={setShowIndex} id={readerId} serial={copySerial}
         locations={readerLocations} location={readerLocation} activeLocation={activeLocation} onPosition={onPosition} navigate={navigateToSheet} stopOriginal={stopOriginal} onCount={setUnread}
         onCover={onClose} onCopy={onCopy} onGroup={onGroup} onAuthor={onAuthor}>

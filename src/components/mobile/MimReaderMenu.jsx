@@ -1,15 +1,16 @@
+import MimBuild from './MimBuild';
 import {useMimAudience} from './useMimAudience';
 import MimBookmarks,{useReadingPosition} from './MimBookmarks';
 import React,{useEffect,useRef,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import * as Dialog from '@radix-ui/react-dialog';
-import { ArrowLeft, Bell, Bookmark, BookOpen, ChevronRight, CircleHelp, Contact, Library, Mic, Music, NotebookPen, UserRound, Users, X, Square } from 'lucide-react';
+import { SlidersHorizontal, ArrowLeft, Bell, Bookmark, BookOpen, ChevronRight, CircleHelp, Contact, Library, Mic, Music, NotebookPen, UserRound, Users, X, Square } from 'lucide-react';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { copyRequest } from './MimCopy';
 import MimDiscussion from './MimDiscussion';
 import {ListeningView,useListening} from './MimListening';
 
-export default function MimReaderMenu({musicSettings,title,open,setOpen,onCover,onAuthor,onGroup,onCopy,children,
+export default function MimReaderMenu({lodgeProject,musicSettings,title,open,setOpen,onCover,onAuthor,onGroup,onCopy,children,
   id,serial,locations,location,activeLocation,onPosition,navigate,stopOriginal,onCount}) {
   const translate=useStudioTranslation();
   const t=(key,fr,en)=>translate('mim.reader.'+key,{fr,en});
@@ -67,6 +68,7 @@ export default function MimReaderMenu({musicSettings,title,open,setOpen,onCover,
     requestAnimationFrame(()=> (next==='home'?first:back).current?.focus());
   };
   const labels={
+    build:t('build','Ma morphologie','My build'),
     home:t('menu','Menu du lecteur','Reader menu'),toc:t('contents','Sommaire','Contents'),
     bookmarks:t('bookmarks','Mes marque-pages','My bookmarks'),
     notes:t('notes','Mes notes','My notes'),music:t('music','Musique d’ambiance','Background music'),
@@ -76,7 +78,7 @@ export default function MimReaderMenu({musicSettings,title,open,setOpen,onCover,
     cover:t('cover','Retour à la couverture','Back to cover'),
   };
   const actions=[
-    [BookOpen,'toc'],[Bookmark,'bookmarks'],[NotebookPen,'notes'],[Music,'music'],[Mic,'mic'],
+    [BookOpen,'toc'],...(lodgeProject?[[SlidersHorizontal,'build']]:[]),[Bookmark,'bookmarks'],[NotebookPen,'notes'],[Music,'music'],[Mic,'mic'],
     [CircleHelp,'questions'],[Users,'group',onGroup],[Bell,'alerts'],[Contact,'copy',onCopy],
     [UserRound,'author',onAuthor],[Library,'cover',onCover],
   ];
@@ -123,7 +125,9 @@ export default function MimReaderMenu({musicSettings,title,open,setOpen,onCover,
                   </button>
                 </React.Fragment>;
               })}
-            </div> : view==='bookmarks' ? <MimBookmarks {...{id,serial,t,location,locations,jump}}/> : community ? feed.isError ? <p role="alert" className="p-5">{fallback}</p> : !feed.data ? <p className="p-5">…</p> :
+            </div> : view==='build' && lodgeProject ?
+              <MimBuild key={JSON.stringify([id,serial,lodgeProject])} storageKey={JSON.stringify(['mim-build-v1',id,serial,lodgeProject])} t={t}/>
+              : view==='bookmarks' ? <MimBookmarks {...{id,serial,t,location,locations,jump}}/> : community ? feed.isError ? <p role="alert" className="p-5">{fallback}</p> : !feed.data ? <p className="p-5">…</p> :
               <MimDiscussion {...{view,setView,t,locations,location,jump,send,busy,focus,setFocus}} {...feed.data}/>
               : <ListeningView sound={sound} t={t} music={view==='music'} location={location} close={close}/>}
           </div>}
