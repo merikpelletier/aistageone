@@ -886,3 +886,205 @@ test('SCENORAMA cast name edits preserve role identities and reject unrelated fi
   before.updated_date='v2';
   assert.deepEqual(row,before);
 });
+
+function masterFixture() {
+  const projectUrl = 'https://studio.example',
+    path = projectUrl + '/storage/v1/object/public/media/owner/';
+  const row = {
+    id: 'p',
+    status: 'published',
+    published_dossier_id: 'book',
+    updated_date: 'v1',
+    created_by_id: 'owner',
+    production_settings: { custom: 42 },
+    characters: [{ id: 'rose', name: 'Rose', image_url: path + 'rose.jpg' }],
+    locations: [{ id: 'set', name: 'Salon', image_url: path + 'room.jpg' }],
+    chapters: [
+      {
+        id: 'a',
+        source_excerpt: 'SCÈNE 1 — Le salon\nSCÈNE 2 — Suite',
+        master_reference_url: path + 'wide.jpg',
+        segments: [
+          {
+            id: 's',
+            character_ids: ['rose'],
+            location_ids: ['set'],
+            character_directions: { rose: { look: 'furious' } },
+            text_boxes: [{ id: 'line' }],
+          },
+        ],
+      },
+    ],
+  };
+  const log = [],
+    state = { cost: 16 };
+  const db = {
+    from(name) {
+      assert.equal(name, 'author_story_project');
+      const where = {};
+      let change;
+      return {
+        select() {
+          return this;
+        },
+        eq(key, value) {
+          where[key] = value;
+          return this;
+        },
+        update(patch) {
+          change = patch;
+          return this;
+        },
+        async maybeSingle() {
+          assert.equal(where.id, row.id);
+          assert.ok(where.created_by_id);
+          if (Object.keys(where).some((k) => where[k] !== row[k])) return { data: null };
+          if (!change) return { data: structuredClone(row) };
+          assert.deepEqual(Object.keys(change), ['production_settings']);
+          assert.equal(where.updated_date, row.updated_date);
+          assert.equal(where.status, row.status);
+          assert.equal(where.published_dossier_id, 'book');
+          if (state.conflict) return { data: null };
+          Object.assign(row, change, { updated_date: row.updated_date + 'x' });
+          return { data: { id: row.id, updated_date: row.updated_date } };
+        },
+      };
+    },
+    functions: {
+      async invoke(name, params) {
+        log.push({ name, ...params });
+        if (name === 'ai-price-quote') return { data: { credits: state.cost } };
+        assert.equal(name, 'generate-image');
+        return { data: { file_url: path + 'generated.jpg', credit_cost: 16 } };
+      },
+    },
+  };
+  const ctx = { projectUrl, db, user: { id: 'owner' } };
+  const args = { type: 'author_story_project', id: 'p' };
+  const read = (options = {}) =>
+    callTool('get_creative_record', { ...args, chapter_id: 'a', content_offset: 0, ...options }, ctx);
+  const patch = (options, rev = row.updated_date) =>
+    callTool(
+      'update_creative_record',
+      {
+        ...args,
+        expected_revision: rev,
+        fields: { master: { chapter_id: 'a', script_number: 1, segment_ids: ['s'], ...options } },
+      },
+      ctx,
+    );
+  return { ctx, row, log, state, read, patch, path };
+}
+test('MASTER discovery, scene suggestions, paged galleries and continuity preview are read only', async () => {
+  const { ctx, row, log, read, patch } = masterFixture();
+  const schema = await callTool('get_creative_schema', { type: 'author_story_project' }, ctx);
+  assert.ok(schema.master.schema.properties.action.enum.includes('generate'));
+  const page = await read({ content_length: 2 });
+  assert.equal(page.next_offset, 2);
+  assert.equal(page.entries[1].scene.script_number, 1);
+  assert.equal((await read({ content_offset: 2, segment_id: 's' })).entries.at(-1).gallery.id, 'rose');
+  const preview = await patch({ action: 'preview', image: { source: 'chapter' } });
+  assert.equal(preview.references.length, 3);
+  assert.match(preview.prompt, /Cast: Rose — look: furious/);
+  assert.equal(row.updated_date, 'v1');
+  assert.equal(log.length, 0);
+});
+test('MASTER shared images, versions and scene activation preserve source, scripts and other settings', async () => {
+  const { row, patch, read, path } = masterFixture();
+  const before = structuredClone(row.chapters);
+  const one = await patch({ action: 'save', image: { source: 'chapter' } });
+  const two = await patch({ action: 'reuse', script_number: 2, master_id: one.master.id });
+  assert.equal(two.master.id, one.master.id);
+  const version = await patch({
+    action: 'save',
+    master_id: one.master.id,
+    title: 'Cadre',
+    position_x: 76,
+    image: { source: 'upload', url: path + 'new.jpg' },
+    references: [{ item_id: 'rose', urls: [] }],
+  });
+  assert.equal(version.master.parent_id, one.master.id);
+  assert.equal(version.master.position_x, 76);
+  assert.deepEqual(version.master.references.rose, []);
+  const lib = row.production_settings.scenorama;
+  assert.equal(lib.masters.length, 2);
+  assert.deepEqual(lib.masters[0], one.master);
+  assert.equal(lib.scenes[1].active_master_id, one.master.id);
+  assert.equal(lib.scenes[0].active_master_id, version.master.id);
+  assert.equal(row.production_settings.custom, 42);
+  assert.deepEqual(row.chapters, before);
+  assert.equal((await read()).master_count, 2);
+});
+test('MASTER rejects unknown IDs, foreign URLs, unsafe edits, unauthorized and stale writes', async () => {
+  const { ctx, row, patch, log, read, path } = masterFixture();
+  for (const bad of [
+    { character_ids: ['ghost'] },
+    { segment_ids: ['ghost'] },
+    { image: { source: 'upload', url: path.replace('owner', 'other') + 'new.jpg' } },
+    { references: [{ item_id: 'rose', urls: [path + 'other.jpg'] }] },
+    { script_number: 1.2 },
+    { production_settings: {} },
+    { master_id: 'missing' },
+  ]) {
+    await assert.rejects(patch({ action: 'save', image: { source: 'chapter' }, ...bad }));
+  }
+  await assert.rejects(patch({ action: 'quote' }, 'old'));
+  row.published_dossier_id = null;
+  await assert.rejects(patch({ action: 'save', image: { source: 'chapter' } }));
+  ctx.user.id = 'other';
+  await assert.rejects(read());
+  assert.equal(log.length, 0);
+  assert.equal(row.updated_date, 'v1');
+});
+test('MASTER uses approved exact quote, Replicate service and idempotency key, without automatic retries', async () => {
+  const { patch, state, row, log, path } = masterFixture();
+  const q = await patch({ action: 'quote' });
+  const run = {
+    action: 'generate',
+    confirmed: true,
+    request_id: '11111111-1111-4111-8111-111111111111',
+    max_credits: q.credits,
+    quote_id: q.quote_id,
+  };
+  await assert.rejects(patch({ ...run, direction: 'changed' }));
+  await assert.rejects(patch({ ...run, confirmed: false }));
+  state.cost = 17;
+  await assert.rejects(patch(run));
+  assert.equal(log.filter((e) => e.name === 'generate-image').length, 0);
+  state.cost = 16;
+  const saved = await patch(run);
+  assert.equal(saved.master.source, 'generated');
+  assert.equal(saved.master.source_prompt, q.prompt);
+  assert.equal(log.at(-1).headers['x-idempotency-key'], run.request_id);
+  assert.deepEqual(log.at(-1).body, {
+    prompt: q.prompt,
+    aspect_ratio: '16:9',
+    reference_image_urls: [path + 'room.jpg', path + 'rose.jpg'],
+  });
+  await assert.rejects(patch(run, 'v1'));
+  assert.equal(log.filter((e) => e.name === 'generate-image').length, 1);
+  assert.equal(row.production_settings.scenorama.masters.length, 1);
+});
+test('MASTER handles conflicts after generation and enforces the image limit before billing', async () => {
+  const { patch, state, row, log, path } = masterFixture();
+  const q = await patch({ action: 'quote' });
+  state.conflict = true;
+  const result = await patch({
+    action: 'generate',
+    confirmed: true,
+    request_id: '11111111-1111-4111-8111-111111111111',
+    max_credits: q.credits,
+    quote_id: q.quote_id,
+  });
+  assert.equal(result.saved, null);
+  assert.equal(result.file_url, path + 'generated.jpg');
+  assert.equal(row.updated_date, 'v1');
+  row.characters = Array.from({ length: 15 }, (_, i) => ({
+    id: 'r' + i,
+    name: 'R' + i,
+    image_url: path + i + '.jpg',
+  }));
+  const count = log.length;
+  await assert.rejects(patch({ action: 'quote', character_ids: row.characters.map((c) => c.id) }), /14 images/);
+  assert.equal(log.length, count);
+});
