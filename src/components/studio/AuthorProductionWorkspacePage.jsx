@@ -1,3 +1,4 @@
+import ScenoramaMaster from './ScenoramaMaster';
 import ScenoramaWriting from './ScenoramaWriting';
 import ScenoramaFaces from './ScenoramaFaces';
 import { countFaces, shotCast } from './scenoramaFaceZones.js';
@@ -331,6 +332,7 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
   const [webtoonPlayback, setWebtoonPlayback] = useState({ playing: false, index: 0, step: null, settings: null });
   const [busy, setBusy] = useState(''); const [notice, setNotice] = useState(''); const [pricing, setPricing] = useState({}); const [catalogGalleries, setCatalogGalleries] = useState({});
   const [showMasterVault, setShowMasterVault] = useState(false); const [showMasterShop, setShowMasterShop] = useState(false); const masterUploadRef = useRef(null);
+  const [masterOpen, setMasterOpen] = useState(false);
   const [writing, setWriting] = useState(false);
   const [voiceVaultCharacter, setVoiceVaultCharacter] = useState(null);
   const active = useMemo(() => project.chapters.find((chapter) => chapter.id === activeChapterId), [project.chapters, activeChapterId]);
@@ -677,6 +679,13 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
       </section><div className="border border-white/10 bg-[#181c21] p-3"><p className="font-black">{t('fotoplay.approve.segment', 'Segment')} {segment.number}</p><p className="mt-1 text-xs text-white/50">{allLeavesReady ? t('fotoplay.approve.frames_ready', 'All current frames have images.') : t('fotoplay.approve.frames_missing', 'One or more frames still need images.')}</p><p className="mt-1 text-xs text-white/50">{boxes.length ? (segment.narration_url && !segment.audio_stale ? t('scenorama.audio_ready', { en: 'Final audio ready', fr: 'Audio final prêt' }) : t('scenorama.audio_first', { en: 'Build final audio first', fr: 'Assemblez d’abord l’audio final' })) : segment.narrator_voice ? `${t('fotoplay.approve.voice', 'Voice')}: ${segment.narrator_voice}` : t('fotoplay.approve.voice_missing', 'Voice not selected.')}</p></div><button onClick={generateCurrent} disabled={Boolean(busy)} className={`${action} w-full bg-[#23c7be] text-black`}><Play size={14} /> {t('fotoplay.approve.synchronize', 'Synchronize current segment')}</button>{segment.status === 'approved' ? <button onClick={() => change({ status: 'draft' })} className={`${action} w-full bg-[#1b1f24]`}>{t('fotoplay.approve.unlock', 'Unlock segment')}</button> : <button onClick={approve} disabled={Boolean(busy)} className={`${action} w-full bg-emerald-400 text-black`}><Check size={14} /> {t('fotoplay.approve.approve', 'Approve segment')} {segment.number}</button>}</>}
   </div></div> : null;
 
+  if (masterOpen) return <ScenoramaMaster project={project} chapter={active} segment={segment}
+    onSave={onSave} saving={saving} t={t} onClose={() => setMasterOpen(false)}
+    email={user?.email || ''} Shop={OloShopPicker} Picker={ReferencePicker} prepareInput={singleImageInput}
+    getReferences={(item, kind, act, linked) => referenceSelection(item, kind + '_reference_images',
+      linked || {}, catalogGalleries, unavailable,
+      sourceAsset(item, kind === 'character' ? translationSource?.characters : translationSource?.locations),
+      linked && translationSource?.chapters?.[act.number - 1]?.segments?.[linked.number - 1])} />;
   if (writing) return <ScenoramaWriting project={project} setProject={setProject} chapter={active}
     onChapter={setActiveChapterId} saving={saving} onSave={onSave} t={t}
     onClose={() => setWriting(false)} />;
@@ -688,6 +697,10 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
         onClick={() => setWriting(true)}
         className="flex shrink-0 items-center gap-2 bg-[#23c7be] px-4 py-2 text-sm font-black text-black disabled:opacity-50">
         <Type size={16} />{t('scenorama.writing.open', { fr: 'Écriture', en: 'Writing' })}
+      </button>
+      <button type="button" disabled={Boolean(busy) || saving || publishing} onClick={() => setMasterOpen(true)}
+        className="flex shrink-0 items-center gap-2 bg-black px-4 py-2 text-sm font-black text-white disabled:opacity-50">
+        <Film size={16} />MASTER
       </button>
       {project.chapters.map(act => <button key={act.id} type="button"
         aria-pressed={act.id === activeChapterId} disabled={Boolean(busy) || saving || publishing}

@@ -93,6 +93,9 @@ export function translatedProduction(production, remap) {
   for (const edit of copy.edits) edit.segment_id = remap(edit.segment_id);
   for (const source of [...copy.masters, ...copy.plates]) {
     if (source.character_ids) source.character_ids = source.character_ids.map(remap);
+    if (source.references) source.references = Object.fromEntries(
+      Object.entries(source.references).map(([id, urls]) => [remap(id), urls])
+    );
     if (source.location_ids) source.location_ids = source.location_ids.map(remap);
     for (const role of source.face_zones?.roles || []) role.id = remap(role.id);
   }
