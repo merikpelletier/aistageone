@@ -1,0 +1,758 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Play, Pause, Save, Trash2, ChevronLeft, ChevronRight, Copy, Scissors } from 'lucide-react';
+import { newProduction } from './scenoramaProduction.js';
+import {
+  segmentEdits,
+  saveMontage,
+  framing,
+  pose,
+  layers,
+  track,
+  atTime,
+  addShot,
+  splitAt,
+  moveCut,
+} from './scenoramaMontageModel.js';
+
+const button =
+  'inline-flex min-h-9 shrink-0 items-center justify-center gap-2 border border-white/20 px-3 py-1.5 text-sm font-bold hover:border-[#23c7be] disabled:opacity-40 aria-pressed:border-[#23c7be] aria-pressed:bg-[#144341]';
+const field = 'min-w-0 border border-white/20 bg-[#191e23] px-2 py-2 text-sm text-white';
+const accent = button + ' bg-[#23c7be] text-black';
+const pct = (n) => n * 100 + '%';
+const timeText = (n) => n.toFixed(2) + ' s';
+function Mask({ clips, time, sources, empty, error, solo }) {
+  const last = clips.at(-1);
+  return (
+    <div
+      data-webtoon-fixed-mask="true"
+      className="relative isolate mx-auto aspect-video w-full max-w-[76vh] overflow-hidden bg-black shadow-2xl"
+    >
+      {!last && (
+        <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-white/70">
+          {empty}
+        </div>
+      )}
+      {(solo && last
+        ? [{ clip: clips[atTime(clips, time)], alpha: 1, progress: solo === 'end' ? 1 : 0 }]
+        : layers(clips, time)
+      ).map(({ clip, alpha, progress }) => {
+        const { zoom, x, y } = pose(clip.edit, progress);
+        const src = sources.get(clip.edit.source_id);
+        return (
+          <img
+            key={clip.edit.id}
+            data-edit={clip.edit.id}
+            alt={src?.title || ''}
+            draggable={false}
+            onError={error}
+            src={src?.image_url}
+            className="absolute inset-0 h-full w-full object-cover"
+            style={{
+              opacity: alpha,
+              objectPosition: x + '% ' + y + '%',
+              transformOrigin: x + '% ' + y + '%',
+              transform: 'scale(' + zoom + ')',
+            }}
+          />
+        );
+      })}
+      {!solo && last?.edit.fade_out && (
+        <div
+          className="absolute inset-0 bg-black"
+          style={{
+            opacity: Math.max(
+              0,
+              Math.min(1, 1 - (last.end - time) / Math.min(last.duration, last.edit.fade ?? 0.5)),
+            ),
+          }}
+        />
+      )}
+    </div>
+  );
+}
+function Seconds({ value, onChange, className }) {
+  const [input, setInput] = useState(String(value));
+  useEffect(() => {
+    setInput(String(value));
+  }, [value]);
+  return (
+    <input
+      type="number"
+      min=".05"
+      max="86400"
+      step=".01"
+      className={className}
+      value={input}
+      onChange={(e) => {
+        setInput(e.target.value);
+        const n = Number(e.target.value);
+        if (n >= 0.05 && n <= 86400) onChange(n);
+      }}
+      onBlur={() => setInput(String(value))}
+    />
+  );
+}
+function same(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => same(a[k], b[k]));
+}
+export default function ScenoramaMontage({ project, chapter, segment, onClose, onSave, saving, t, openMaster }) {
+  const L = (key, fr, en) => t('scenorama.montage.' + key, { fr, en });
+  const lib = project.production_settings?.scenorama ?? newProduction();
+  const [actId, setAct] = useState(chapter.id),
+    [sid, setSegment] = useState(segment.id);
+  const act = project.chapters.find((c) => c.id === actId);
+  const part = act.segments.find((s) => s.id === sid);
+  const scenes = lib.scenes.filter((s) => s.chapter_id === actId);
+  const defaultScene = (id) => lib.scenes.find((s) => s.segment_ids.includes(id))?.id;
+  const [bank, choose] = useState(defaultScene(sid)),
+    scene = scenes.find((s) => s.id === bank) ?? scenes[0];
+  const [edits, setEdits] = useState(() => segmentEdits(lib, sid)),
+    [dirty, change] = useState(false);
+  const [time, seek] = useState(0),
+    [playing, play] = useState(false),
+    [notice, say] = useState('');
+  const [solo, setSolo] = useState(null);
+  const [mode, setMode] = useState('append'),
+    [edge, setEdge] = useState('start'),
+    [audioLength, setLength] = useState(0);
+  const timeline = useRef();
+  const audio = useRef(),
+    raf = useRef(),
+    lock = useRef(false),
+    run = useRef(0);
+  const clips = useMemo(() => track(edits, part), [edits, part]);
+  const sources = useMemo(() => new Map([...lib.masters, ...lib.plates].map((s) => [s.id, s])), [lib]);
+  const labels = useMemo(
+    () =>
+      new Map([
+        ...lib.masters.map((m, i) => [m.id, 'M' + (i + 1)]),
+        ...lib.plates.map((p, i) => [p.id, 'P' + (i + 1)]),
+      ]),
+    [lib],
+  );
+  const available = scene
+    ? [...scene.master_ids, ...scene.plate_ids].map((id) => sources.get(id)).filter(Boolean)
+    : [];
+  const index = atTime(clips, time),
+    clip = clips[index],
+    edit = clip?.edit;
+  const visualEnd = clips.at(-1)?.end ?? 0;
+  const lines = (part.text_boxes ?? [])
+    .filter((b) => b.text?.trim())
+    .slice()
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const voice =
+    (!part.audio_stale && part.narration_url) ||
+    (lines.length === 1 && !lines[0].audio_stale ? lines[0].audio_url : null);
+  const cues = (part.audio_sequence ?? []).filter((c) => Number.isFinite(c.start) && c.end > c.start);
+  const timed = lines.length > 0 && lines.every((b) => cues.some((c) => c.box_id === b.id));
+  const duration = Math.max(visualEnd, audioLength, ...cues.map((c) => c.end));
+  const stop = () => {
+    setSolo(null);
+    run.current++;
+    cancelAnimationFrame(raf.current);
+    audio.current?.pause();
+    play(false);
+  };
+  useEffect(
+    () => () => {
+      run.current++;
+      cancelAnimationFrame(raf.current);
+    },
+    [],
+  );
+  useEffect(() => {
+    const el = timeline.current;
+    if (!el || !duration || !playing) return;
+    const x = (time / duration) * el.scrollWidth;
+    if (x > el.scrollLeft + el.clientWidth - 4 || x < el.scrollLeft) el.scrollLeft = Math.max(0, x - 30);
+  }, [playing, time, duration]);
+  function go(target) {
+    stop();
+    seek(Math.max(0, Math.min(duration, target)));
+  }
+  function leave() {
+    stop();
+    return (
+      !dirty || window.confirm(L('discard', 'Quitter sans enregistrer le montage ?', 'Discard unsaved edits?'))
+    );
+  }
+  function select(a, s) {
+    if (!leave()) return;
+    setEdge('start');
+    setAct(a.id);
+    setSegment(s.id);
+    choose(defaultScene(s.id));
+    setEdits(segmentEdits(lib, s.id));
+    change(false);
+    seek(0);
+    setLength(0);
+    setMode('append');
+    say('');
+  }
+  const audioError = L(
+    'audioError',
+    'Piste audio inaccessible. Vérifiez la voix du segment.',
+    'Audio unavailable. Check the segment voice.',
+  );
+  async function start() {
+    if (playing) return stop();
+    setSolo(null);
+    const id = ++run.current;
+    const el = audio.current,
+      from = time >= duration ? 0 : time;
+    seek(from);
+    play(true);
+    say('');
+    let sync = !!el && (!Number.isFinite(el.duration) || from < el.duration);
+    if (sync) {
+      try {
+        el.currentTime = from;
+        await el.play();
+      } catch {
+        if (run.current === id) {
+          stop();
+          say(audioError);
+        }
+        return;
+      }
+    }
+    if (run.current !== id) return;
+    let zero = performance.now() - from * 1000;
+    function tick(now) {
+      if (run.current !== id) return;
+      if (sync && el.ended) {
+        zero = now - el.currentTime * 1000;
+        sync = false;
+      }
+      const pos = sync ? el.currentTime : (now - zero) / 1000;
+      const end = Math.max(duration, Number.isFinite(el?.duration) ? el.duration : 0);
+      seek(Math.min(pos, end));
+      if (pos >= end - 0.001) {
+        stop();
+        seek(end);
+        return;
+      }
+      raf.current = requestAnimationFrame(tick);
+    }
+    raf.current = requestAnimationFrame(tick);
+  }
+  function update(next, pos = time) {
+    stop();
+    change(true);
+    say('');
+    setEdits(next);
+    seek(Math.min(pos, track(next, part).at(-1)?.end ?? 0));
+  }
+  function patch(fields, pos) {
+    update(
+      edits.map((e, i) => (i === index ? { ...e, ...fields } : e)),
+      pos,
+    );
+  }
+  function insert(source) {
+    setEdge('start');
+    const incoming = addShot(scene, sid, source);
+    if (!clip || mode === 'append') return update([...edits, incoming], visualEnd);
+    if (mode === 'replace') return patch({ source_id: source.id, scene_id: scene.id });
+    const next = splitAt(clips, time, incoming);
+    if (!next)
+      return say(
+        L(
+          'inside',
+          'Placez le curseur à l’intérieur du plan, à 0,05 s des bords.',
+          'Move the playhead inside a shot, at least 0.05 s from either edge.',
+        ),
+      );
+    update(next, time >= visualEnd ? visualEnd : Math.round(time * 10000) / 10000);
+  }
+  function shift(delta) {
+    const next = edits.slice();
+    next.splice(index, 1);
+    next.splice(index + delta, 0, edit);
+    update(next, track(next, part)[index + delta].start);
+  }
+  function duplicate() {
+    const next = edits.slice();
+    next.splice(index + 1, 0, { ...structuredClone(edit), id: crypto.randomUUID() });
+    update(next, clip.end);
+  }
+  function changeCut(n, v) {
+    const next = moveCut(clips, n, v);
+    if (next) update(next, track(next, part)[n].end);
+  }
+  async function save() {
+    if (lock.current) return;
+    stop();
+    lock.current = true;
+    try {
+      const next = saveMontage(project, actId, sid, edits);
+      const saved = (await onSave(next, { silent: true }))?.production_settings?.scenorama;
+      if (!saved || !same(segmentEdits(saved, sid), edits)) throw new Error();
+      change(false);
+      say(L('saved', 'Montage enregistré', 'Edit saved'));
+    } catch {
+      say(
+        L(
+          'failed',
+          'Sauvegarde non confirmée. Vos réglages restent ouverts.',
+          'Save unconfirmed. Your changes are still open.',
+        ),
+      );
+    } finally {
+      lock.current = false;
+    }
+  }
+  const startPose = edit && framing(edit.camera.start),
+    endPose = edit && framing(edit.camera.end, startPose);
+  function camera(which, point, style) {
+    const cam = { start: startPose, end: endPose, [which]: point };
+    if (style === 'static') cam.end = cam.start;
+    patch(
+      { camera: cam, movement: style },
+      which === 'start' ? clip.start : Math.max(clip.start, clip.end - 0.00001),
+    );
+    setSolo(which);
+  }
+  function preset(movement) {
+    const a = { ...startPose },
+      b = { ...endPose };
+    if (movement === 'zoom-in' || movement === 'gentle')
+      b.zoom = Math.min(3.5, a.zoom + (movement === 'gentle' ? 0.08 : 0.5));
+    if (movement === 'zoom-out') {
+      a.zoom = Math.max(1.5, a.zoom);
+      b.zoom = Math.max(1, a.zoom - 0.5);
+    }
+    patch({ movement, camera: { start: a, end: movement === 'static' ? a : b } }, clip.start);
+  }
+  const slide = (name, value, min, max, step, fn) => (
+    <label className="grid grid-cols-[5.5rem_minmax(0,1fr)_3.3rem] items-center gap-2 text-xs">
+      <span>{name}</span>
+      <input
+        type="range"
+        aria-label={name}
+        className="w-full min-w-0 accent-[#23c7be]"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => fn(+e.target.value)}
+      />
+      <span className="text-right tabular-nums">{Number(value.toFixed(2))}</span>
+    </label>
+  );
+  const cut = L('cut', 'Coupe franche', 'Cut'),
+    endLabel = L('end', 'Fin', 'End'),
+    begin = L('start', 'Début', 'Start');
+  const shotName = (id) => labels.get(id) + ' · ' + sources.get(id)?.title;
+  return (
+    <section data-scenorama-montage="" className="mx-auto max-w-[1900px] bg-[#0d1013] p-3 text-white">
+      {voice && (
+        <audio
+          key={sid + voice}
+          ref={audio}
+          src={voice}
+          preload="metadata"
+          onLoadedMetadata={(e) => setLength(Number.isFinite(e.target.duration) ? e.target.duration : 0)}
+          onError={() => {
+            stop();
+            say(audioError);
+          }}
+        />
+      )}
+      <fieldset className="min-w-0" disabled={saving}>
+        <div className="flex flex-wrap items-center gap-2 border-b border-white/15 pb-2">
+          <button className={button} type="button" onClick={() => leave() && onClose()}>
+            <ArrowLeft size={16} />
+            {L('back', 'Retour', 'Back')}
+          </button>
+          <strong className="text-sm tracking-widest text-[#23c7be]">MONTAGE{dirty ? ' *' : ''}</strong>
+          <select
+            aria-label={L('act', 'Acte', 'Act')}
+            value={actId}
+            className={field}
+            onChange={(e) => {
+              const a = project.chapters.find((v) => v.id === e.target.value);
+              select(a, a.segments[0]);
+            }}
+          >
+            {project.chapters.map((a) => (
+              <option key={a.id} value={a.id}>
+                {L('act', 'Acte', 'Act')} {a.number}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Segment"
+            value={sid}
+            className={field}
+            onChange={(e) =>
+              select(
+                act,
+                act.segments.find((s) => s.id === e.target.value),
+              )
+            }
+          >
+            {act.segments.map((s) => (
+              <option value={s.id} key={s.id}>
+                Segment {s.number} · {segmentEdits(lib, s.id).length}
+              </option>
+            ))}
+          </select>
+          <button className={accent + ' ml-auto'} type="button" disabled={!dirty} onClick={save}>
+            <Save size={16} />
+            {L('save', 'Enregistrer', 'Save')}
+          </button>
+        </div>
+        <div role="status" className="text-xs text-teal-100 py-1">
+          {notice}
+        </div>
+        {!scenes.length && !clip ? (
+          <div className="py-16 text-center">
+            <p className="mb-4">
+              {L(
+                'empty',
+                'Enregistrez un MASTER pour commencer le montage de cet acte.',
+                'Save a MASTER to start editing this act.',
+              )}
+            </p>
+            <button type="button" className={accent} onClick={() => leave() && openMaster(actId)}>
+              MASTER
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_330px]">
+              <div className="min-w-0">
+                <Mask
+                  solo={solo}
+                  clips={clips}
+                  time={time}
+                  sources={sources}
+                  empty={L(
+                    'pick',
+                    'Choisissez un MASTER ou une PLATE dans la banque.',
+                    'Select a MASTER or PLATE from the bank.',
+                  )}
+                  error={() => say(L('missing', 'Image inaccessible', 'Image unavailable'))}
+                />
+                <div className="my-2 flex items-center gap-2">
+                  <button
+                    type="button"
+                    className={accent}
+                    disabled={!clip}
+                    onClick={start}
+                    aria-label={playing ? 'Pause' : L('play', 'Lecture', 'Play')}
+                  >
+                    {playing ? <Pause size={17} /> : <Play size={17} />}
+                  </button>
+                  <input
+                    type="range"
+                    aria-label={L('cursor', 'Curseur', 'Playhead')}
+                    min={0}
+                    max={duration}
+                    step=".01"
+                    value={time}
+                    onChange={(e) => go(+e.target.value)}
+                    className="min-w-0 flex-1 accent-[#23c7be]"
+                  />
+                  <span className="text-xs tabular-nums">
+                    {timeText(time)} / {timeText(duration)}
+                  </span>
+                </div>
+                <div className="mb-2 flex flex-wrap gap-1">
+                  <select
+                    aria-label={L('scene', 'Scène', 'Scene')}
+                    value={scene?.id}
+                    className={field + ' flex-1 basis-48'}
+                    onChange={(e) => choose(e.target.value)}
+                  >
+                    {scenes.map((s) => (
+                      <option value={s.id} key={s.id}>
+                        {s.title}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className={field}
+                    aria-label={L('insert', 'Insertion', 'Insertion')}
+                    value={mode}
+                    onChange={(e) => setMode(e.target.value)}
+                  >
+                    <option value="append">{L('append', 'Ajouter à la fin', 'Append')}</option>
+                    <option value="split">{L('split', 'Couper au curseur', 'Cut at playhead')}</option>
+                    <option value="replace">{L('replace', 'Remplacer le plan', 'Replace shot')}</option>
+                  </select>
+                </div>
+                <div className="flex gap-2 overflow-x-auto pb-2">
+                  {available.map((s) => (
+                    <button
+                      type="button"
+                      key={s.id}
+                      className="w-28 shrink-0 border border-white/20 text-left hover:border-[#23c7be]"
+                      title={shotName(s.id)}
+                      onClick={() => insert(s)}
+                    >
+                      <img className="aspect-video w-full object-cover" src={s.image_url} loading="lazy" alt="" />
+                      <span className="block truncate p-1 text-xs">{shotName(s.id)}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <aside className="row-start-3 lg:row-start-1 lg:col-start-2 min-w-0 space-y-3 bg-[#161b20] p-3 text-sm">
+                {edit && (
+                  <>
+                    <div className="truncate font-bold text-teal-200">
+                      {index + 1} · {shotName(edit.source_id)}
+                    </div>
+                    <div className="flex gap-1">
+                      {[
+                        [ChevronLeft, L('left', 'Reculer', 'Move left'), () => shift(-1), !index],
+                        [ChevronRight, L('right', 'Avancer', 'Move right'), () => shift(1), !clips[index + 1]],
+                        [Copy, L('copy', 'Dupliquer', 'Duplicate'), duplicate, false],
+                        [
+                          Trash2,
+                          L('remove', 'Retirer du montage', 'Remove from edit'),
+                          () =>
+                            update(
+                              edits.filter((e) => e.id !== edit.id),
+                              clip.start,
+                            ),
+                          false,
+                        ],
+                      ].map(([Icon, name, fn, disabled]) => (
+                        <button
+                          type="button"
+                          key={name}
+                          title={name}
+                          aria-label={name}
+                          className={button}
+                          onClick={fn}
+                          disabled={disabled}
+                        >
+                          <Icon size={16} />
+                        </button>
+                      ))}
+                    </div>
+                    {edit.timing.seconds && (
+                      <label className="flex items-center justify-between">
+                        {L('duration', 'Durée (s)', 'Duration (s)')}
+                        <Seconds
+                          key={edit.id}
+                          className={field + ' w-24'}
+                          value={edit.timing.seconds}
+                          onChange={(seconds) => patch({ timing: { seconds } }, clip.start)}
+                        />
+                      </label>
+                    )}
+                    <select
+                      aria-label="Transition"
+                      className={field + ' w-full'}
+                      value={edit.transition}
+                      onChange={(e) => patch({ transition: e.target.value }, clip.start)}
+                    >
+                      <option value="cut">{cut}</option>
+                      <option value="dissolve" disabled={!index}>
+                        {L('blend', 'Fondu enchaîné', 'Dissolve')}
+                      </option>
+                      <option value="black">{L('black', 'Fondu au noir', 'Fade through black')}</option>
+                    </select>
+                    {index === clips.length - 1 && (
+                      <label className="flex gap-2">
+                        <input
+                          type="checkbox"
+                          checked={!!edit.fade_out}
+                          onChange={(e) => patch({ fade_out: e.target.checked })}
+                        />
+                        {L('out', 'Noir final', 'Fade out')}
+                      </label>
+                    )}
+                    {(edit.transition !== 'cut' || edit.fade_out) &&
+                      slide(
+                        L('fade', 'Fondu (s)', 'Fade (s)'),
+                        Math.min(edit.fade ?? 0.5, clip.duration),
+                        0.05,
+                        Math.min(10, clip.duration),
+                        0.05,
+                        (fade) => patch({ fade }),
+                      )}
+                    <div className="flex gap-1 border-t border-white/15 pt-3">
+                      {['start', 'end'].map((k) => (
+                        <button
+                          type="button"
+                          key={k}
+                          className={button + ' flex-1'}
+                          aria-pressed={edge === k}
+                          onClick={() => {
+                            setEdge(k);
+                            go(k === 'start' ? clip.start : clip.end - 0.00001);
+                            setSolo(k);
+                          }}
+                        >
+                          {k === 'start' ? begin : endLabel}
+                        </button>
+                      ))}
+                    </div>
+                    <select
+                      className={field + ' w-full'}
+                      aria-label={L('move', 'Mouvement', 'Movement')}
+                      value={edit.movement ?? 'custom'}
+                      onChange={(e) => preset(e.target.value)}
+                    >
+                      {['static', 'gentle', 'zoom-in', 'zoom-out', 'custom'].map((key, i) => (
+                        <option key={key} value={key}>
+                          {
+                            [
+                              L('fixed', 'Fixe', 'Static'),
+                              L('gentle', 'Zoom doux', 'Gentle zoom'),
+                              L('in', 'Zoom avant', 'Zoom in'),
+                              L('away', 'Zoom arrière', 'Zoom out'),
+                              L('custom', 'Personnalisé', 'Custom'),
+                            ][i]
+                          }
+                        </option>
+                      ))}
+                    </select>
+                    {['zoom', 'x', 'y'].map((key) => (
+                      <React.Fragment key={key}>
+                        {slide(
+                          key === 'zoom' ? 'Zoom' : key.toUpperCase(),
+                          (edge === 'start' ? startPose : endPose)[key],
+                          key === 'zoom' ? 1 : 0,
+                          key === 'zoom' ? 3.5 : 100,
+                          key === 'zoom' ? 0.01 : 1,
+                          (v) =>
+                            camera(
+                              edge,
+                              { ...(edge === 'start' ? startPose : endPose), [key]: v },
+                              edge === 'start' && edit.movement === 'static' ? 'static' : 'custom',
+                            ),
+                        )}
+                      </React.Fragment>
+                    ))}
+                    {index > 0 && clips[index - 1].edit.timing.seconds && edit.timing.seconds && (
+                      <div className="border-t border-white/15 pt-3">
+                        {slide(
+                          L('boundary', 'Coupe (s)', 'Cut (s)'),
+                          clip.start,
+                          clips[index - 1].start + 0.05,
+                          clip.end - 0.05,
+                          0.01,
+                          (v) => changeCut(index - 1, v),
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </aside>
+              <div ref={timeline} className="min-w-0 lg:col-span-2 overflow-x-auto border-t border-white/10 pt-2">
+                <div style={{ minWidth: Math.min(60000, Math.max(320, clips.length * 90, duration * 40)) }}>
+                  <div className="relative flex h-14 bg-black/50">
+                    {clips.map(({ edit: e, duration: d, start }, i) => (
+                      <button
+                        key={e.id}
+                        type="button"
+                        aria-pressed={index === i}
+                        onClick={() => go(start)}
+                        title={shotName(e.source_id)}
+                        className="flex min-w-0 shrink-0 items-center gap-1 overflow-hidden border border-white/20 bg-[#263139] text-xs aria-pressed:border-[#23c7be] aria-pressed:bg-[#144341]"
+                        style={{ width: pct(d / duration) }}
+                      >
+                        <img
+                          className="h-full w-1/3 object-cover"
+                          alt=""
+                          src={sources.get(e.source_id)?.image_url}
+                          loading="lazy"
+                        />
+                        <span className="truncate">
+                          {labels.get(e.source_id)}
+                          <br />
+                          {timeText(d)}
+                        </span>
+                      </button>
+                    ))}
+                    {clips.slice(1).map(
+                      (c, i) =>
+                        c.edit.timing.seconds &&
+                        clips[i].edit.timing.seconds && (
+                          <div
+                            key={c.edit.id}
+                            data-cut={i}
+                            className="absolute top-0 z-10 flex h-full w-4 -translate-x-1/2 cursor-ew-resize touch-none items-center justify-center bg-black/60 text-teal-200"
+                            style={{ left: pct(c.start / duration) }}
+                            onPointerDown={(e) => {
+                              e.currentTarget.setPointerCapture(e.pointerId);
+                              go(c.start);
+                            }}
+                            onPointerMove={(e) => {
+                              if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                              const r = e.currentTarget.parentNode.getBoundingClientRect();
+                              changeCut(i, Math.round((100 * (e.clientX - r.left) * duration) / r.width) / 100);
+                            }}
+                          >
+                            <Scissors size={14} />
+                          </div>
+                        ),
+                    )}
+                  </div>
+                  <div className="relative mt-1 flex h-10 items-center bg-[#202832] text-xs">
+                    {lines.length ? (
+                      lines.map((b) => {
+                        const cue = cues.find((c) => c.box_id === b.id);
+                        const text =
+                          (project.characters.find((c) => c.id === b.speaker_id)?.name ??
+                            L('narration', 'Narration', 'Narration')) +
+                          ' · ' +
+                          b.text;
+                        return (
+                          <button
+                            key={b.id}
+                            type="button"
+                            disabled={!cue}
+                            title={text}
+                            onClick={() => cue && go(cue.start)}
+                            style={
+                              timed && cue && duration
+                                ? {
+                                    position: 'absolute',
+                                    left: pct(cue.start / duration),
+                                    width: pct((cue.end - cue.start) / duration),
+                                  }
+                                : { flex: 1 }
+                            }
+                            className="h-full min-w-0 truncate border-r border-black bg-[#37344e] px-2 text-left"
+                          >
+                            {text}
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <span className="truncate px-2">
+                        {part.narration_text || L('lines', 'Narrations et dialogues', 'Narration and dialogue')}
+                      </span>
+                    )}
+                    <div
+                      className="pointer-events-none absolute bottom-0 z-20 h-[100px] w-px bg-white"
+                      style={{ left: pct(time / (duration || 1)) }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+            {lines.length > 0 && !voice && (
+              <p className="mt-2 text-xs text-white/70">
+                {L(
+                  'mix',
+                  'Assemblez les voix dans Audio pour écouter le segment.',
+                  'Mix voices in Audio to listen to the segment.',
+                )}
+              </p>
+            )}
+          </>
+        )}
+      </fieldset>
+    </section>
+  );
+}

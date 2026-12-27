@@ -1,3 +1,4 @@
+import ScenoramaMontage from './ScenoramaMontage';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Loader2, Pause, Play, Save } from 'lucide-react';
 import { toast } from 'sonner';
@@ -33,7 +34,11 @@ export function webtoonSequence(segment, frameCount, portrait) {
     : [{ frameIndex, caption: '' }]);
 }
 
-export default function FotoPlayWebtoonPanel({ segment, frameCount = 1, portrait = false, onPersist, playback, onPlaybackChange }) {
+export default function FotoPlayWebtoonPanel({ montage, ...props }) {
+  return montage ? <ScenoramaMontage {...montage} /> : <PageCamera {...props} />;
+}
+
+function PageCamera({ segment, frameCount = 1, portrait = false, onPersist, playback, onPlaybackChange }) {
   const t = useStudioTranslation();
   const [settings, setSettings] = useState(() => ({ ...defaults, ...(segment.webtoon || {}) }));
   const [saving, setSaving] = useState(false);

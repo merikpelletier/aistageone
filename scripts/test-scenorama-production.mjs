@@ -80,3 +80,64 @@ test('Legacy project remains opt-in and retains image, text, voice and character
   const prepared = prepareScenoramaPublication(loaded, [chapters[0].id]);
   assert.deepEqual(prepared.chapters[0].segments[0].comic_panels, segment.comic_panels);
 });
+
+import {
+  addShot,
+  atTime,
+  layers,
+  moveCut,
+  pose,
+  saveMontage,
+  splitAt,
+  track,
+} from '../src/components/studio/scenoramaMontageModel.js';
+test('Montage A-B-C-A reuses A, keeps independent cameras, and binds only the selected segment', () => {
+  const { project, production } = pilot();
+  const scene = production.scenes[0],
+    segment = project.chapters[2].segments[2];
+  const original = withProduction(project, { ...production, edits: [], scenes: [{ ...scene, segment_ids: [] }] });
+  const edits = [0, 1, 2, 0].map((i) => addShot(scene, segment.id, production.plates[i], 2));
+  edits[3].camera.end.zoom = 2.8;
+  const result = roundTrip(saveMontage(original, scene.chapter_id, segment.id, edits));
+  const lib = result.production_settings.scenorama;
+  assert.equal(lib.edits[0].camera.end.zoom, 1);
+  assert.equal(lib.edits[3].camera.end.zoom, 2.8);
+  assert.equal(lib.edits[0].source_id, lib.edits[3].source_id);
+  assert.equal(lib.plates.length, production.plates.length);
+  assert.deepEqual(lib.scenes[0].segment_ids, [segment.id]);
+  assert.deepEqual(result.chapters[2].segments[2].audio_sequence, segment.audio_sequence);
+  assert.deepEqual(original.production_settings.scenorama.edits, []);
+  assert.throws(() =>
+    saveMontage(original, scene.chapter_id, segment.id, [{ ...edits[0], source_id: 'missing' }]),
+  );
+});
+test('Montage split and trim preserve runtime, blend layers correctly and preload just the next source', () => {
+  const { production } = pilot(),
+    scene = production.scenes[0],
+    id = scene.segment_ids[0];
+  const shots = production.plates.slice(0, 3).map((p) => addShot(scene, id, p, 3));
+  shots[0].camera.end.zoom = 3;
+  const half = splitAt(track(shots, {}), 1.5, addShot(scene, id, production.masters[0]));
+  assert.equal(half[0].camera.end.zoom, 2);
+  assert.equal(half[1].timing.seconds, 1.5);
+  assert.equal(pose(shots[0], 0.5).zoom, 2);
+  const moved = moveCut(track(half, {}), 0, 1);
+  moved[1].transition = 'dissolve';
+  moved[2].transition = 'black';
+  const clips = track(moved, {});
+  assert.equal(clips.at(-1).end, 9);
+  assert.equal(atTime(clips, 1), 1);
+  assert.equal(atTime(clips, 9), 3);
+  assert.deepEqual(
+    layers(clips, 0.99).map((l) => l.alpha),
+    [1, 0],
+  );
+  assert.deepEqual(
+    layers(clips, 1.25).map((l) => l.alpha),
+    [1, 0.5, 0],
+  );
+  assert.ok(layers(clips, 3.25).every((l) => l.alpha === 0));
+  assert.equal(layers(clips, 12).length, 1);
+  assert.equal(moveCut(clips, 0, 3), null);
+  assert.equal(splitAt(clips, 1, shots[0]), null);
+});

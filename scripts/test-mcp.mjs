@@ -1173,3 +1173,50 @@ test('PLATES reject foreign sources, invalid selections, stale changes and alter
   assert.equal(log.at(-1).body.aspect_ratio, '1:1');
   assert.equal(log.filter((r) => r.name === 'generate-image').length, 1);
 });
+
+test('MONTAGE preview and save link a scene once and retain every source, line and other segment', async () => {
+  const { row, ctx, one, read, log } = await plateFixture();
+  const script = structuredClone(row.chapters);
+  const shot = { scene_id: one.scene.id, source_id: one.master.id, seconds: 2 };
+  const shots = [
+    shot,
+    { ...shot, seconds: 4, transition: 'dissolve', camera: { start: { zoom: 2 }, end: { zoom: 3 } } },
+  ];
+  const send = (options) =>
+    callTool(
+      'update_creative_record',
+      {
+        type: 'author_story_project',
+        id: row.id,
+        expected_revision: row.updated_date,
+        fields: {
+          montage: { chapter_id: 'a', segment_id: 's', action: 'save', current_ids: [], shots, ...options },
+        },
+      },
+      ctx,
+    );
+  const version = row.updated_date;
+  const preview = await send({ action: 'preview' });
+  assert.equal(preview.duration, 6);
+  assert.equal(row.updated_date, version);
+  await assert.rejects(send({ shots: [{ ...shot, source_id: 'missing' }] }));
+  await assert.rejects(send({ shots: [{ ...shot, camera: { start: { zoom: 9 }, end: {} } }] }));
+  const saved = await send({});
+  assert.equal(saved.edit_ids.length, 2);
+  assert.notEqual(saved.edit_ids[0], saved.edit_ids[1]);
+  await assert.rejects(send({ shots: [] }));
+  const page = await read({ segment_id: 's' });
+  assert.deepEqual(
+    page.entries.filter((x) => x.edit).map((x) => x.edit.id),
+    saved.edit_ids,
+  );
+  const revised = await send({
+    current_ids: saved.edit_ids,
+    shots: [{ ...shot, id: saved.edit_ids[1], seconds: 5 }],
+  });
+  assert.equal(revised.duration, 5);
+  assert.deepEqual(revised.edit_ids, [saved.edit_ids[1]]);
+  assert.deepEqual(row.chapters, script);
+  assert.equal(row.production_settings.scenorama.masters.length, 1);
+  assert.equal(log.length, 0);
+});

@@ -1,3 +1,5 @@
+import { segmentEdits, saveMontage, track } from '../../src/components/studio/scenoramaMontageModel.js';
+import { newEdit } from '../../src/components/studio/scenoramaProduction.js';
 import { preparePlate } from './scenoramaPlates.js';
 import { createHash } from 'node:crypto';
 import { masterScenes, masterInput, saveMaster } from '../../src/components/studio/scenoramaMasterModel.js';
@@ -144,8 +146,9 @@ export async function scenoramaMaster(ctx, a, helpers) {
     status: row.status,
     master_count: library.masters.length,
     plate_count: library.plates.length,
+    edit_count: library.edits.length,
   };
-  if (!m && !a.fields?.plate) {
+  if (!m && !a.fields?.plate && !a.fields?.montage) {
     const act = a.chapter_id ? find(chapters, a.chapter_id) : null;
     const segment = a.segment_id && act ? find(act.segments, a.segment_id) : null;
     requireValue(!a.segment_id || segment, 'Select a chapter first');
@@ -163,6 +166,11 @@ export async function scenoramaMaster(ctx, a, helpers) {
       ]),
       ...library.masters.map((master) => ({ master })),
       ...library.plates.map((plate) => ({ plate })),
+      ...library.edits
+        .filter((e) =>
+          segment ? e.segment_id === segment.id : !act || act.segments.some((s) => s.id === e.segment_id),
+        )
+        .map((edit) => ({ edit })),
       ...items.map(({ item, kind }) => ({ gallery: gallery(item, kind, segment, media, original, act) })),
     ];
     const start = Math.floor(a.content_offset ?? 0),
@@ -188,6 +196,28 @@ export async function scenoramaMaster(ctx, a, helpers) {
       (row.status === 'draft' || (row.status === 'published' && row.published_dossier_id)),
     'Check project revision and publication link',
   );
+  if (a.fields?.montage) {
+    const { action, chapter_id, segment_id, current_ids, shots } = a.fields.montage;
+    const part = find(find(chapters, chapter_id).segments, segment_id);
+    const prior = segmentEdits(library, segment_id);
+    requireValue(
+      prior.length === current_ids.length &&
+        prior.every((e, i) => e.id === current_ids[i] && e.timing.seconds != null),
+      'Read the exact fixed montage before editing',
+    );
+    const edits = shots.map(({ id, scene_id, source_id, seconds, ...options }) => {
+      const base = id ? find(prior, id) : {};
+      return newEdit(scene_id, segment_id, source_id, { seconds }, { ...base, ...options });
+    });
+    const next = saveMontage(row, chapter_id, segment_id, edits);
+    const response = {
+      segment_id,
+      edit_ids: edits.map((e) => e.id),
+      duration: track(edits, part).at(-1)?.end ?? 0,
+    };
+    if (action === 'preview') return { ...summary, ...response, preview: true };
+    return persist({ next, montage: response });
+  }
   if (a.fields?.plate) {
     const prepared = await preparePlate(row, a.fields.plate, user, helpers);
     if (prepared.response) return prepared.response;
@@ -374,6 +404,7 @@ export async function scenoramaMaster(ctx, a, helpers) {
       if (row.status === 'published') q = q.eq('published_dossier_id', row.published_dossier_id);
       const saved = checked(await q.select('id,updated_date').maybeSingle());
       requireValue(saved, 'Project changed. Read again before saving.');
+      if (result.montage) return { ...saved, saved: true, ...result.montage };
       const response = {
         ...saved,
         saved: true,
