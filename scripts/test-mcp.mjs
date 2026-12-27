@@ -1088,3 +1088,88 @@ test('MASTER handles conflicts after generation and enforces the image limit bef
   await assert.rejects(patch({ action: 'quote', character_ids: row.characters.map((c) => c.id) }), /14 images/);
   assert.equal(log.length, count);
 });
+
+async function plateFixture() {
+  const f = masterFixture();
+  const one = await f.patch({ action: 'save', image: { source: 'chapter' } });
+  const second = await f.patch({ action: 'reuse', script_number: 2, master_id: one.master.id });
+  const draft = {
+    master_id: one.master.id,
+    shot: 'reaction',
+    character_ids: ['rose'],
+    expression: 'Furieuse',
+    crop: { x: 0.1, y: 0.3, w: 0.2, h: 0.6 },
+  };
+  const run = (opts, expected_revision = f.row.updated_date) =>
+    callTool(
+      'update_creative_record',
+      {
+        type: 'author_story_project',
+        id: 'p',
+        expected_revision,
+        fields: { plate: { scene_id: one.scene.id, ...opts } },
+      },
+      f.ctx,
+    );
+  return { ...f, one, second, draft, run };
+}
+test('PLATES support seven shots, independent face boxes and reuse without touching dialogue', async () => {
+  const { one, second, draft, row, run, path, read, log } = await plateFixture();
+  const script = structuredClone(row.chapters);
+  for (const shot of ['wide', 'medium', 'closeup', 'dialogue', 'reaction', 'action', 'insert']) {
+    const { prompt, references } = await run({ ...draft, shot, action: 'preview', crop_url: path + 'region.png' });
+    assert.match(prompt, /1:1/);
+    assert.match(prompt, /16:9/);
+    assert.match(prompt, /Furieuse/);
+    assert.equal(references[0].url, one.master.image_url);
+    assert.equal(references[1].url, path + 'region.png');
+  }
+  const { plate } = await run({ ...draft, action: 'save', image_url: path + 'rose.png' });
+  const box = { x: 0.4, y: 0.1, w: 0.25, h: 0.45 };
+  const marked = await run({ action: 'faces', plate_id: plate.id, roles: [{ id: 'rose', box }] });
+  assert.deepEqual(marked.plate.face_zones.roles[0].box, box);
+  assert.deepEqual(marked.plate.crop, draft.crop);
+  await run({ action: 'reuse', plate_id: plate.id, scene_id: second.scene.id });
+  const lib = row.production_settings.scenorama;
+  assert.equal(lib.plates.length, 1);
+  assert.ok(lib.scenes.every((s) => s.plate_ids[0] === plate.id));
+  assert.deepEqual(lib.masters[0], one.master);
+  assert.deepEqual(row.chapters, script);
+  assert.equal((await read()).plate_count, 1);
+  assert.equal(log.length, 0);
+  for (let i = 0; i < 6; i++) await run({ ...draft, action: 'save', image_url: path + 'v' + i + '.jpg' });
+  assert.equal(row.production_settings.scenorama.plates.length, 7);
+});
+test('PLATES reject foreign sources, invalid selections, stale changes and altered quotes', async () => {
+  const { draft, row, path, log, run } = await plateFixture();
+  const v = row.updated_date;
+  for (const bad of [
+    { master_id: 'other' },
+    { shot: 'unknown' },
+    { crop: { x: 0.8, y: 0.5, w: 0.8, h: 0.1 } },
+    { character_ids: ['ghost'] },
+    { crop_url: 'https://other.test/x.jpg' },
+    { references: [{ item_id: 'rose', urls: [path + 'unlisted.jpg'] }] },
+  ]) {
+    await assert.rejects(run({ ...draft, action: 'quote', ...bad }));
+  }
+  await assert.rejects(run({ ...draft, action: 'save', image_url: path + 'r.png' }, 'old'));
+  assert.equal(log.length, 0);
+  const q = await run({ ...draft, action: 'quote' });
+  const paid = {
+    ...draft,
+    action: 'generate',
+    quote_id: q.quote_id,
+    max_credits: q.credits,
+    confirmed: true,
+    request_id: '11111111-1111-4111-8111-111111111111',
+  };
+  await assert.rejects(run({ ...paid, expression: 'other' }));
+  await assert.rejects(run({ ...paid, confirmed: false }));
+  assert.equal(row.updated_date, v);
+  const saved = await run(paid);
+  assert.equal(saved.plate.source, 'generated');
+  assert.equal(saved.plate.image_url, path + 'generated.jpg');
+  assert.equal(log.at(-1).body.aspect_ratio, '1:1');
+  assert.equal(log.filter((r) => r.name === 'generate-image').length, 1);
+});

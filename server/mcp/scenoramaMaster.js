@@ -1,3 +1,4 @@
+import { preparePlate } from './scenoramaPlates.js';
 import { createHash } from 'node:crypto';
 import { masterScenes, masterInput, saveMaster } from '../../src/components/studio/scenoramaMasterModel.js';
 import { newProduction } from '../../src/components/studio/scenoramaProduction.js';
@@ -142,8 +143,9 @@ export async function scenoramaMaster(ctx, a, helpers) {
     updated_date: row.updated_date,
     status: row.status,
     master_count: library.masters.length,
+    plate_count: library.plates.length,
   };
-  if (!m) {
+  if (!m && !a.fields?.plate) {
     const act = a.chapter_id ? find(chapters, a.chapter_id) : null;
     const segment = a.segment_id && act ? find(act.segments, a.segment_id) : null;
     requireValue(!a.segment_id || segment, 'Select a chapter first');
@@ -160,6 +162,7 @@ export async function scenoramaMaster(ctx, a, helpers) {
         ...masterScenes(c, library).map((s) => ({ scene: { chapter_id: c.id, ...s } })),
       ]),
       ...library.masters.map((master) => ({ master })),
+      ...library.plates.map((plate) => ({ plate })),
       ...items.map(({ item, kind }) => ({ gallery: gallery(item, kind, segment, media, original, act) })),
     ];
     const start = Math.floor(a.content_offset ?? 0),
@@ -185,6 +188,11 @@ export async function scenoramaMaster(ctx, a, helpers) {
       (row.status === 'draft' || (row.status === 'published' && row.published_dossier_id)),
     'Check project revision and publication link',
   );
+  if (a.fields?.plate) {
+    const prepared = await preparePlate(row, a.fields.plate, user, helpers);
+    if (prepared.response) return prepared.response;
+    return persist(prepared, prepared.generated);
+  }
   const act = find(chapters, m.chapter_id);
   const choices = masterScenes(act, library);
   const number = m.script_number;
@@ -350,27 +358,46 @@ export async function scenoramaMaster(ctx, a, helpers) {
     }
     result = saveMaster(row, scene, draft);
   }
-  const receipt = generated
-    ? { file_url: generated.file_url, credit_cost: generated.credit_cost, balance_after: generated.balance_after }
-    : {};
-  try {
-    let q = owned(table().update({ production_settings: result.next.production_settings }))
-      .eq('status', row.status)
-      .eq('updated_date', a.expected_revision);
-    if (row.status === 'published') q = q.eq('published_dossier_id', row.published_dossier_id);
-    const saved = checked(await q.select('id,updated_date').maybeSingle());
-    requireValue(saved, 'Project changed. Read again before saving.');
-    const response = { ...saved, saved: true, scene: result.scene, master: result.master, ...receipt };
-    if (JSON.stringify(response).length > 90000)
-      return { ...saved, saved: true, scene_id: result.scene.id, master_id: result.master.id, ...receipt };
-    return response;
-  } catch (error) {
-    if (!generated) throw error;
-    return {
-      ...receipt,
-      id: row.id,
-      saved: null,
-      warning: 'Save unconfirmed. Read project and reuse file_url without regenerating.',
-    };
+  return persist(result, generated);
+  async function persist(result, generated) {
+    const receipt = generated
+      ? {
+          file_url: generated.file_url,
+          credit_cost: generated.credit_cost,
+          balance_after: generated.balance_after,
+        }
+      : {};
+    try {
+      let q = owned(table().update({ production_settings: result.next.production_settings }))
+        .eq('status', row.status)
+        .eq('updated_date', a.expected_revision);
+      if (row.status === 'published') q = q.eq('published_dossier_id', row.published_dossier_id);
+      const saved = checked(await q.select('id,updated_date').maybeSingle());
+      requireValue(saved, 'Project changed. Read again before saving.');
+      const response = {
+        ...saved,
+        saved: true,
+        scene: result.scene,
+        ...(result.plate ? { plate: result.plate } : { master: result.master }),
+        ...receipt,
+      };
+      if (JSON.stringify(response).length > 90000)
+        return {
+          ...saved,
+          saved: true,
+          scene_id: result.scene.id,
+          ...(result.plate ? { plate_id: result.plate.id } : { master_id: result.master.id }),
+          ...receipt,
+        };
+      return response;
+    } catch (error) {
+      if (!generated) throw error;
+      return {
+        ...receipt,
+        id: row.id,
+        saved: null,
+        warning: 'Save unconfirmed. Read project and reuse file_url without regenerating.',
+      };
+    }
   }
 }
