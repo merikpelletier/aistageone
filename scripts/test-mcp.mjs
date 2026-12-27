@@ -1220,3 +1220,45 @@ test('MONTAGE preview and save link a scene once and retain every source, line a
   assert.equal(row.production_settings.scenorama.masters.length, 1);
   assert.equal(log.length, 0);
 });
+
+test('MIM connector previews alternate durations without storing takes, validates relative links and preserves their IDs', async () => {
+  const { row, ctx, one } = await plateFixture();
+  const segment = row.chapters[0].segments[0];
+  segment.text_boxes[0].text = 'Dites-moi, Madame Rose';
+  segment.audio_sequence = [{ box_id: 'line', start: 0, end: 8 }];
+  const shots = Array.from({ length: 4 }, (_, i) => ({
+    scene_id: one.scene.id,
+    source_id: one.master.id,
+    timing: { line_id: 'line', from: i / 4, to: (i + 1) / 4, ...(i === 2 ? { word: 'Rose' } : {}) },
+  }));
+  const send = (opts) =>
+    callTool(
+      'update_creative_record',
+      {
+        type: 'author_story_project',
+        id: 'p',
+        expected_revision: row.updated_date,
+        fields: {
+          montage: { action: 'preview', chapter_id: 'a', segment_id: 's', current_ids: [], shots, ...opts },
+        },
+      },
+      ctx,
+    );
+  const before = structuredClone(row);
+  const trials = [{ line_id: 'line', duration: 12, words: [{ word: 'Rose', start: 7 }] }];
+  assert.deepEqual((await send({ trials })).starts, [0, 3, 7, 9]);
+  assert.deepEqual(row, before);
+  await assert.rejects(send({ action: 'save', trials }));
+  await assert.rejects(send({ shots: [{ ...shots[0], seconds: 3 }] }));
+  await assert.rejects(send({ shots: shots.slice(1) }));
+  const first = await send({ action: 'save' });
+  assert.equal(first.duration, 8);
+  const result = await send({
+    action: 'save',
+    current_ids: first.edit_ids,
+    shots: shots.map((s, i) => ({ ...s, id: first.edit_ids[i] })),
+  });
+  assert.deepEqual(result.edit_ids, first.edit_ids);
+  assert.deepEqual(row.chapters, before.chapters);
+  assert.equal(JSON.stringify(row).includes('trials'), false);
+});

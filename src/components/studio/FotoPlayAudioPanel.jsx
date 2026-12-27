@@ -1,3 +1,4 @@
+import {decodeMono,wavFile} from './scenoramaVoice.js';
 import React, { useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Loader2, Play, RotateCcw, Volume2 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
@@ -42,36 +43,6 @@ async function playUrl(url) {
   });
 }
 
-function writeAscii(view, offset, text) {
-  for (let i = 0; i < text.length; i += 1) view.setUint8(offset + i, text.charCodeAt(i));
-}
-
-function linearResample(data, fromRate, toRate) {
-  if (fromRate === toRate) return data;
-  const length = Math.max(1, Math.round(data.length * toRate / fromRate));
-  const out = new Float32Array(length);
-  for (let i = 0; i < length; i += 1) {
-    const pos = i * fromRate / toRate;
-    const left = Math.floor(pos);
-    const right = Math.min(data.length - 1, left + 1);
-    const mix = pos - left;
-    out[i] = data[left] * (1 - mix) + data[right] * mix;
-  }
-  return out;
-}
-
-async function decodeMono(url, context, targetRate) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error('Unable to load generated audio');
-  const buffer = await context.decodeAudioData(await response.arrayBuffer());
-  const mono = new Float32Array(buffer.length);
-  for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
-    const data = buffer.getChannelData(channel);
-    for (let i = 0; i < data.length; i += 1) mono[i] += data[i] / buffer.numberOfChannels;
-  }
-  return linearResample(mono, buffer.sampleRate, targetRate);
-}
-
 async function combineToWav(lines) {
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   if (!AudioContextClass) throw new Error('Audio assembly is not supported by this browser');
@@ -80,18 +51,17 @@ async function combineToWav(lines) {
   try {
     const decoded = [];
     let totalSamples = 0;
-    let cursorSeconds = 0;
+
     const timeline = [];
     for (const line of lines) {
       const data = await decodeMono(line.audio_url, context, sampleRate);
       const pause = Math.max(0, Math.min(5, Number(line.pause_after ?? 0.35)));
-      const start = cursorSeconds;
+      const start = totalSamples / sampleRate;
       const duration = data.length / sampleRate;
       const end = start + duration;
       timeline.push({ box_id: line.id, order: line.order, start, end, duration, pause_after: pause, speaker_id: line.speaker_id || '', type: line.type });
       decoded.push({ data, pauseSamples: Math.round(pause * sampleRate) });
       totalSamples += data.length + Math.round(pause * sampleRate);
-      cursorSeconds = end + pause;
     }
     const pcm = new Float32Array(totalSamples);
     let offset = 0;
@@ -100,28 +70,7 @@ async function combineToWav(lines) {
       offset += data.length + pauseSamples;
     });
 
-    const buffer = new ArrayBuffer(44 + pcm.length * 2);
-    const view = new DataView(buffer);
-    writeAscii(view, 0, 'RIFF');
-    view.setUint32(4, 36 + pcm.length * 2, true);
-    writeAscii(view, 8, 'WAVE');
-    writeAscii(view, 12, 'fmt ');
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, 1, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * 2, true);
-    view.setUint16(32, 2, true);
-    view.setUint16(34, 16, true);
-    writeAscii(view, 36, 'data');
-    view.setUint32(40, pcm.length * 2, true);
-    let byteOffset = 44;
-    for (let i = 0; i < pcm.length; i += 1) {
-      const sample = Math.max(-1, Math.min(1, pcm[i]));
-      view.setInt16(byteOffset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
-      byteOffset += 2;
-    }
-    return { file: new File([buffer], `fotoplay-audio-${crypto.randomUUID()}.wav`, { type: 'audio/wav' }), timeline };
+    return { file: wavFile(pcm, sampleRate), timeline };
   } finally {
     context.close?.();
   }

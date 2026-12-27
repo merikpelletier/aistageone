@@ -68,13 +68,15 @@ const plate=plateSchema({obj,str,en,num,id,arr,paid,bool});
 const cameraPoint=obj({x:num(0,100),y:num(0,100),zoom:num(1,3.5)});
 const montage=obj({
   action:en('preview','save'),chapter_id:id,segment_id:id,current_ids:arr(id,1000),
-  shots:arr(obj({id,scene_id:id,source_id:id,seconds:num(.05,86400),transition:en(...transitions),
+  trials:arr(obj({line_id:id,duration:num(.05,3600),words:arr(obj({word:str(150),start:num(0,3600),confidence:num(0,1)},['word','start']),300)},['line_id','duration']),100),
+  shots:arr(obj({id,scene_id:id,source_id:id,seconds:num(.05,86400),
+    timing:obj({line_id:id,from:num(0,1),to:num(0,1),word:str(150)},['line_id','from','to']),transition:en(...transitions),
     fade:num(.05,10),fade_out:bool,movement:en(...movements),camera:obj({start:cameraPoint,end:cameraPoint},['start','end'])
-  },['scene_id','source_id','seconds']),1000)
+  },['scene_id','source_id']),1000)
 },['action','chapter_id','segment_id','current_ids','shots']);
 const montageHelp={
  read:'get_creative_record with chapter_id, segment_id and content_offset=0. Follow next_offset for all edit entries in order.',
- write:'fields.montage alone and current expected_revision. Preview then save the entire ordered list of shots for one segment. Supply current_ids in saved order and preserve id for existing shots. Omit id for new appearances. A scene is linked to this segment on save. Timings in seconds, transition at entry, optional fade_out on last shot. Camera points x,y in percent, zoom 1 to 3.5. Supply explicit start and end for movement. Never modifies audio, dialogue or published copies.',
+ write:'fields.montage alone and current expected_revision. Preview then save the entire ordered list of shots for one segment. Supply current_ids in saved order and preserve id for existing shots. Omit id for new appearances. A scene is linked to this segment on save. Supply seconds for fixed shots OR timing {line_id,from,to,word?} in consecutive fractions covering 0 to 1 per line, in script order. Optional word marks entry. Preview-only trials accept line_id, duration and optional words with start seconds relative to each take. Transition at entry, optional fade_out on last shot. Camera points x,y in percent, zoom 1 to 3.5. Supply explicit start and end for movement. Never modifies audio, dialogue or published copies.',
  schema:montage
 };
 const plateHelp={

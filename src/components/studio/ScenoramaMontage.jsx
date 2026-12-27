@@ -1,3 +1,5 @@
+import ScenoramaTiming, { useTakePreview } from './ScenoramaTiming.jsx';
+import { performanceTrack, relativeCut, orderedLines } from './scenoramaSync.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Play, Pause, Save, Trash2, ChevronLeft, ChevronRight, Copy, Scissors } from 'lucide-react';
 import { newProduction } from './scenoramaProduction.js';
@@ -103,7 +105,19 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
   const [actId, setAct] = useState(chapter.id),
     [sid, setSegment] = useState(segment.id);
   const act = project.chapters.find((c) => c.id === actId);
-  const part = act.segments.find((s) => s.id === sid);
+  const segmentSource = act.segments.find((s) => s.id === sid);
+  const [measured, setMeasured] = useState(null);
+  const part = useMemo(() => {
+    const lines = orderedLines(segmentSource);
+    if (!measured || measured.segment !== sid || segmentSource.audio_sequence?.length || lines.length !== 1)
+      return segmentSource;
+    return {
+      ...segmentSource,
+      text_boxes: segmentSource.text_boxes.map((line) =>
+        line.id === lines[0].id ? { ...line, audio_duration: measured.length } : line,
+      ),
+    };
+  }, [measured, sid, segmentSource]);
   const scenes = lib.scenes.filter((s) => s.chapter_id === actId);
   const defaultScene = (id) => lib.scenes.find((s) => s.segment_ids.includes(id))?.id;
   const [bank, choose] = useState(defaultScene(sid)),
@@ -122,7 +136,10 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     raf = useRef(),
     lock = useRef(false),
     run = useRef(0);
-  const clips = useMemo(() => track(edits, part), [edits, part]);
+  const [trials, storeTrials] = useState(() => new Map());
+  const takes = useMemo(() => trials.get(sid) ?? new Map(), [trials, sid]);
+  const result = useMemo(() => performanceTrack(edits, part, takes), [edits, part, takes]);
+  const { clips, cues } = result;
   const sources = useMemo(() => new Map([...lib.masters, ...lib.plates].map((s) => [s.id, s])), [lib]);
   const labels = useMemo(
     () =>
@@ -139,16 +156,25 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     clip = clips[index],
     edit = clip?.edit;
   const visualEnd = clips.at(-1)?.end ?? 0;
-  const lines = (part.text_boxes ?? [])
-    .filter((b) => b.text?.trim())
-    .slice()
-    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  const voice =
+  const lines = useMemo(() => orderedLines(part), [part]);
+  const original =
     (!part.audio_stale && part.narration_url) ||
     (lines.length === 1 && !lines[0].audio_stale ? lines[0].audio_url : null);
-  const cues = (part.audio_sequence ?? []).filter((c) => Number.isFinite(c.start) && c.end > c.start);
-  const timed = lines.length > 0 && lines.every((b) => cues.some((c) => c.box_id === b.id));
-  const duration = Math.max(visualEnd, audioLength, ...cues.map((c) => c.end));
+  const preview = useTakePreview(part, result, takes, original);
+  const voice = preview.url;
+  const timed = !!lines.length;
+  const duration = Math.max(result.duration, voice ? audioLength : 0);
+  const setTake = (id, take) => {
+    stop();
+    setLength(0);
+    say('');
+    const next = new Map(takes);
+    if (take) next.set(id, take);
+    else next.delete(id);
+    storeTrials(new Map(trials).set(sid, next));
+    const calculated = performanceTrack(edits, part, next);
+    seek(calculated.cues.find((c) => c.box_id === id)?.start ?? 0);
+  };
   const stop = () => {
     setSolo(null);
     run.current++;
@@ -244,7 +270,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     change(true);
     say('');
     setEdits(next);
-    seek(Math.min(pos, track(next, part).at(-1)?.end ?? 0));
+    seek(Math.min(pos, track(next, part, takes).at(-1)?.end ?? 0));
   }
   function patch(fields, pos) {
     update(
@@ -256,6 +282,22 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     setEdge('start');
     const incoming = addShot(scene, sid, source);
     if (!clip || mode === 'append') return update([...edits, incoming], visualEnd);
+    if (mode === 'split' && edit.timing.line_id) {
+      const t = edit.timing,
+        cue = cues.find((c) => c.box_id === t.line_id);
+      if (!cue) return;
+      const ratio = (time - cue.start) / cue.duration;
+      if (ratio <= t.from || ratio >= t.to)
+        return say(L('insideLine', 'Placez le curseur dans le plan.', 'Move the playhead inside the shot.'));
+      const next = edits.slice();
+      next.splice(
+        index,
+        1,
+        { ...edit, timing: { ...t, to: ratio } },
+        { ...incoming, timing: { line_id: t.line_id, from: ratio, to: t.to } },
+      );
+      return update(next, track(next, part, takes)[index + 1].start);
+    }
     if (mode === 'replace') return patch({ source_id: source.id, scene_id: scene.id });
     const next = splitAt(clips, time, incoming);
     if (!next)
@@ -272,7 +314,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     const next = edits.slice();
     next.splice(index, 1);
     next.splice(index + delta, 0, edit);
-    update(next, track(next, part)[index + delta].start);
+    update(next, track(next, part, takes)[index + delta].start);
   }
   function duplicate() {
     const next = edits.slice();
@@ -280,8 +322,15 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     update(next, clip.end);
   }
   function changeCut(n, v) {
+    if (clips[n].edit.timing.line_id) {
+      const cue = cues.find((c) => c.box_id === clips[n].edit.timing.line_id);
+      if (!cue) return;
+      const next = relativeCut(edits, n + 1, (v - cue.start) / cue.duration);
+      if (next) update(next, track(next, part, takes)[n + 1].start);
+      return;
+    }
     const next = moveCut(clips, n, v);
-    if (next) update(next, track(next, part)[n].end);
+    if (next) update(next, track(next, part, takes)[n].end);
   }
   async function save() {
     if (lock.current) return;
@@ -355,7 +404,12 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
           ref={audio}
           src={voice}
           preload="metadata"
-          onLoadedMetadata={(e) => setLength(Number.isFinite(e.target.duration) ? e.target.duration : 0)}
+          onLoadedMetadata={(e) => {
+            const length = Number.isFinite(e.target.duration) ? e.target.duration : 0;
+            setLength(length);
+            if (length && voice === original && lines.length === 1 && !part.audio_sequence?.length)
+              setMeasured({ segment: sid, length });
+          }}
           onError={() => {
             stop();
             say(audioError);
@@ -407,7 +461,16 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
           </button>
         </div>
         <div role="status" className="text-xs text-teal-100 py-1">
-          {notice}
+          {preview.error
+            ? L(
+                'mixError',
+                'Impossible de préparer la piste locale. Vérifiez les sources ou revenez à l’original.',
+                'Unable to prepare the local mix. Check sources or restore original.',
+              )
+            : preview.busy
+              ? L('mixWait', 'Préparation de la prise…', 'Preparing take…')
+              : notice}
+          {preview.simulated && ' · ' + L('silent', 'Simulation muette', 'Silent preview')}
         </div>
         {!scenes.length && !clip ? (
           <div className="py-16 text-center">
@@ -442,7 +505,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                   <button
                     type="button"
                     className={accent}
-                    disabled={!clip}
+                    disabled={!clip || preview.busy || preview.error}
                     onClick={start}
                     aria-label={playing ? 'Pause' : L('play', 'Lecture', 'Play')}
                   >
@@ -530,7 +593,12 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                           aria-label={name}
                           className={button}
                           onClick={fn}
-                          disabled={disabled}
+                          disabled={
+                            disabled ||
+                            !!edit.timing.line_id ||
+                            (Icon === ChevronLeft && !!clips[index - 1]?.edit.timing.line_id) ||
+                            (Icon === ChevronRight && !!clips[index + 1]?.edit.timing.line_id)
+                          }
                         >
                           <Icon size={16} />
                         </button>
@@ -658,7 +726,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                         onClick={() => go(start)}
                         title={shotName(e.source_id)}
                         className="flex min-w-0 shrink-0 items-center gap-1 overflow-hidden border border-white/20 bg-[#263139] text-xs aria-pressed:border-[#23c7be] aria-pressed:bg-[#144341]"
-                        style={{ width: pct(d / duration) }}
+                        style={{ position: 'absolute', left: pct(start / duration), width: pct(d / duration) }}
                       >
                         <img
                           className="h-full w-1/3 object-cover"
@@ -675,8 +743,8 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                     ))}
                     {clips.slice(1).map(
                       (c, i) =>
-                        c.edit.timing.seconds &&
-                        clips[i].edit.timing.seconds && (
+                        ((c.edit.timing.seconds && clips[i].edit.timing.seconds) ||
+                          (c.edit.timing.line_id && c.edit.timing.line_id === clips[i].edit.timing.line_id)) && (
                           <div
                             key={c.edit.id}
                             data-cut={i}
@@ -741,7 +809,30 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                 </div>
               </div>
             </div>
-            {lines.length > 0 && !voice && (
+            <ScenoramaTiming
+              key={sid}
+              L={L}
+              clips={clips}
+              index={index}
+              lines={lines}
+              part={part}
+              result={result}
+              takes={takes}
+              setTake={setTake}
+              update={update}
+              stop={stop}
+              characters={project.characters}
+              lang={
+                /^fr/i.test(
+                  part.narrator_language ||
+                    project.production_settings?.narrator_language ||
+                    L('locale', 'fr', 'en'),
+                )
+                  ? 'fr-CA'
+                  : 'en-US'
+              }
+            />
+            {lines.length > 0 && !voice && !preview.simulated && !preview.busy && !preview.error && (
               <p className="mt-2 text-xs text-white/70">
                 {L(
                   'mix',

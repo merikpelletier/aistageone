@@ -1,4 +1,5 @@
-import { segmentEdits, saveMontage, track } from '../../src/components/studio/scenoramaMontageModel.js';
+import { performanceTrack, orderedLines } from '../../src/components/studio/scenoramaSync.js';
+import { segmentEdits, saveMontage } from '../../src/components/studio/scenoramaMontageModel.js';
 import { newEdit } from '../../src/components/studio/scenoramaProduction.js';
 import { preparePlate } from './scenoramaPlates.js';
 import { createHash } from 'node:crypto';
@@ -164,6 +165,11 @@ export async function scenoramaMaster(ctx, a, helpers) {
         },
         ...masterScenes(c, library).map((s) => ({ scene: { chapter_id: c.id, ...s } })),
       ]),
+      ...(segment
+        ? performanceTrack([], segment).cues.map(({ box_id, start, end, pause_after, provisional }) => ({
+            line_cue: { line_id: box_id, start, end, pause_after, provisional },
+          }))
+        : []),
       ...library.masters.map((master) => ({ master })),
       ...library.plates.map((plate) => ({ plate })),
       ...library.edits
@@ -201,21 +207,38 @@ export async function scenoramaMaster(ctx, a, helpers) {
     const part = find(find(chapters, chapter_id).segments, segment_id);
     const prior = segmentEdits(library, segment_id);
     requireValue(
-      prior.length === current_ids.length &&
-        prior.every((e, i) => e.id === current_ids[i] && e.timing.seconds != null),
-      'Read the exact fixed montage before editing',
+      prior.length === current_ids.length && prior.every((e, i) => e.id === current_ids[i]),
+      'Read the exact montage before editing',
     );
-    const edits = shots.map(({ id, scene_id, source_id, seconds, ...options }) => {
+    const trials = a.fields.montage.trials;
+    requireValue(!trials || action === 'preview', 'Trials are only allowed in preview');
+    const takes = new Map();
+    for (const trial of trials ?? []) {
+      find(orderedLines(part), trial.line_id);
+      requireValue(!takes.has(trial.line_id), 'Duplicate trial');
+      takes.set(trial.line_id, { ...trial, validated: true });
+    }
+    const edits = shots.map(({ id, scene_id, source_id, seconds, timing, ...options }) => {
+      requireValue((seconds != null) != (timing != null), 'Choose either fixed or relative timing');
       const base = id ? find(prior, id) : {};
-      return newEdit(scene_id, segment_id, source_id, { seconds }, { ...base, ...options });
+      return newEdit(scene_id, segment_id, source_id, timing ?? { seconds }, { ...base, ...options });
     });
     const next = saveMontage(row, chapter_id, segment_id, edits);
+    const calculated = performanceTrack(edits, part, takes);
     const response = {
       segment_id,
       edit_ids: edits.map((e) => e.id),
-      duration: track(edits, part).at(-1)?.end ?? 0,
+      duration: calculated.clips.at(-1)?.end ?? 0,
     };
-    if (action === 'preview') return { ...summary, ...response, preview: true };
+    if (action === 'preview')
+      return {
+        ...summary,
+        ...response,
+        preview: true,
+        performance_duration: calculated.duration,
+        starts: calculated.clips.map((c) => c.start),
+        word_matches: calculated.clips.flatMap((c, i) => (c.aligned ? [i] : [])),
+      };
     return persist({ next, montage: response });
   }
   if (a.fields?.plate) {

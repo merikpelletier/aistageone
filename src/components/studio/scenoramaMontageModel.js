@@ -1,3 +1,4 @@
+import { assertLinks, performanceTrack } from './scenoramaSync.js';
 import { newEdit, withProduction } from './scenoramaProduction.js';
 
 export const transitions = ['cut', 'dissolve', 'black'];
@@ -5,20 +6,13 @@ export const movements = ['static', 'gentle', 'zoom-in', 'zoom-out', 'custom'];
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const round = (n) => Math.round(n * 10000) / 10000;
 export const segmentEdits = (lib, id) => lib.edits.filter((e) => e.segment_id === id);
-export function track(edits, segment) {
-  let cursor = 0;
-  return edits.map((edit) => {
-    const { seconds, line_id, from, to } = edit.timing;
-    const line = segment.audio_sequence?.find((item) => item.box_id === line_id);
-    const length = seconds ?? (line ? line.end - line.start : 4) * (to - from);
-    const start = cursor;
-    cursor = round(start + Math.max(0.001, length));
-    return { edit, start, end: cursor, duration: cursor - start };
-  });
+export function track(edits, segment, takes) {
+  return performanceTrack(edits, segment, takes).clips;
 }
 export function atTime(clips, time) {
-  const i = clips.findIndex((c) => c.end > time);
-  return i < 0 ? clips.length - 1 : i;
+  if (!clips.length) return -1;
+  const next = clips.findIndex((c) => c.start > time);
+  return next < 0 ? clips.length - 1 : Math.max(0, next - 1);
 }
 export function framing(point = {}, fallback = { x: 50, y: 50, zoom: 1 }) {
   return { x: point.x ?? fallback.x, y: point.y ?? fallback.y, zoom: point.zoom ?? fallback.zoom };
@@ -79,7 +73,7 @@ export function layers(clips, time) {
   const prev = clips[i - 1],
     next = clips[i + 1];
   const fade = Math.min(c.duration, c.edit.fade ?? 0.5);
-  const p = fade ? clamp((time - c.start) / fade, 0, 1) : 1;
+  const p = time < c.start ? 1 : fade ? clamp((time - c.start) / fade, 0, 1) : 1;
   const black = c.edit.transition === 'black',
     blend = c.edit.transition === 'dissolve';
   const result = [];
@@ -97,6 +91,10 @@ export function saveMontage(project, chapterId, segmentId, edits) {
   const lib = project.production_settings?.scenorama;
   const chapter = project.chapters.find((c) => c.id === chapterId);
   if (!lib || !chapter?.segments.some((s) => s.id === segmentId)) throw new Error('Unknown segment');
+  assertLinks(
+    edits,
+    chapter.segments.find((s) => s.id === segmentId),
+  );
   const used = new Set();
   for (const e of edits) {
     const scene = lib.scenes.find((s) => s.id === e.scene_id);
