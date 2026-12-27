@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import VaultPickerModal from './VaultPickerModal';
 import AuthorProductionWorkspace from './AuthorProductionWorkspace';
 import ProjectCreditsFields from './ProjectCreditsFields';
+import { translatedProduction } from './scenoramaProduction.js';
 import { normalizeAuthorProject, scenoramaActs } from './authorStoryModel';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import { actorDefaults, authorizedActors, voicePatch } from '@/lib/actorVoice';
@@ -175,6 +176,9 @@ const duplicateForTranslation = (source, language) => {
     status: 'draft',
     production_settings: {
       ...original.production_settings,
+      ...(original.production_settings.scenorama ? {
+        scenorama: translatedProduction(original.production_settings.scenorama, remapId),
+      } : {}),
       original_language: language,
       narrator_language: language,
       translation_source_project_id: source.id,

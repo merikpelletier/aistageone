@@ -1,3 +1,4 @@
+import { newProduction } from './scenoramaProduction.js';
 export { VOICE_NAMES as AUTHOR_VOICES } from '../../lib/voiceCatalog.js';
 
 export const IMAGE_TYPES = ['Wide shot', 'Full shot', 'Medium shot', 'Close-up', 'Detail shot', 'Aerial view', 'Other'];
@@ -110,16 +111,19 @@ export const normalizeChapter = (chapter, index) => {
 
 export const normalizeAuthorProject = (row = {}) => ({
   title: '', genre: '', story_description: '', tone_rules: '', story_rules: '', cover_image: '',
-  author_name: '', contributors: [],
-  characters: [], locations: [], topics: [], chapters: [], status: 'draft',
-  production_settings: emptyProductionSettings(),
+  author_name: '', status: 'draft',
   ...row,
   characters: Array.isArray(row.characters) ? row.characters : [],
   locations: Array.isArray(row.locations) ? row.locations : [],
   topics: Array.isArray(row.topics) ? row.topics : [],
   chapters: Array.isArray(row.chapters) ? row.chapters.map(normalizeChapter) : [],
   contributors: Array.isArray(row.contributors) ? row.contributors : [],
-  production_settings: { ...emptyProductionSettings(), ...(row.production_settings || {}) },
+  production_settings: {
+    ...emptyProductionSettings(),
+    // No implicit conversion of existing productions.
+    ...(!row.id && !row.chapters?.length ? { scenorama: newProduction() } : {}),
+    ...(row.production_settings || {}),
+  },
 });
 
 export const newChapter = (count, mode, topicId) => normalizeChapter({
