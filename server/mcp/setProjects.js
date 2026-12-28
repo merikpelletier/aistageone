@@ -1,4 +1,6 @@
 import {isDeepStrictEqual} from 'node:util';
+import {randomUUID} from 'node:crypto';
+import {boxesFor,viewCells} from '../../src/lib/setGroups.js';
 import {validBox} from '../../src/lib/setInventory.js';
 
 const columns='id,name,description,tags,images,composition_elements,reference_sheet,updated_date';
@@ -13,8 +15,43 @@ const summary=row=>({
   saved:array(row.reference_sheet?.extracted_elements).length,
   pending:array(row.reference_sheet?.pending_elements).length,
   boards:array(row.reference_sheet?.extracted_elements).filter(x=>x?.board?.url&&x.board.url===x.image_url).length,
+  groups:array(row.reference_sheet?.reference_groups).filter(g=>g.source===row.images?.[0]).length,
   zones:array(row.reference_sheet?.zone_shots).length
 });
+
+// Replace only the current master sequence. Keep other camera setups and all reference cards.
+function masterGroups(sheet,source,requested,confirmed){
+  if(!source)fail('A master image is required');
+  const groups=array(sheet.reference_groups);
+  const other=groups.filter(g=>g.source!==source||g.wall);
+  const previous=new Map(groups.filter(g=>g.source===source&&!g.wall).map(g=>[g.id,g]));
+  const inventory=new Map(array(sheet.extracted_elements).map(row=>[row.id,row]));
+  const result=requested.map(change=>{
+    const prior=previous.get(change.id);
+    if(change.id&&!prior)fail('Unknown or repeated master group');
+    if(!change.name.trim()||!change.members.length)fail('A named group with references is required');
+    if(prior)previous.delete(change.id);
+    const group={...prior,id:prior?.id||randomUUID(),source,name:change.name.trim(),
+      notes:change.notes??prior?.notes??'',ids:[],boxes:{},views:{},directions:{},splits:{}};
+    for(const member of change.members){
+      const key=member.id,row=inventory.get(key);
+      if(!row?.image_url||group.ids.includes(key)||Object.hasOwn(Object.prototype,key))fail('Unknown or repeated reference');
+      group.ids.push(key);
+      for(const [prop,field] of [['boxes','boxes'],['views','views'],['directions','direction'],['splits','split']]){
+        const value=member[field]??prior?.[prop]?.[key];
+        if(value!==undefined)group[prop][key]=value;
+      }
+      if(group.boxes[key]?.some(box=>!validBox(box))||!boxesFor(group,row).length)fail('Invalid or missing placement box');
+      const views=group.views[key];
+      const available=viewCells(row,group.splits[key]).map(cell=>cell.key);
+      if(views&&(!views.length||new Set(views).size!==views.length||views.some(v=>!available.includes(v))||
+        (views.includes('full')&&views.length!==1)))fail('Invalid reference views');
+    }
+    return group;
+  });
+  if(previous.size&&!confirmed)fail('Removing groups requires confirmation');
+  return [...other,...result];
+}
 
 export function setProjects(ctx,{checked,quoteFilter,safeImageUrl}) {
   const {db,user,projectUrl}=ctx;
@@ -110,12 +147,15 @@ export function setProjects(ctx,{checked,quoteFilter,safeImageUrl}) {
       patch.composition_elements=composition;
       sheet.composition_elements=composition;
     }
+    if(f.reference_groups){
+      sheet.reference_groups=masterGroups(sheet,images[0],f.reference_groups,a.confirm_removals);
+    }
     for(const variant of f.variants||[]){
       const key=variant.view;
       sheet.view_variants={...sheet.view_variants,[key]:{...sheet.view_variants?.[key],[variant.time]:variant.url?media(variant.url):null}};
     }
     if(!a.confirm_removals&&[...f.views||[],...f.variants||[]].some(x=>!x.url))fail('Clearing images requires confirmation');
-    if(!old||f.views||f.items||f.variants||old.reference_sheet){
+    if(!old||f.views||f.items||f.variants||f.reference_groups||old.reference_sheet){
       patch.reference_sheet={...sheet,version:sheet.version??1,name:patch.name??old?.name,
         description:patch.description??old?.description??'',updated_at:patch.updated_date};
     }

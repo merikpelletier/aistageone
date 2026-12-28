@@ -1262,3 +1262,33 @@ test('MIM connector previews alternate durations without storing takes, validate
   assert.deepEqual(row.chapters, before.chapters);
   assert.equal(JSON.stringify(row).includes('trials'), false);
 });
+
+test('Décors master group order, shared plates, boxes, validation and revision protection',async()=>{
+  const {call,media}=setFixture();
+  const source=media+'hero.jpg';
+  const items=['left','right'].map(id=>({section:'extracted_elements',id,fields:{
+    name:id,source_image_url:source,bbox:[10,10,80,90],board:{url:media+'door.jpg',crop:media+id+'.png'}
+  }}));
+  const {summary:{id,updated_date}}=await call('create_set_project',{fields:{name:'salon',views:[{slot:0,url:source}],items}});
+  const save=(reference_groups,expected_updated_date=updated_date)=>call('update_set_project',{id,expected_updated_date,fields:{reference_groups}});
+  const doors={name:'Portes',members:[{id:'left',views:['front'],direction:'wood'},{id:'right',boxes:[[880,120,960,820]]}]};
+  for(const member of [{id:'missing'},{id:'left',boxes:[[1,2,0,4]]},{id:'left',views:['pattern']},{id:'left',views:['full','front']}]){
+    await assert.rejects(save([{...doors,members:[member]}]),/reference|placement/);
+  }
+  await assert.rejects(save([{...doors,members:[{id:'left'},{id:'left'}]}]),/repeated/);
+  await assert.rejects(save([doors],'stale'),/changed/);
+  const result=await save([doors]);
+  assert.equal(result.summary.groups,1);
+  const {data:[group]}=await call('get_set_project',{id,section:'reference_groups'});
+  assert.deepEqual(group.ids,['left','right']);
+  assert.deepEqual(group.boxes.right,[[880,120,960,820]]);
+  assert.equal(group.source,source);
+  const stamp=result.summary.updated_date;
+  await assert.rejects(save([],stamp),/confirmation/);
+  await assert.rejects(save([{...doors,id:'other'}],stamp),/Unknown/);
+  await save([{id:group.id,name:'Bois',members:[{id:'left'},{id:'right'}]}],stamp);
+  const {data}=await call('get_set_project',{id});
+  assert.deepEqual(data.reference_sheet.reference_groups,[{...group,name:'Bois'}]);
+  assert.equal(data.reference_sheet.extracted_elements.length,2);
+  assert.equal(data.images[0],source);
+});
