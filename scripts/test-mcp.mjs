@@ -1292,3 +1292,114 @@ test('Décors master group order, shared plates, boxes, validation and revision 
   assert.equal(data.reference_sheet.extracted_elements.length,2);
   assert.equal(data.images[0],source);
 });
+
+test('Décors: wall layers, shared materials, copying between references, history and inspection',async()=>{
+  const {call,media}=setFixture();
+  const hero=media+'hero.png',board=media+'sheet.png';
+  const items=['one','two'].map((id,i)=>({section:'extracted_elements',id,fields:{name:id,source_image_url:hero,
+    bbox:[50+i*400,100,300+i*400,800],image_url:media+id+'.png',continuity:true,
+    ...(i?{}:{board:{url:board,crop:media+'crop.png',type:'object',views:['front','three']}})}}));
+  const {summary:{id}}=await call('create_set_project',{fields:{name:'salon',views:[{slot:0,url:hero}],items}});
+  const read=async()=> (await call('get_set_project',{id})).data;
+  const save=async fields=>call('update_set_project',{id,expected_updated_date:(await read()).updated_date,fields});
+  await assert.rejects(save({geometry:{height:200,door:210}}),/geometry/);
+  await assert.rejects(save({materials:[{surface:'walls',view:'shared',id:'absent'}]}),/material/);
+  await assert.rejects(save({copy_references:[{source_project:'forbidden',target_id:'two',source_id:'one'}]}),/accessible/);
+  const layers=[{id:'one',boxes:[[1,20,400,700]]},{id:'other',copy_of:'one',boxes:[[500,50,900,700]]},
+    {id:'free',kind:'empty',boxes:[[404,30,490,600]]}];
+  const wall={wall:'Left',base:'blank',stage:'architecture',layers,description:'Doors',layout:[{key:'ref:one',layer:'wall'}]};
+  await assert.rejects(save({walls:[{...wall,layers:[{id:'unknown',boxes:[[1,2,4,5]]}]}]}),/reference/);
+  await save({geometry:{height:300,door:215},materials:[{surface:'woodwork',view:'shared',id:'one'}],
+    walls:[wall],copy_references:[{source_id:'one',target_id:'two'}],
+    reference_groups:[{name:'Doors',members:[{id:'one',views:['full']},{id:'two'}]}]});
+  const data=await read(),s=data.reference_sheet;
+  assert.equal(s.extracted_elements[1].image_url,board);
+  assert.equal(s.extracted_elements[1].board.crop,media+'two.png');
+  assert.equal(s.extracted_elements[1].variants[0].image_url,media+'two.png');
+  assert.equal(s.view_variants.Left.construction.architecture.copies.other.source,'one');
+  const prepare=args=>call('prepare_set_operation',{id,expected_updated_date:data.updated_date,...args});
+  const audit=await prepare({action:'inspect'});
+  assert.equal(audit.groups[0].references,1);
+  assert.equal(audit.materials[0].url,board);
+  assert.deepEqual(audit.unassigned,[]);
+  const design=await prepare({action:'board',item_id:'one',views:['front']});
+  assert.doesNotMatch(design.input.prompt,/rear elevation/);
+  assert.deepEqual(design.set_references.urls,[media+'crop.png',hero]);
+  await assert.rejects(prepare({action:'night',source:media+'unlinked.png'}),/not in this set/);
+  await assert.rejects(prepare({action:'inspect',expected_updated_date:'stale'}),/changed/);
+  await assert.rejects(save({walls:[{...wall,layers:[]}]}),/confirmation/);
+  await save({accept_pass:{view:'Left',stage:'architecture',kind:'wall',base:hero,url:media+'left.jpg'}});
+  await save({accept_pass:{view:'Hero',kind:'group',group_id:s.reference_groups[0].id,base:hero,url:media+'after.jpg'}});
+  const after=await read();
+  assert.equal(after.images[3],media+'left.jpg');
+  assert.equal(after.reference_sheet.master_passes[0].base,hero);
+  assert.equal(after.reference_sheet.reference_groups[0].source,after.images[0]);
+  assert.equal(after.reference_sheet.extracted_elements[1].source_image_url,after.images[0]);
+  await save({copy_references:[{target_id:'two',variant_url:media+'two.png'}]});
+  assert.equal((await read()).reference_sheet.extracted_elements[1].image_url,media+'two.png');
+});
+
+test('Décors previews render real PNGs in isolated storage with no paid calls or project mutation',async()=>{
+  const {createCanvas,loadImage}=await import('@napi-rs/canvas');
+  const {call,ctx,media}=setFixture();
+  const files=new Map();
+  const bucket={
+    async download(key){return {data:new Blob([files.get(key)])};},
+    async upload(key,bytes){files.set(key,bytes);return {};},
+    getPublicUrl(key){return {data:{publicUrl:ctx.projectUrl+'/storage/v1/object/public/media/'+key}};}
+  };
+  ctx.db.storage={from:()=>bucket};
+  const image=createCanvas(160,90),c=image.getContext('2d');
+  for(const name of ['red','blue']){
+    c.fillStyle=name;c.fillRect(0,0,160,90);files.set('u/'+name+'.png',await image.encode('png'));
+  }
+  const source=media+'red.png',url=media+'blue.png',box=[0,0,500,1000];
+  const {summary:{id,updated_date}}=await call('create_set_project',{fields:{
+    name:'salon',views:[{slot:0,url:source}],
+    items:[{id:'chair',section:'extracted_elements',fields:{name:'chair',bbox:box,source_image_url:source,image_url:url}}],
+    reference_groups:[{name:'Furniture',members:[{id:'chair'}]}],
+    walls:[{wall:'Right',stage:'furniture',layers:[{id:'chair',boxes:[box]}]}]
+  }});
+  const {data:before}=await call('get_set_project',{id});
+  const run=(action,extra={})=>call('prepare_set_operation',{id,expected_updated_date:updated_date,action,...extra});
+  const get=url=>loadImage(files.get(url.split('/media/')[1]));
+  const group_id=before.reference_sheet.reference_groups[0].id;
+  const master=await run('master_pass',{group_id});
+  assert.equal(master.input.reference_image_urls.length,2);
+  assert.ok((await get(master.map)).width);
+  const wall=await run('wall_pass',{view:'Right',stage:'furniture'});
+  assert.equal((await get(wall.mockup)).width,1920);
+  const cropped=await run('crop',{item_id:'chair'});
+  assert.equal((await get(cropped.url)).width,80);
+  const local=await run('local',{result:url,group_id});
+  c.drawImage(await get(local.url),0,0);
+  assert.equal(c.getImageData(4,4,1,1).data[2],255);
+  assert.equal(c.getImageData(110,4,1,1).data[0],255);
+  const graded=await run('color',{settings:{contrast:10,match:15}});
+  assert.equal((await get(graded.url)).height,90);
+  assert.deepEqual((await call('get_set_project',{id})).data,before);
+});
+
+test('Inventory preparation reads Studio pricing and explicit approval gates vision',async()=>{
+  const {call,ctx,media}=setFixture();
+  const {summary:{id,updated_date}}=await call('create_set_project',{fields:{name:'salon',views:[{slot:0,url:media+'room.png'}]}});
+  const from=ctx.db.from;
+  ctx.db.from=name=>name==='tool_pricing'?{
+    select(){return this;},eq(){return this;},order(){return this;},limit(){return this;},maybeSingle(){return {data:{token_cost:3}};}
+  }:from.call(ctx.db,name);
+  let calls=0;
+  ctx.db.functions={invoke:async(name,{body})=>{
+    calls++;assert.equal(name,'invoke-llm');assert.deepEqual(body.file_urls,[media+'room.png']);
+    return {data:{objects:[{name:'door',bbox:[5,6,100,200]}]}};
+  }};
+  const input={id,expected_updated_date:updated_date};
+  const q=await call('prepare_set_operation',{...input,action:'inventory'});
+  assert.equal(q.credits,3);
+  const args={...input,request_id:crypto.randomUUID(),max_credits:3};
+  await assert.rejects(call('analyze_set_inventory',args),/confirmed/);
+  await assert.rejects(call('analyze_set_inventory',{...args,confirmed:true,max_credits:2}),/price changed/);
+  assert.equal(calls,0);
+  const review=await call('analyze_set_inventory',{...args,confirmed:true});
+  assert.equal(review.items[0].name,'door');
+  assert.equal(calls,1);
+});

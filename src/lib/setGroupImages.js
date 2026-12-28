@@ -39,7 +39,8 @@ function badge(ctx,label,x,y,size){
   return width;
 }
 
-export async function placementImage(source,zones){
+const browserCanvas={surface,decode,png};
+export async function placementImage(source,zones,{surface,decode,png}=browserCanvas){
   const img=await decode(source);
   const scale=Math.min(4096/Math.max(img.width,img.height),Math.max(1,2048/img.width));
   const w=Math.round(img.width*scale),h=Math.round(img.height*scale);
@@ -71,7 +72,7 @@ export async function placementImage(source,zones){
   return png(ctx);
 }
 
-export async function referenceImage(zones,signal,annotated=true){
+export async function referenceImage(zones,signal,annotated=true,{surface,decode,png}=browserCanvas){
   const columns=Math.ceil(Math.sqrt(zones.length*1.35));
   const cols=Math.min(zones.length,columns),rows=Math.ceil(zones.length/cols);
   const cell=Math.min(1024,Math.floor(4096/Math.max(cols,rows)));
@@ -102,7 +103,7 @@ export async function referenceImage(zones,signal,annotated=true){
 }
 
 // Optional hard boundary for a local pass. One lossless PNG at the original size.
-export async function localPass(base,result,boxes){
+export async function localPass(base,result,boxes,{surface,decode,png}=browserCanvas){
   const [before,after]=await Promise.all([decode(base),decode(result)]);
   const w=before.width,h=before.height;
   const ctx=surface(w,h);

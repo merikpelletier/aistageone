@@ -1,6 +1,10 @@
 import {isDeepStrictEqual} from 'node:util';
 import {randomUUID} from 'node:crypto';
 import {boxesFor,viewCells} from '../../src/lib/setGroups.js';
+import {configureSet,copyDesigns,acceptPass} from './setStudio.js';
+import {prepareOperation,allowedMedia,previewPath} from './setOperations.js';
+import {savedViews,updateWall} from '../../src/lib/setWalls.js';
+import {snapshot} from '../../src/lib/setObjectBoard.js';
 import {validBox} from '../../src/lib/setInventory.js';
 
 const columns='id,name,description,tags,images,composition_elements,reference_sheet,updated_date';
@@ -86,19 +90,38 @@ export function setProjects(ctx,{checked,quoteFilter,safeImageUrl}) {
     return {...result,offset,json_chunk:chunk,next_offset:offset+chunk.length<data.length?offset+chunk.length:null};
   }
   const media=url=>safeImageUrl(url,projectUrl);
-  async function generationRefs(a){
+  async function current(a){
     const row=await load(a.id);
-    const sheet=row.reference_sheet||{};
-    const allowed=new Set([...array(row.images),...array(row.composition_elements).map(x=>x.image_url),
-      ...[...array(sheet.extracted_elements),...array(sheet.pending_elements)].flatMap(x=>[x.image_url,x.source_image_url,x.board?.crop,x.board?.url]),
-      ...[...array(sheet.zone_shots),...Object.values(sheet.view_variants||{})].flatMap(x=>[x?.day,x?.night])]);
-    return a.urls.map(url=>allowed.has(url)?media(url):fail('Image not in this set'));
+    if(a.expected_updated_date!==undefined&&row.updated_date!==a.expected_updated_date)fail('Set changed. Read it again before preparing.');
+    return row;
+  }
+  async function prepare(a,includeExisting=false){
+    const row=await current(a);
+    const result=await prepareOperation(row,a,ctx,media);
+    if(a.action==='inventory'){
+      const price=checked(await db.from('tool_pricing').select('token_cost').eq('tool_id','ai_text')
+        .eq('is_active',true).order('updated_date',{ascending:false}).limit(1).maybeSingle());
+      if(price?.token_cost==null||!Number.isFinite(+price.token_cost)||+price.token_cost<0)fail('Inventory quote unavailable');
+      result.credits=+price.token_cost;
+      if(includeExisting)result.existing=[...array(row.reference_sheet?.extracted_elements),...array(row.reference_sheet?.pending_elements)];
+    }
+    return result;
+  }
+  async function generationRefs(a){
+    const row=await current(a);
+    const allowed=allowedMedia(row);
+    return a.urls.map(url=>{
+      const checked=media(url);
+      if(!allowed.has(url)&&!previewPath(checked,user.id,row.id))fail('Image not in this set');
+      return checked;
+    });
   }
   async function save(a){
     const old=a.id?await load(a.id):null;
     if(old&&(!a.expected_updated_date||a.expected_updated_date!==old.updated_date))fail('Set changed. Read it again before saving.');
     const f=a.fields;
     if(!Object.keys(f).length)fail('Empty change');
+    if(f.accept_pass&&(!old||Object.keys(f).length!==1))fail('Accept a pass separately');
     const patch={updated_date:new Date().toISOString()};
     if(!old||f.name!==undefined){
       if(!f.name?.trim())fail('Set name required');
@@ -107,6 +130,10 @@ export function setProjects(ctx,{checked,quoteFilter,safeImageUrl}) {
     for(const key of ['tags','description'])if(Object.hasOwn(f,key))patch[key]=f[key];
     const sheet={...old?.reference_sheet};
     const images=[...array(old?.images)];
+    if(f.accept_pass){
+      patch.images=acceptPass(sheet,images,f.accept_pass,media,patch.updated_date);
+      sheet.views=savedViews(patch.images);
+    }
     for(const view of f.views||[]){
       if(!Number.isInteger(view.slot))fail('Invalid slot');
       images[view.slot]=view.url?media(view.url):null;
@@ -130,10 +157,14 @@ export function setProjects(ctx,{checked,quoteFilter,safeImageUrl}) {
         const item={...prior,...fields,id};
         for(const key of ['image_url','source_image_url','day','night'])if(Object.hasOwn(fields,key))item[key]=media(fields[key]);
         if(fields.board){
+          if(fields.board.views&&(!fields.board.views.length||new Set(fields.board.views).size!==fields.board.views.length))fail('Invalid sheet views');
           item.board={...fields.board,url:media(fields.board.url),crop:media(fields.board.crop)};
           item.image_url=item.board.url;
           item.replacement=true;
         }else if(fields.image_url&&fields.image_url!==prior?.image_url)delete item.board;
+        if(section==='extracted_elements'&&prior?.image_url&&prior.image_url!==item.image_url){
+          item.variants=[snapshot(prior),...array(prior.variants).filter(v=>v.image_url!==item.image_url&&v.image_url!==prior.image_url)];
+        }
         if(fields.bbox&&!validBox(fields.bbox))fail('Invalid frame');
         if(section==='extracted_elements'&&(!item.name?.trim()||!item.image_url))fail('Saved reference requires a name and image');
         if(section==='pending_elements'&&(!item.bbox||item.included===undefined))item.included=false;
@@ -147,15 +178,17 @@ export function setProjects(ctx,{checked,quoteFilter,safeImageUrl}) {
       patch.composition_elements=composition;
       sheet.composition_elements=composition;
     }
+    if(f.copy_references)await copyDesigns(sheet,f.copy_references,load,a.id);
+    configureSet(sheet,composition,images,f,media,a.confirm_removals);
     if(f.reference_groups){
       sheet.reference_groups=masterGroups(sheet,images[0],f.reference_groups,a.confirm_removals);
     }
     for(const variant of f.variants||[]){
       const key=variant.view;
-      sheet.view_variants={...sheet.view_variants,[key]:{...sheet.view_variants?.[key],[variant.time]:variant.url?media(variant.url):null}};
+      sheet.view_variants=updateWall(sheet.view_variants||{},key,variant.time,variant.url?media(variant.url):null,sheet.view_variants?.[key]?.[variant.time]);
     }
     if(!a.confirm_removals&&[...f.views||[],...f.variants||[]].some(x=>!x.url))fail('Clearing images requires confirmation');
-    if(!old||f.views||f.items||f.variants||f.reference_groups||old.reference_sheet){
+    if(!old||Object.keys(sheet).length||old.reference_sheet){
       patch.reference_sheet={...sheet,version:sheet.version??1,name:patch.name??old?.name,
         description:patch.description??old?.description??'',updated_at:patch.updated_date};
     }
@@ -169,5 +202,5 @@ export function setProjects(ctx,{checked,quoteFilter,safeImageUrl}) {
     }
     return {verified:true,summary:summary(result)};
   }
-  return {list,get,save,generationRefs};
+  return {list,get,save,generationRefs,prepare};
 }

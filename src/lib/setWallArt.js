@@ -102,14 +102,19 @@ export function artSpec(row,group){
     threshold:texture?0:settings.threshold??(cell.key==='full'?0:185)};
 }
 
-export async function loadArt({url,rect,threshold,trimPanel}){
+async function decode(url){
   const img=new Image();
   img.crossOrigin='anonymous';
   img.src=url;
   await img.decode();
+  return img;
+}
+
+export async function loadArt({url,rect,threshold,trimPanel},read=decode,create=()=>document.createElement('canvas')){
+  const img=await read(url);
   const [x,y,w,h]=rect.map((v,i)=>v*(i%2?img.height:img.width));
   const pad=rect[2]===1?0:Math.floor(Math.min(w,h)*.012);
-  const canvas=document.createElement('canvas');
+  const canvas=create();
   const scale=Math.min(1,1280/Math.max(w,h));
   canvas.width=Math.max(1,Math.round((w-2*pad)*scale));
   canvas.height=Math.max(1,Math.round((h-2*pad)*scale));
