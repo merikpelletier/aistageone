@@ -47,6 +47,7 @@ function captureControls() {
     .map(({ element, key, path }) => {
       const type = (element.type || '').toLowerCase();
       const record = { key, path, tag: element.tagName, type };
+      if (element.hasAttribute('data-refresh-key')) record.exactKey = true;
       if (element.isContentEditable) {
         record.content = element.textContent || '';
       } else if (type === 'checkbox' || type === 'radio') {
@@ -134,6 +135,7 @@ export function restoreStudioDomSnapshot(domSnapshot) {
   if (!domSnapshot || typeof document === 'undefined') return () => {};
 
   const userTouched = new Set();
+  const restoredKeys = new Set();
   const userScrolled = new Set();
   let restoring = false;
   let restoringScroll = false;
@@ -165,8 +167,15 @@ export function restoreStudioDomSnapshot(domSnapshot) {
 
     restoring = true;
     for (const saved of domSnapshot.controls || []) {
-      const element = byKey.get(saved.key) || byPath.get(saved.path);
+      // Explicit keys identify a particular record. A reused DOM position
+      // must never transfer data into or out of a different record.
+      const exact = byKey.get(saved.key);
+      const element = exact || (!saved.exactKey && byPath.get(saved.path));
       if (!element || !isRestorableControl(element) || userTouched.has(saved.key)) continue;
+      if (saved.exactKey || element.hasAttribute('data-refresh-key')) {
+        if (!exact || element.readOnly || restoredKeys.has(saved.key)) continue;
+        restoredKeys.add(saved.key);
+      }
 
       if (saved.content !== undefined) {
         if (element.textContent !== saved.content) {

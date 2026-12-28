@@ -52,6 +52,7 @@ export default function ScenoramaWriting({ project, setProject, chapter, onChapt
   }, [chapter.id, reading]);
   const cast = project.characters.filter(role => role.name?.trim());
   const text = chapter.source_excerpt || '';
+  const refreshKey = JSON.stringify(['scenorama-writing', project.id, project.updated_date, chapter.id]);
   const dialogue = label('dialogue', 'Dialogue', 'Dialogue');
   const existing = !text && fromPlans(chapter, cast, dialogue);
   const wordCount = text.match(/\S+/g)?.length || 0;
@@ -161,7 +162,8 @@ export default function ScenoramaWriting({ project, setProject, chapter, onChapt
           </button>}
         </div>}
         <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-black">
-          <input className="w-44 min-w-0 flex-1 border-b border-black/20 bg-transparent p-1 text-lg font-bold"
+          <input key={chapter.id} data-refresh-key={refreshKey + ':title'}
+            className="w-44 min-w-0 flex-1 border-b border-black/20 bg-transparent p-1 text-lg font-bold"
             aria-label={label('title', 'Titre du chapitre', 'Chapter title')} value={chapter.title} readOnly={reading || saving}
             onChange={event => change({ title: event.target.value })} />
           <span className="text-sm font-semibold">{wordCount} {wordCount === 1 ? label('word', 'mot', 'word') : label('words', 'mots', 'words')}</span>
@@ -169,6 +171,7 @@ export default function ScenoramaWriting({ project, setProject, chapter, onChapt
         {reading ? <div key={chapter.id} className={paper + ' h-[65dvh] overflow-y-auto'}>
           <Reading cast={cast} dialogue={dialogue} text={text} />
         </div> : <textarea key={chapter.id} ref={input} className={paper + ' block h-[62dvh] min-h-80 resize-y outline-[#168983]'}
+          data-refresh-key={refreshKey + ':script'}
           value={text} readOnly={saving} spellCheck aria-label={label('script', 'Scénario du chapitre', 'Chapter script')}
           placeholder={label('start', 'Écrivez librement ou choisissez un personnage pour commencer une réplique.', 'Write freely or select a character to start a line.')}
           onChange={event => change({ source_excerpt: event.target.value })} />}
