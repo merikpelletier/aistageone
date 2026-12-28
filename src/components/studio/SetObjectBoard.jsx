@@ -5,7 +5,7 @@ import {base44} from '@/api/base44Client';
 import {useStudioTranslation} from '@/lib/useStudioTranslation';
 import {useAiPriceQuote} from '@/hooks/useAiPriceQuote';
 import SetLookFields,{lookLabels} from './SetLookFields';
-import {designInput,profileOf} from '@/lib/setObjectBoard';
+import {boardViews,designInput,profileOf} from '@/lib/setObjectBoard';
 
 const primary='flex min-h-11 items-center justify-center gap-2 rounded bg-[#23c7be] px-4 py-2 text-sm font-bold text-black disabled:opacity-50';
 
@@ -37,7 +37,11 @@ function BoardDialog({item,source,prepareCrop,onBoard,matches,adjust,close,t,pre
   const [visual,setVisual]=useState('');
   const [appearance,setAppearance]=useState('');
   const texture=profile.type==='texture';
-  const input=designInput(item,notes,profile,look,visual,adjust);
+  const [views,setViews]=useState(()=>{
+    const saved=boardViews.filter(id=>item.board?.views?.includes(id));
+    return saved.length?saved:boardViews;
+  });
+  const input=designInput(item,notes,profile,look,visual,adjust,views);
   const changed=JSON.stringify(profile)!==JSON.stringify(profileOf(item));
   const share=matches>1&&<label className="flex items-center gap-2 text-sm">
     <input type="checkbox" className="h-4 w-4 accent-teal-400" disabled={busy} checked={all} onChange={e=>setAll(e.target.checked)}/>
@@ -76,7 +80,7 @@ function BoardDialog({item,source,prepareCrop,onBoard,matches,adjust,close,t,pre
       const labels=lookLabels(t);
       const edits=Object.entries(look).filter(([,v])=>v.trim()).map(([k,v])=>labels[k]+' — '+v.trim());
       setAppearance(edits.join(', ')||item.appearance||'');
-      setResult({url,crop,notes,type:profile.type});
+      setResult({url,crop,notes,type:profile.type,...(!texture && {views:adjust?item.board?.views:views})});
       dialog.current.scrollTop=0;
     }catch(e){
       setError(e.message||t('error','La génération a échoué.','Generation failed.'));
@@ -136,10 +140,20 @@ function BoardDialog({item,source,prepareCrop,onBoard,matches,adjust,close,t,pre
         </React.Fragment>:<React.Fragment>
           <SetLookFields {...{t,profile,setProfile,adjust,look,setLook,visual,setVisual,upload,busy}}/>
           {!texture&&!adjust&&<>
-          <p className="text-sm">{t('info','Une seule image sur fond neutre. Les faces cachées seront interprétées.','One image on a neutral background. Hidden sides will be inferred.')}</p>
+          <p className="text-sm">{t('selectViews','Coche les vues à générer sur une seule planche. Garde au moins une vue.','Select the views for one sheet. Keep at least one view selected.')}</p>
           <div className="grid grid-cols-3 gap-1 overflow-hidden rounded bg-black/30 p-1 text-center text-xs">
-            {[t('front','Face','Front'),t('left','Profil gauche','Left side'),t('rear','Dos','Back'),t('right','Profil droit','Right side'),t('three','Trois quarts','Three-quarter'),t('macro','Détail de finition','Finish detail')].map(label=>
-              <span key={label} className="flex min-h-14 items-center justify-center bg-white/10 p-1">{label}</span>)}
+            {boardViews.map(id=>{
+              const checked=views.includes(id);
+              const labels={
+                front:t('front','Face','Front'),left:t('left','Profil gauche','Left side'),rear:t('rear','Dos','Back'),
+                right:t('right','Profil droit','Right side'),three:t('three','Trois quarts','Three-quarter'),macro:t('macro','Détail de finition','Finish detail')
+              };
+              return <label key={id} className={'flex min-h-14 cursor-pointer flex-col items-center justify-center gap-2 border p-1 sm:flex-row '+(checked?'border-teal-300/50 bg-teal-400/10':'border-transparent bg-white/5 text-white/65')}>
+                <input type="checkbox" className="h-4 w-4 shrink-0 accent-teal-400" checked={checked} disabled={busy||(checked&&views.length===1)}
+                  onChange={()=>setViews(current=>boardViews.filter(key=>key===id?!current.includes(key):current.includes(key)))}/>
+                {labels[id]}
+              </label>;
+            })}
           </div>
           </>}
           {share}

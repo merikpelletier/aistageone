@@ -89,3 +89,23 @@ test('Shared edits are opt-in, preserve local crops and support switching back',
   assert.equal(restored.variants[0].image_url,'new');
   assert.equal(restored.board.crop,'right');
 });
+
+test('Object sheet requests exactly the selected views in all 63 non-empty combinations',()=>{
+  const angles={front:'front elevation',left:'left profile',rear:'rear elevation',right:'right profile',three:'three-quarter',macro:'macro'};
+  for(let mask=1;mask<64;mask++){
+    const ids=Object.keys(angles).filter((_,i)=>mask & (1<<i));
+    const input=designInput(chair,'',profileOf(chair),{},'',false,ids);
+    assert.equal(input.resolution,'2K');
+    assert.equal(input.aspect_ratio,'3:2');
+    for(const [key,text] of Object.entries(angles))assert.equal(input.prompt.includes(text),ids.includes(key));
+    if(mask!==63)assert.doesNotMatch(input.prompt,/six equal cells|First five views/);
+  }
+  assert.throws(()=>boardInput(chair,'',true,[]));
+});
+test('Selection applies to new object sheets only',()=>{
+  assert.doesNotMatch(designInput(chair,'',profileOf(chair),{colors:'blue'},'sample',false,['front']).prompt,/rear elevation/);
+  for(const [profile,adjust] of [[{type:'texture'},false],[profileOf(chair),true]]){
+    const args=[chair,'',profile,{},'',adjust];
+    assert.deepEqual(designInput(...args,['front']),designInput(...args));
+  }
+});
