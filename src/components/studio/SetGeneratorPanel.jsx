@@ -1,3 +1,4 @@
+import VaultPickerModal from './VaultPickerModal';
 import SetColorDialog from './SetColorDialog';
 import {wallCropRect,cropConstruction} from '@/lib/setWallCrop';
 import {elevation,validGeometry,edgeInstruction,compositeEdges} from '@/lib/setGeometry';
@@ -58,7 +59,7 @@ const EditableImage = ({ editing, label, url, box, onStart, onMove, onEnd, onCan
   </div>
 );
 
-export default function SetGeneratorPanel({ onMasterColor,savedProject,onSaveView,builderLabel,children,geometry={}, materialsFor=()=>[], materialBusy, onBuildWall, library, onBusy, onLayoutChange, saving, inventoryFor=()=>({guides:[],continuity:''}), name, description, setDescription, images, setImages, viewVariants = {}, setViewVariants, onDownload, onVault, onRemove, compositionElements = [] }) {
+export default function SetGeneratorPanel({ userEmail,onReplaceView,replaceBusy,saveFirst,onMasterColor,savedProject,onSaveView,builderLabel,children,geometry={}, materialsFor=()=>[], materialBusy, onBuildWall, library, onBusy, onLayoutChange, saving, inventoryFor=()=>({guides:[],continuity:''}), name, description, setDescription, images, setImages, viewVariants = {}, setViewVariants, onDownload, onVault, onRemove, compositionElements = [] }) {
   const t = useStudioTranslation();
   const tx=(key,fr,en)=>t('setdesigner.walls.'+key,{fr,en});
   const [mode, setMode] = useState(images?.filter(Boolean).length ? 'reference' : 'scratch');
@@ -80,6 +81,8 @@ export default function SetGeneratorPanel({ onMasterColor,savedProject,onSaveVie
   const [reviews,setReviews]=useState([]);
   const editPreview=reviews[0];
   const setEditPreview=entry=>setReviews(current=>entry?[...current,entry]:current.slice(1));
+  const fileInputs=React.useRef({});
+  const [vaultTarget,setVaultTarget]=useState(null);
   const [activeTimes, setActiveTimes] = useState({});
   const timeFor = label => activeTimes[label] || 'day';
   const viewUrl = (label, index) => {
@@ -364,7 +367,52 @@ export default function SetGeneratorPanel({ onMasterColor,savedProject,onSaveVie
     toast.success(t("setdesigner.generator.status.adjustment_applied","Adjustment applied to the view. Save your set to keep this change."));
   };
 
-  const acceptEdit=()=>{
+  const previewReplacement=async (target,file,vaultUrl)=>{
+    setVaultTarget(null);
+    if(!file&&!vaultUrl)return;
+    setGenerating('import');
+    const local=file?URL.createObjectURL(file):null;
+    try{
+      if(file?.type&&!file.type.startsWith('image/'))throw Error();
+      const after=local||vaultUrl;
+      if(after===target.before){
+        toast.error(tx('sameImage','Cette image est déjà utilisée pour cette vue.','This image is already in use for this view.'));
+        return;
+      }
+      await loadImage(after);
+      setEditPreview({...target,after,file,replacement:true});
+    }catch{
+      if(local)URL.revokeObjectURL(local);
+      toast.error(tx('invalidImage','Impossible de lire cette image.','Unable to read this image.'));
+    }finally{setGenerating('');}
+  };
+  React.useEffect(()=>{
+    const local=editPreview?.file&&editPreview.after;
+    return ()=>{if(local)URL.revokeObjectURL(local);};
+  },[editPreview]);
+
+  const acceptEdit=async()=>{
+    if(editPreview.replacement){
+      const {label,index,time,before,file}=editPreview;
+      if(viewUrl(label,index)!==before||timeFor(label)!==time){
+        toast.error(tx('staleView','La vue a changé. Aperçu abandonné.','The view changed. Preview discarded.'));
+        setEditPreview(null);
+        return;
+      }
+      setGenerating('import');
+      try{
+        const after=file?(await base44.integrations.Core.UploadFile({file,saveToVault:false})).file_url:editPreview.after;
+        if(!after)throw Error();
+        if(file)await loadImage(after);
+        if(await onReplaceView({label,index,time,before,after})){
+          clearRegion(label);
+          setEditPreview(null);
+        }
+      }catch{
+        toast.error(tx('importFailed','Échec de l’importation. Réessaie.','Image import failed. Try again.'));
+      }finally{setGenerating('');}
+      return;
+    }
     applyEdit(editPreview);
     setEditPreview(null);
   };
@@ -605,6 +653,7 @@ export default function SetGeneratorPanel({ onMasterColor,savedProject,onSaveVie
             const title=wallName(label,t);
             const night=timeFor(label)==='night';
             const previous=viewVariants[label]?.previous||[];
+            const target={label,index,time:timeFor(label),before:url};
             return <article key={label} className="min-w-0 space-y-3 rounded-lg border border-white/15 bg-black/20 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-base font-semibold text-teal-200">{title}</h4>
@@ -615,6 +664,23 @@ export default function SetGeneratorPanel({ onMasterColor,savedProject,onSaveVie
                 ?edgeEditor(label,index,false,colorTools(label,index,'day',url))
                 :<div className="flex flex-wrap gap-2">{colorTools(label,index,timeFor(label),url)}</div>)}
               {url&&<div className="flex flex-wrap items-center gap-3 text-xs text-white/80">
+                {onReplaceView&&<details className="rounded border border-teal-300/40 px-3 py-2 text-sm font-bold text-teal-200">
+                  <summary className="cursor-pointer">{tx('replace','Remplacer l’image','Replace image')}</summary>
+                  {saveFirst?<p className="mt-2 max-w-xs text-xs font-normal">{tx('saveFirst','Enregistre tes modifications avant de remplacer une image.','Save your changes before replacing an image.')}</p>:
+                  <div className="mt-2 flex flex-wrap gap-3">
+                    <button type="button" className="underline disabled:opacity-40" disabled={saving||!!generating||materialBusy||replaceBusy}
+                      onClick={()=>fileInputs.current[label]?.click()}>
+                      {tx('device','Cet appareil','This device')}
+                    </button>
+                    <input ref={element=>{fileInputs.current[label]=element;}} type="file" className="hidden" accept="image/*" onChange={event=>{
+                      const file=event.target.files?.[0];
+                      event.target.value='';
+                      if(file)previewReplacement(target,file);
+                    }}/>
+                    <button type="button" className="underline disabled:opacity-40" disabled={saving||!!generating||materialBusy||replaceBusy}
+                      onClick={()=>setVaultTarget(target)}>{tx('fromVault','Depuis la Voûte','From Vault')}</button>
+                  </div>}
+                </details>}
                 <a href={url} target="_blank" rel="noreferrer" className="text-teal-200 underline">{tx('open','Agrandir','Enlarge')}</a>
                 <button type="button" onClick={()=>onDownload(url,label+(night?'-night':''))}>{tx('download','Télécharger','Download')}</button>
                 <button type="button" onClick={()=>onVault(url)}>{tx('vault','Voûte','Vault')}</button>
@@ -657,7 +723,7 @@ export default function SetGeneratorPanel({ onMasterColor,savedProject,onSaveVie
                 {busy?tx('busy','Création…','Creating…'):day?tx('redoWhole','Régénérer le mur entier','Regenerate entire wall'):tx('make','Générer','Generate')} · {title}{cost(1)}
               </button>}
               {!!previous.length&&<details><summary className="cursor-pointer text-xs text-white/65">{tx('previous','Versions précédentes','Previous versions')} ({previous.length})</summary>
-                <div className="mt-2 flex gap-2 overflow-auto">{previous.map(entry=><div className="w-28 shrink-0" key={entry.url}><a href={entry.url} target="_blank" rel="noreferrer" className="w-28 shrink-0 text-xs">
+                <div className="mt-2 flex gap-2 overflow-auto">{previous.map(entry=><div className="w-28 shrink-0" key={entry.time+entry.url}><a href={entry.url} target="_blank" rel="noreferrer" className="w-28 shrink-0 text-xs">
                   <img className="aspect-video w-full object-contain" src={entry.url} loading="lazy" alt={title}/>{entry.time==='night'?tx('nightLabel','Nuit','Night'):tx('dayLabel','Jour','Day')}
                 </a>
                   {(index!==0||night)&&entry.time===timeFor(label)&&url&&entry.url!==url&&
@@ -671,18 +737,20 @@ export default function SetGeneratorPanel({ onMasterColor,savedProject,onSaveVie
           })}
         </div>
       </div>}
-      {editPreview && !generating && (
+      {vaultTarget&&<VaultPickerModal userEmail={userEmail} mediaType="image"
+        onClose={()=>setVaultTarget(null)} onSelect={url=>previewReplacement(vaultTarget,null,url)}/>}
+      {editPreview && (!generating||editPreview.replacement) && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-[210] flex items-center justify-center bg-black/90 p-4">
           <div className="max-h-[90vh] w-full max-w-5xl space-y-4 overflow-auto bg-[#17191d] p-5">
-            <h3 className="text-lg font-black text-white">{editPreview.crop?tx('cutReview','Vérifier la coupe','Review crop'):editPreview.whole?tx('wholeReview','Remplacer le mur entier ?','Replace the entire wall?'):tx('reviewLocal','Vérifier la retouche','Review edit')} · {wallName(editPreview.label,t)}</h3>
+            <h3 className="text-lg font-black text-white">{editPreview.replacement?tx('replace','Remplacer l’image','Replace image')+' · '+(editPreview.time==='night'?tx('nightLabel','Nuit','Night'):tx('dayLabel','Jour','Day')):editPreview.crop?tx('cutReview','Vérifier la coupe','Review crop'):editPreview.whole?tx('wholeReview','Remplacer le mur entier ?','Replace the entire wall?'):tx('reviewLocal','Vérifier la retouche','Review edit')} · {wallName(editPreview.label,t)}</h3>
             <div className="grid gap-3 md:grid-cols-2">
               <div><p className="mb-2 text-xs text-white/60">{t("setdesigner.generator.original","Original")}</p><img src={editPreview.before} alt="Unchanged original view" className="w-full" /></div>
               <div><p className="mb-2 text-xs text-white/60">{t("setdesigner.generator.preview","Adjusted preview")}</p><img src={editPreview.after} alt="Locally adjusted view" className="w-full" /></div>
             </div>
-            <p className="text-xs text-white/55">{editPreview.crop?tx('cropSize','Dimensions après la coupe','Cropped dimensions')+' · '+editPreview.crop.kept+' × '+editPreview.crop.keptHeight+' px':editPreview.whole?tx('wholeWarning','Cette version peut modifier tous les meubles. Le mur actuel reste en place jusqu’à ton accord.','This version can change all furniture. Your current wall stays in place until you accept.'):tx('editWarning','Seule la zone sélectionnée sera remplacée après acceptation.','Only the selected area will change after acceptance.')}</p>
+            <p className="text-xs text-white/55">{editPreview.replacement?tx('replaceHint','La version actuelle restera dans les versions précédentes.','The current image will remain in Previous versions.'):editPreview.crop?tx('cropSize','Dimensions après la coupe','Cropped dimensions')+' · '+editPreview.crop.kept+' × '+editPreview.crop.keptHeight+' px':editPreview.whole?tx('wholeWarning','Cette version peut modifier tous les meubles. Le mur actuel reste en place jusqu’à ton accord.','This version can change all furniture. Your current wall stays in place until you accept.'):tx('editWarning','Seule la zone sélectionnée sera remplacée après acceptation.','Only the selected area will change after acceptance.')}</p>
             <div className="flex flex-wrap justify-end gap-3">
-              <button type="button" onClick={() => setEditPreview(null)} className="border border-white/20 px-5 py-2 text-sm text-white">{tx('keepCurrent','Garder la version actuelle','Keep current version')}</button>
-              <button type="button" onClick={acceptEdit} className="bg-[#23c7be] px-5 py-2 text-sm font-black text-black">{tx('acceptView','Utiliser cette version','Use this version')}</button>
+              <button type="button" disabled={!!generating||saving} onClick={() => setEditPreview(null)} className="border border-white/20 px-5 py-2 text-sm text-white">{tx('keepCurrent','Garder la version actuelle','Keep current version')}</button>
+              <button type="button" disabled={!!generating||saving||replaceBusy} onClick={acceptEdit} className="bg-[#23c7be] px-5 py-2 text-sm font-black text-black">{editPreview.replacement?(generating||saving?tx('savingImage','Enregistrement…','Saving…'):tx('saveImage','Remplacer et enregistrer','Replace and save')):tx('acceptView','Utiliser cette version','Use this version')}</button>
             </div>
           </div>
         </div>

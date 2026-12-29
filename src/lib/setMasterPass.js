@@ -1,3 +1,4 @@
+import {updateWall} from './setWalls.js';
 import {passDelivery} from './setPassDelivery.js';
 export {deliverPass as runPass} from './setPassDelivery.js';
 import {validBox} from './setInventory.js';
@@ -33,7 +34,7 @@ export function masterRatio(w,h){
 export function nextMaster(images,sheet,pass){
   const source=images[0],url=pass.url;
   if(!source||pass.base!==source||!url||source===url||
-    !sheet||(pass.kind!=='color'&&!sheet.reference_groups?.some(g=>g.source===source&&g.id===pass.groupId)))return null;
+    !sheet||(pass.kind!=='color'&&pass.kind!=='replacement'&&!sheet.reference_groups?.some(g=>g.source===source&&g.id===pass.groupId)))return null;
   const follow=row=>row.source_image_url===source?{...row,source_image_url:url}:row;
   const variants={...sheet.view_variants};
   if(variants.Hero?.day===source)variants.Hero={...variants.Hero,day:url};
@@ -58,4 +59,22 @@ export function passChain(history,current){
     current=history[i].base;
   }
   return result;
+}
+
+// A manual correction targets the selected view, even when earlier slots are empty.
+export function replaceSetView(images,sheet,{label,index,time,before,after},name){
+  const slots={Hero:0,Reverse:2,Left:3,Right:4};
+  if(!Object.hasOwn(slots,label)||slots[label]!==index||!['day','night'].includes(time))return null;
+  const variants=sheet.view_variants||{};
+  const current=time==='night'?variants[label]?.night:images[index];
+  if(!current||current!==before||!after||after===before)return null;
+  const view_variants=updateWall(variants,label,time,after,before);
+  if(index===0&&time==='day'){
+    return nextMaster(images,{...sheet,view_variants},{
+      kind:'replacement',base:before,url:after,raw:after,name,at:new Date().toISOString()
+    });
+  }
+  const next=images.slice();
+  if(time==='day')next[index]=after;
+  return {images:next,sheet:{...sheet,view_variants}};
 }

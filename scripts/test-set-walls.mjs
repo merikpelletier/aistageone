@@ -31,3 +31,50 @@ test('The four labels use the bilingual dictionary',()=>{
   assert.deepEqual(labels.map(k=>wallName(k,(_,text)=>text.fr)),['Plan principal','Mur gauche','Mur droit','Contrechamp']);
   assert.deepEqual(labels.map(k=>wallName(k,(_,text)=>text.en)),['Main view','Left wall','Right wall','Reverse']);
 });
+
+import {replaceSetView} from '../src/lib/setMasterPass.js';
+import {confirmedViewHistory} from '../src/lib/setReferenceSave.js';
+
+for(const [label,index] of Object.entries({Hero:0,Left:3,Right:4,Reverse:2})){
+  for(const time of ['day','night']){
+    test('Replace only '+label+' '+time+' and preserve the set',()=>{
+      const images=['master',null,'reverse','left','right','detail'];
+      const sheet={
+        extracted_elements:[{id:'desk',source_image_url:'master',image_url:'board'}],
+        pending_elements:[{source_image_url:'master'}],
+        reference_groups:[{ids:['desk'],source:'master'}],
+        view_variants:{[label]:{day:images[index],night:'night',previous:[{url:'older',time}],construction:{base:'current'},layout:[]}},
+        master_passes:[{base:'original',url:'master'}]
+      };
+      const original=structuredClone({images,sheet});
+      const before=time==='day'?images[index]:'night';
+      const next=replaceSetView(images,sheet,{index,label,time,before,after:'corrected'},'Import');
+      const wall=next.sheet.view_variants[label];
+      assert.equal(wall[time],'corrected');
+      assert.equal(wall.night,time==='night'?'corrected':'night');
+      assert.equal(wall.day,time==='day'?'corrected':images[index]);
+      assert.deepEqual(wall.previous,[{url:'older',time},{time,url:before}]);
+      assert.deepEqual(wall.construction,{base:'current'});
+      assert.deepEqual(wall.layout,[]);
+      assert.deepEqual(next.images,images.map((url,i)=>time==='day'&&index===i?'corrected':url));
+      assert.equal(next.sheet.extracted_elements[0].image_url,'board');
+      assert.equal(next.sheet.extracted_elements[0].source_image_url,next.images[0]);
+      assert.equal(next.sheet.pending_elements[0].source_image_url,next.images[0]);
+      assert.equal(next.sheet.reference_groups[0].source,next.images[0]);
+      assert.equal(next.sheet.master_passes.at(-1).url,next.images[0]);
+      assert.equal(confirmedViewHistory(next.sheet,sheet),false);
+      assert.equal(confirmedViewHistory(next.sheet,JSON.parse(JSON.stringify(next.sheet))),true);
+      assert.deepEqual({images,sheet},original);
+    });
+  }
+}
+test('A stale target, wrong slot or unchanged URL cannot replace another image',()=>{
+  const images=['master',null,'reverse'];
+  const edit={label:'Reverse',time:'day',index:2,before:'reverse',after:'new'};
+  for(const patch of [{before:'stale'},{index:0},{after:'reverse'},{time:'night'}]){
+    assert.equal(replaceSetView(images,{},{...edit,...patch}),null);
+  }
+  assert.deepEqual(replaceSetView(images,{},edit).images,['master',null,'new']);
+  const day=updateWall({},'Left','day','a','shared');
+  assert.equal(updateWall(day,'Left','night','b','shared').Left.previous.length,2);
+});

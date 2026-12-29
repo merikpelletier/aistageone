@@ -10,10 +10,10 @@ import {confirmedConstruction} from '@/lib/setReferenceSave';
 import {extraSlots,roles as IMAGE_ROLES,addSetImage,savedViews} from '@/lib/setWalls';
 import SetColorDialog from './SetColorDialog';
 import SetMasterPass from './SetMasterPass';
-import {nextMaster,passChain} from '@/lib/setMasterPass';
+import {nextMaster,passChain,replaceSetView} from '@/lib/setMasterPass';
 import SetGroups from './SetGroups';
 import SetReferenceClipboard from './SetReferenceClipboard';
-import {updatedSheet,confirmedGroups,confirmedReferences,refreshSetReferences} from '@/lib/setReferenceSave';
+import {updatedSheet,confirmedViewHistory,confirmedGroups,confirmedReferences,refreshSetReferences} from '@/lib/setReferenceSave';
 import SetObjectBoard from './SetObjectBoard';
 import {applyDesign,sharesImage,boardGuides,copyObjectReference} from '@/lib/setObjectBoard';
 import SetObjectSheet from './SetObjectSheet';
@@ -667,7 +667,18 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
     return handleSave(next.sheet,next.images);
   };
 
-  const handleSave = async (newSheet = null,masterImages = null,wallUpdate = null) => {
+  const replaceView = async edit => {
+    if(hasEdits || !name.trim()){
+      toast.error(t('setdesigner.walls.saveFirst',{fr:'Enregistre tes modifications avant de remplacer une image.',en:'Save your changes before replacing an image.'}));
+      return false;
+    }
+    const sheet=updatedSheet({...referenceSheet,view_variants:viewVariants},savedReferenceDraft,detectedElements);
+    const next=replaceSetView(images,sheet,edit,t('setdesigner.walls.imported',{fr:'Image importée',en:'Imported image'}));
+    if(!next){toast.error(conflict);return false;}
+    return handleSave(next.sheet,null,null,next.images);
+  };
+
+  const handleSave = async (newSheet = null,masterImages = null,wallUpdate = null,replacementImages = null) => {
     if(geometryDraft!==null&&!validGeometry(geometry)){
       toast.error(t('setdesigner.geometry.check',{fr:'Vérifie les mesures dans Géométrie du décor.',en:'Check measurements in Set geometry.'}));
       return null;
@@ -677,14 +688,15 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
     setSaveError('');
     setSaving(true);
     try {
+      const saveImages=replacementImages??wallUpdate?.images??masterImages??images;
       const payload = {
         user_email: userEmail,
         name: name.trim(),
         description: description.trim(),
         tags,
-        images:wallUpdate?.images??masterImages??images,
+        images:saveImages,
         composition_elements: compositionElements,
-        reference_sheet: { ...(newSheet ?? referenceSheet ?? {}), ...(geometryDraft!==null?{geometry}:{}), ...(materialDraft!==null?{materials}:{}), views:savedViews(wallUpdate?.images??masterImages??images), ...(groupDraft!==null?{reference_groups:groupDraft}:{}), view_variants: masterImages?newSheet.view_variants:(wallUpdate?.variants??viewVariants), zone_shots: zoneShots },
+        reference_sheet: { ...(newSheet ?? referenceSheet ?? {}), ...(geometryDraft!==null?{geometry}:{}), ...(materialDraft!==null?{materials}:{}), views:savedViews(saveImages), ...(groupDraft!==null?{reference_groups:groupDraft}:{}), view_variants: (masterImages||replacementImages)?newSheet.view_variants:(wallUpdate?.variants??viewVariants), zone_shots: zoneShots },
         updated_date: new Date().toISOString(),
       };
 
@@ -707,6 +719,9 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         setProjectId(data.id);
       }
 
+      if(replacementImages&&(
+        JSON.stringify(saved.images)!==JSON.stringify(replacementImages)||
+        !confirmedViewHistory(newSheet,saved.reference_sheet)))throw Error(conflict);
       if(wallDirty&&['Hero','Left','Right','Reverse'].some(label=>{
         const i=wallSlotsByLabel[label];
         return (label!=='Hero'&&(saved.images?.[i]||null)!==(payload.images[i]||null))||
@@ -743,7 +758,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
         setReferenceSheet(saved.reference_sheet);
         setGroupDraft(null);
       }
-      if(masterImages){
+      if(masterImages||replacementImages){
         setImages(saved.images);
         setViewVariants(saved.reference_sheet.view_variants);
       }
@@ -764,7 +779,7 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
       baseline.current=saved;
       qc.invalidateQueries({ queryKey: ['setDesignerProjects'] });
       onSaved?.(saved);
-      toast.success(masterImages?t('setdesigner.pass.approved',{fr:'Passe validée et maître enregistré.',en:'Pass approved and master saved.'}):newSheet ? t("setdesigner.editor.status.sheet_saved","Set reference sheet created and saved") : projectId ? t("setdesigner.editor.status.set_updated","Set updated") : t("setdesigner.editor.status.set_saved","Set saved"));
+      toast.success(replacementImages?t('setdesigner.walls.replaced',{fr:'Image remplacée et décor enregistré.',en:'Image replaced and set saved.'}):masterImages?t('setdesigner.pass.approved',{fr:'Passe validée et maître enregistré.',en:'Pass approved and master saved.'}):newSheet ? t("setdesigner.editor.status.sheet_saved","Set reference sheet created and saved") : projectId ? t("setdesigner.editor.status.set_updated","Set updated") : t("setdesigner.editor.status.set_saved","Set saved"));
       return saved;
     } catch (error) {
       setSaveError(error?.message || t('setdesigner.editor.status.set_save_failed','Set could not be saved. Try again.'));
@@ -851,7 +866,9 @@ export default function SetAssetEditor({ asset, userEmail, onClose, onSaved, emb
           {heroImage&&<SetGroups onPass={openPass} history={referenceSheet?.master_passes} source={heroImage} items={savedReferenceDraft}
             groups={groupDraft??referenceSheet?.reference_groups??[]} onChange={setGroupDraft}
             dirty={hasEdits||baseline.current?.images?.[0]!==heroImage} onSave={saveProject} disabled={viewBusy||saving||extracting||analyzing||!!referenceUploadingId}/>}
-          <SetGeneratorPanel onMasterColor={()=>openPass({color:true,group:{source:heroImage}})}
+          <SetGeneratorPanel userEmail={userEmail} onReplaceView={replaceView} saveFirst={hasEdits||!name.trim()}
+            replaceBusy={extracting||analyzing||!!referenceUploadingId||newReferenceGenerating||newReferenceUploading}
+            onMasterColor={()=>openPass({color:true,group:{source:heroImage}})}
             savedProject={baseline.current} onSaveView={saveProject} builderLabel={wallLabel} geometry={geometry} materialsFor={materialsFor} materialBusy={materialBusy} onBuildWall={showBuilder} library={savedReferenceDraft} saving={saving} onLayoutChange={changeWallLayout} onBusy={setViewBusy} inventoryFor={inventoryFor} name={name} description={description} setDescription={setDescription} images={images} setImages={setImages} viewVariants={viewVariants} setViewVariants={setViewVariants} onDownload={downloadImage} onVault={setVaultSaveUrl} onRemove={removeImage} compositionElements={compositionElements}>
           {(edges,colorTools)=>wallLabel&&heroImage&&<div className="scroll-mt-20" ref={builderRef}>
             <SetWallBuilder colorTools={colorTools} edges={edges} geometry={geometry} key={wallLabel} label={wallLabel} images={images} variant={viewVariants[wallLabel]}

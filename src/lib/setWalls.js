@@ -32,7 +32,7 @@ export function savedViews(images){
 export function updateWall(variants,label,time,url,previous){
   const old=variants[label]||{};
   const archive=old.previous||[];
-  const prior=previous&&previous!==url&&!archive.some(entry=>entry.url===previous)
+  const prior=previous&&previous!==url&&!archive.some(entry=>entry.url===previous&&entry.time===time)
     ? [...archive,{time,url:previous}]:archive;
   return {...variants,[label]:{...old,[time]:url,previous:prior}};
 }

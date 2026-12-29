@@ -20,6 +20,10 @@ export function confirmedReferences(expected,returned) {
 
 const same=(a,b)=>JSON.stringify(stable(a))===JSON.stringify(stable(b));
 
+export function confirmedViewHistory(expected,returned){
+  return !!returned && ['view_variants','master_passes','reference_groups'].every(key=>same(expected[key],returned[key]));
+}
+
 export function confirmedGeometry(config,sheet){
   return same(config,sheet?.geometry);
 }
