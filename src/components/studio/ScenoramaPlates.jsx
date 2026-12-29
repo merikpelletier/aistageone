@@ -324,7 +324,7 @@ export default function ScenoramaPlates({
         <div role="status" className="py-2 text-sm text-teal-100">
           {busy ? L('wait', 'Préparation…', 'Preparing…') : notice}
         </div>
-        <ScenoramaScript act={project.chapters.find(c => c.id === act)} scene={scene} segment={segment} project={project} t={t}>
+        <ScenoramaScript onSave={onSave} act={project.chapters.find(c => c.id === act)} scene={scene} segment={segment} project={project} t={t}>
         {!scene ? (
           <div className="py-16 text-center">
             <Layers className="mx-auto mb-4 text-[#23c7be]" />

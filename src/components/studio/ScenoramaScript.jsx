@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { BookOpen, ChevronDown, ChevronUp } from 'lucide-react';
-import { lineStyle, sceneScript } from './scenoramaScript.js';
+import ScenoramaLineShots from "./ScenoramaLineShots.jsx";
+import { sceneScript } from './scenoramaScript.js';
 
 const styles = {
   heading: 'font-bold text-white border-b border-white/20 pb-1',
@@ -10,7 +11,7 @@ const styles = {
   text: 'text-white',
 };
 
-export default function ScenoramaScript({ act, scene, segment, project, t, children }) {
+export default function ScenoramaScript({ act, scene, segment, project, t, children, onSave, montage }) {
   const label = (key, fr, en) => t('scenorama.scriptPanel.' + key, { fr, en });
   const [open, setOpen] = useState(true);
   const [choice, setChoice] = useState({});
@@ -48,9 +49,8 @@ export default function ScenoramaScript({ act, scene, segment, project, t, child
           </div>
           <div key={context + mode} tabIndex={0}
             className="max-h-[35vh] overflow-y-auto overscroll-contain border-t border-white/10 px-3 py-3 text-base leading-6 lg:max-h-[62vh]">
-            {value ? value.split('\n').map((line, i) => line.trim()
-              ? <p key={i} className={'whitespace-pre-wrap break-words ' + styles[lineStyle(line)]}>{line}</p>
-              : <div key={i} className="h-3" />)
+            {value ? <ScenoramaLineShots value={value} styles={styles} act={act} scene={scene}
+                project={project} onSave={onSave} montage={montage} L={label} />
               : label('empty', 'Aucun texte dans cet acte.', 'No script in this act.')}
           </div>
         </>}

@@ -279,7 +279,7 @@ export default function ScenoramaMaster({
             message ||
             (dirty ? label('dirty', 'Modifications non enregistrées', 'Unsaved changes') : project.title)}
         </div>
-        <ScenoramaScript act={act} scene={scene} segment={segment} project={project} t={t}>
+        <ScenoramaScript onSave={onSave} act={act} scene={scene} segment={segment} project={project} t={t}>
         <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="min-w-0">
             <div

@@ -473,7 +473,10 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
               : notice}
           {preview.simulated && ' · ' + L('silent', 'Simulation muette', 'Silent preview')}
         </div>
-        <ScenoramaScript act={act} scene={scene?.segment_ids.includes(sid) || bank ? scene : null} segment={part} project={project} t={t}>
+        <ScenoramaScript montage={{sid, edits, apply: (next, id) => {
+          const start = track(next, part, takes).find(c => c.edit.id === id)?.start;
+          update(next, start ?? 0);
+        }}} act={act} scene={scene?.segment_ids.includes(sid) || bank ? scene : null} segment={part} project={project} t={t}>
         {!scenes.length && !clip ? (
           <div className="py-16 text-center">
             <p className="mb-4">
