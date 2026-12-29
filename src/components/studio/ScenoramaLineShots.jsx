@@ -103,7 +103,7 @@ export default function ScenoramaLineShots({ value, styles, act, scene, project,
   const master = sources.find(s=>s.id===saved?.active_master_id) || sources.find(s=>s.kind==='MASTER');
   const editsFor = row => montage?.edits ?? segmentEdits(lib,row.segment.id);
   const linked = Boolean(master && rows.some(row=>row.line));
-  const open = (row,range) => {say(''); select({...row,range});};
+  const open = (row,range) => {say(''); if(montage?.direct) return montage.direct(row,range); select({...row,range});};
   async function apply({next,id}) {
     const sid = selected.segment.id;
     const updated = saveMontage(project,act.id,sid,next);
@@ -128,7 +128,7 @@ export default function ScenoramaLineShots({ value, styles, act, scene, project,
       if (!row.value.trim()) return <div key={i} className="h-3"/>;
       if (!row.line || !master) return <p key={i} className={'whitespace-pre-wrap break-words '+styles[lineStyle(row.value)]}>{row.value}</p>;
       const linkedShots = editsFor(row).filter(e=>e.timing.line_id===row.line.id);
-      return <div key={row.line.id} className="mb-2 border-l-2 border-teal-400/50 pl-2 hover:bg-teal-900/25">
+      return <div key={row.line.id} className={'mb-2 border-l-2 pl-2 hover:bg-teal-900/25 '+(montage?.lineId===row.line.id?'border-teal-300 bg-teal-900/50':'border-teal-400/50')}>
         <p className="cursor-text select-text whitespace-pre-wrap break-words" onClick={e=>open(row,readSelection(e.currentTarget))}>{row.value}</p>
         <button type="button" className={tag+' block py-1 text-left underline'} onClick={e=>open(row,readSelection(e.currentTarget.previousElementSibling))}>
           {linkedShots.length ? linkedShots.map(e=>catalog.find(s=>s.id===e.source_id)?.code).join(' → ')+' · '+L('change','Modifier','Change') :

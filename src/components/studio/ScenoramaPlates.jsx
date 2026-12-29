@@ -151,16 +151,19 @@ export default function ScenoramaPlates({
   openMaster,
   saving,
   prepareInput,
+  inline,
 }) {
   const L = (key, fr, en) => t('scenorama.plates.' + key, { fr, en });
   const shotName = (key) => (shots[key] ? L(key, ...shots[key]) : key);
   const lib = project.production_settings?.scenorama ?? newProduction();
   const scenes = (id) => lib.scenes.filter((s) => s.chapter_id === id && s.master_ids.length);
-  const initial = scenes(chapter.id).find((s) => s.segment_ids.includes(segment.id)) ?? scenes(chapter.id)[0];
+  const initial = inline?.scene ?? scenes(chapter.id).find((s) => s.segment_ids.includes(segment.id)) ?? scenes(chapter.id)[0];
   const [act, setAct] = useState(chapter.id),
     [selected, select] = useState(initial?.id);
   const scene = scenes(act).find((s) => s.id === selected);
-  const [draft, setDraft] = useState(() => blank(initial?.active_master_id ?? initial?.master_ids[0]));
+  const [form, setDraft] = useState(() => blank(inline?.master.id ?? initial?.active_master_id ?? initial?.master_ids[0]));
+  const draft = inline ? {...form, crop:inline.crop} : form;
+  const [aiOpen, setAiOpen] = useState(false);
   const master = lib.masters.find((m) => m.id === draft.master_id);
   const [view, show] = useState(null),
     [all, scope] = useState(false),
@@ -170,7 +173,7 @@ export default function ScenoramaPlates({
     [notice, say] = useState(''),
     [ready, loaded] = useState(null),
     [unmasked, unmask] = useState(false);
-  const image = useRef(),
+  const localImage = useRef(), image = inline?.image ?? localImage,
     lock = useRef(false);
   const pending = view && !view.id;
   const leave = () =>
@@ -218,6 +221,7 @@ export default function ScenoramaPlates({
   async function task(fn) {
     if (lock.current || saving) return;
     lock.current = true;
+    inline?.busy(true);
     work(true);
     say('');
     try {
@@ -225,6 +229,7 @@ export default function ScenoramaPlates({
     } catch (e) {
       say(e.message || failed);
     } finally {
+      inline?.busy(false);
       work(false);
       lock.current = false;
     }
@@ -246,6 +251,7 @@ export default function ScenoramaPlates({
       });
     }
     if (!result?.file_url) throw new Error(L('missing', 'Image manquante', 'Missing image'));
+    inline?.pending(true);
     show({
       ...input.fields,
       source: ai ? 'generated' : 'crop',
@@ -263,6 +269,7 @@ export default function ScenoramaPlates({
       !saved.plates.some((p) => p.id === result.plate.id && p.image_url === view.image_url)
     )
       throw new Error(failed);
+    if (inline) return inline.usePlate(result.plate);
     show(result.plate);
     scope(false);
     search('');
@@ -274,6 +281,193 @@ export default function ScenoramaPlates({
       {shotName(k)}
     </option>
   ));
+  const editor = (
+            <aside className="min-w-0 space-y-3 bg-[#14181c] p-3 lg:max-h-[72vh] lg:overflow-y-auto">
+              {view ? (
+                <>
+                  {inline && <>
+                    <img src={view.image_url} className="mx-auto max-h-52" alt="" onLoad={()=>loaded(view.image_url)} onError={()=>say(failed)}/>
+                    <button type="button" className={btn} onClick={()=>{if(leave()){inline.pending(false);show(null);loaded(null)}}}>{L('discardDraft','Abandonner la variante','Discard variation')}</button>
+                  </>}
+                  <b className="block text-teal-200">
+                    {shotName(view.shot)} · M{lib.masters.findIndex((m) => m.id === view.master_id) + 1}
+                  </b>
+                  <p className="text-sm">
+                    {[
+                      ...project.characters.filter((c) => view.character_ids?.includes(c.id)).map((c) => c.name),
+                      view.expression,
+                      view.action_text,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                  {(!view.id || !scene.plate_ids.includes(view.id)) && (
+                    <button
+                      type="button"
+                      className={main + ' w-full'}
+                      disabled={ready !== view.image_url}
+                      onClick={() => task(save)}
+                    >
+                      <Save size={16} />
+                      {inline ? L('use','Enregistrer et cadrer','Save and frame') : pending
+                        ? L('save', 'Enregistrer', 'Save')
+                        : L('reuse', 'Ajouter à la scène', 'Add to scene')}
+                    </button>
+                  )}
+                  {view.id && (
+                    <ScenoramaFaces
+                      key={view.id}
+                      panel={view}
+                      cast={project.characters.filter((c) => view.character_ids?.includes(c.id))}
+                      t={t}
+                      disabled={busy || saving}
+                      onSave={async (zones) => {
+                        const saved = await onSave(plateFaces(project, view.id, zones), { silent: true });
+                        const updated = saved?.production_settings?.scenorama?.plates.find(
+                          (p) => p.id === view.id,
+                        );
+                        if (
+                          !updated ||
+                          updated.face_zones?.source !== zones.source ||
+                          updated.face_zones?.roles?.length !== zones.roles.length
+                        )
+                          return false;
+                        show(updated);
+                        return true;
+                      }}
+                    />
+                  )}
+                  {!inline && scene.master_ids.includes(view.master_id) && (
+                    <button
+                      type="button"
+                      className={btn + ' w-full'}
+                      onClick={() =>
+                        leave() &&
+                        reset(scene, view.master_id, {
+                          ...blank(view.master_id),
+                          crop: view.crop ?? full,
+                          references: view.references,
+                          shot: view.shot,
+                          title:
+                            view.title ===
+                            [
+                              ...(view.character_ids ?? []).map(
+                                (id) => project.characters.find((c) => c.id === id)?.name,
+                              ),
+                              view.expression,
+                              view.action_text,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')
+                              ? ''
+                              : view.title,
+                          character_ids: view.character_ids ?? [],
+                          expression: view.expression,
+                          action_text: view.action_text,
+                        })
+                      }
+                    >
+                      {L('variant', 'Préparer une variante', 'Prepare a variation')}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <label className="block text-xs text-teal-200">
+                    {L('shot', 'Type de plan', 'Shot type')}
+                    <select className={field} value={draft.shot} onChange={(e) => edit({ shot: e.target.value })}>
+                      {options}
+                    </select>
+                  </label>
+                  <div className="flex flex-wrap gap-1">
+                    {project.characters.map((c) => (
+                      <button
+                        type="button"
+                        className={btn}
+                        key={c.id}
+                        aria-pressed={draft.character_ids.includes(c.id)}
+                        onClick={() => toggle(c.id)}
+                      >
+                        {c.name}
+                      </button>
+                    ))}
+                  </div>
+                  {['title', 'expression', 'action_text'].map((key, i) => (
+                    <label key={key} className="block text-xs text-teal-200">
+                      {
+                        [
+                          L('name', 'Nom du plan', 'Shot name'),
+                          'Expression',
+                          L('actionText', 'Action ou indication de jeu', 'Action or direction'),
+                        ][i]
+                      }
+                      <input
+                        className={field}
+                        maxLength={i === 2 ? 2000 : 250}
+                        value={draft[key] ?? ''}
+                        onChange={(e) => edit({ [key]: e.target.value })}
+                      />
+                    </label>
+                  ))}
+                  <div className="flex flex-wrap gap-1">
+                    {available.map((r) => (
+                      <button
+                        key={r.url}
+                        type="button"
+                        className="border-2 border-transparent opacity-40 aria-pressed:border-[#23c7be] aria-pressed:opacity-100"
+                        aria-pressed={input.references.some((i) => i.url === r.url)}
+                        onClick={() => {
+                          const enabled = input.references.some((i) => i.url === r.url);
+                          const allRefs = plateInput(project, scene.id, { ...draft, references: {} }).fields
+                            .references;
+                          const references = { ...draft.references, ...input.fields.references };
+                          for (const [key, urls] of Object.entries(allRefs))
+                            if (urls.includes(r.url))
+                              references[key] = enabled
+                                ? references[key].filter((url) => url !== r.url)
+                                : [...references[key], r.url];
+                          edit({ references });
+                        }}
+                      >
+                        <img
+                          key={r.url}
+                          src={r.url}
+                          alt={r.labels.join(', ')}
+                          title={r.labels.join(', ')}
+                          className="h-12 w-12 object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                  {inline && !aiOpen && <button type="button" className={btn+' w-full'} onClick={()=>setAiOpen(true)}>{L('ai','Préparer une variante IA','Prepare AI variation')}</button>}
+                  {(!inline && ready === master.id || inline && aiOpen) &&
+                    (input.references.length > 14 ? (
+                      <p>
+                        {L(
+                          'limit',
+                          'Maximum de 14 images, sélection comprise.',
+                          'Maximum 14 images including selection.',
+                        )}
+                      </p>
+                    ) : (
+                      <Price key={input.prompt} L={L} input={input} run={() => task(() => produce(true))} />
+                    ))}
+                  <button
+                    type="button"
+                    className={btn + ' w-full'}
+                    disabled={!inline && ready !== master.id}
+                    onClick={() => task(() => produce(false))}
+                  >
+                    {L('crop', 'Découpe carrée · 0 crédit', 'Square crop · 0 credits')}
+                  </button>
+                </>
+              )}
+            </aside>
+  );
+  if (inline) return <fieldset disabled={busy || saving} className="min-w-0">
+    {notice && <p role="status">{notice}</p>}
+    {editor}
+  </fieldset>;
   return (
     <section className="mx-auto max-w-[1900px] bg-[#0d1013] p-3 text-white" data-scenorama-plates="">
       <fieldset disabled={saving || busy} className="min-w-0">
@@ -420,182 +614,7 @@ export default function ScenoramaPlates({
                 </>
               )}
             </div>
-            <aside className="min-w-0 space-y-3 bg-[#14181c] p-3 lg:max-h-[72vh] lg:overflow-y-auto">
-              {view ? (
-                <>
-                  <b className="block text-teal-200">
-                    {shotName(view.shot)} · M{lib.masters.findIndex((m) => m.id === view.master_id) + 1}
-                  </b>
-                  <p className="text-sm">
-                    {[
-                      ...project.characters.filter((c) => view.character_ids?.includes(c.id)).map((c) => c.name),
-                      view.expression,
-                      view.action_text,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                  {(!view.id || !scene.plate_ids.includes(view.id)) && (
-                    <button
-                      type="button"
-                      className={main + ' w-full'}
-                      disabled={ready !== view.image_url}
-                      onClick={() => task(save)}
-                    >
-                      <Save size={16} />
-                      {pending
-                        ? L('save', 'Enregistrer', 'Save')
-                        : L('reuse', 'Ajouter à la scène', 'Add to scene')}
-                    </button>
-                  )}
-                  {view.id && (
-                    <ScenoramaFaces
-                      key={view.id}
-                      panel={view}
-                      cast={project.characters.filter((c) => view.character_ids?.includes(c.id))}
-                      t={t}
-                      disabled={busy || saving}
-                      onSave={async (zones) => {
-                        const saved = await onSave(plateFaces(project, view.id, zones), { silent: true });
-                        const updated = saved?.production_settings?.scenorama?.plates.find(
-                          (p) => p.id === view.id,
-                        );
-                        if (
-                          !updated ||
-                          updated.face_zones?.source !== zones.source ||
-                          updated.face_zones?.roles?.length !== zones.roles.length
-                        )
-                          return false;
-                        show(updated);
-                        return true;
-                      }}
-                    />
-                  )}
-                  {scene.master_ids.includes(view.master_id) && (
-                    <button
-                      type="button"
-                      className={btn + ' w-full'}
-                      onClick={() =>
-                        leave() &&
-                        reset(scene, view.master_id, {
-                          ...blank(view.master_id),
-                          crop: view.crop ?? full,
-                          references: view.references,
-                          shot: view.shot,
-                          title:
-                            view.title ===
-                            [
-                              ...(view.character_ids ?? []).map(
-                                (id) => project.characters.find((c) => c.id === id)?.name,
-                              ),
-                              view.expression,
-                              view.action_text,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')
-                              ? ''
-                              : view.title,
-                          character_ids: view.character_ids ?? [],
-                          expression: view.expression,
-                          action_text: view.action_text,
-                        })
-                      }
-                    >
-                      {L('variant', 'Préparer une variante', 'Prepare a variation')}
-                    </button>
-                  )}
-                </>
-              ) : (
-                <>
-                  <label className="block text-xs text-teal-200">
-                    {L('shot', 'Type de plan', 'Shot type')}
-                    <select className={field} value={draft.shot} onChange={(e) => edit({ shot: e.target.value })}>
-                      {options}
-                    </select>
-                  </label>
-                  <div className="flex flex-wrap gap-1">
-                    {project.characters.map((c) => (
-                      <button
-                        type="button"
-                        className={btn}
-                        key={c.id}
-                        aria-pressed={draft.character_ids.includes(c.id)}
-                        onClick={() => toggle(c.id)}
-                      >
-                        {c.name}
-                      </button>
-                    ))}
-                  </div>
-                  {['title', 'expression', 'action_text'].map((key, i) => (
-                    <label key={key} className="block text-xs text-teal-200">
-                      {
-                        [
-                          L('name', 'Nom du plan', 'Shot name'),
-                          'Expression',
-                          L('actionText', 'Action ou indication de jeu', 'Action or direction'),
-                        ][i]
-                      }
-                      <input
-                        className={field}
-                        maxLength={i === 2 ? 2000 : 250}
-                        value={draft[key] ?? ''}
-                        onChange={(e) => edit({ [key]: e.target.value })}
-                      />
-                    </label>
-                  ))}
-                  <div className="flex flex-wrap gap-1">
-                    {available.map((r) => (
-                      <button
-                        key={r.url}
-                        type="button"
-                        className="border-2 border-transparent opacity-40 aria-pressed:border-[#23c7be] aria-pressed:opacity-100"
-                        aria-pressed={input.references.some((i) => i.url === r.url)}
-                        onClick={() => {
-                          const enabled = input.references.some((i) => i.url === r.url);
-                          const allRefs = plateInput(project, scene.id, { ...draft, references: {} }).fields
-                            .references;
-                          const references = { ...draft.references, ...input.fields.references };
-                          for (const [key, urls] of Object.entries(allRefs))
-                            if (urls.includes(r.url))
-                              references[key] = enabled
-                                ? references[key].filter((url) => url !== r.url)
-                                : [...references[key], r.url];
-                          edit({ references });
-                        }}
-                      >
-                        <img
-                          key={r.url}
-                          src={r.url}
-                          alt={r.labels.join(', ')}
-                          title={r.labels.join(', ')}
-                          className="h-12 w-12 object-cover"
-                        />
-                      </button>
-                    ))}
-                  </div>
-                  {ready === master.id &&
-                    (input.references.length > 14 ? (
-                      <p>
-                        {L(
-                          'limit',
-                          'Maximum de 14 images, sélection comprise.',
-                          'Maximum 14 images including selection.',
-                        )}
-                      </p>
-                    ) : (
-                      <Price key={input.prompt} L={L} input={input} run={() => task(() => produce(true))} />
-                    ))}
-                  <button
-                    type="button"
-                    className={btn + ' w-full'}
-                    disabled={ready !== master.id}
-                    onClick={() => task(() => produce(false))}
-                  >
-                    {L('crop', 'Découpe carrée · 0 crédit', 'Square crop · 0 credits')}
-                  </button>
-                </>
-              )}
-            </aside>
+            {editor}
           </div>
         )}
         </ScenoramaScript>

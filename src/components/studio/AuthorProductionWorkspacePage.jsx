@@ -683,19 +683,20 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
       </section><div className="border border-white/10 bg-[#181c21] p-3"><p className="font-black">{t('fotoplay.approve.segment', 'Segment')} {segment.number}</p><p className="mt-1 text-xs text-white/50">{allLeavesReady ? t('fotoplay.approve.frames_ready', 'All current frames have images.') : t('fotoplay.approve.frames_missing', 'One or more frames still need images.')}</p><p className="mt-1 text-xs text-white/50">{boxes.length ? (segment.narration_url && !segment.audio_stale ? t('scenorama.audio_ready', { en: 'Final audio ready', fr: 'Audio final prêt' }) : t('scenorama.audio_first', { en: 'Build final audio first', fr: 'Assemblez d’abord l’audio final' })) : segment.narrator_voice ? `${t('fotoplay.approve.voice', 'Voice')}: ${segment.narrator_voice}` : t('fotoplay.approve.voice_missing', 'Voice not selected.')}</p></div><button onClick={generateCurrent} disabled={Boolean(busy)} className={`${action} w-full bg-[#23c7be] text-black`}><Play size={14} /> {t('fotoplay.approve.synchronize', 'Synchronize current segment')}</button>{segment.status === 'approved' ? <button onClick={() => change({ status: 'draft' })} className={`${action} w-full bg-[#1b1f24]`}>{t('fotoplay.approve.unlock', 'Unlock segment')}</button> : <button onClick={approve} disabled={Boolean(busy)} className={`${action} w-full bg-emerald-400 text-black`}><Check size={14} /> {t('fotoplay.approve.approve', 'Approve segment')} {segment.number}</button>}</>}
   </div></div> : null;
 
-  if (montageOpen) return <FotoPlayWebtoonPanel montage={{project,chapter:active,segment,onSave,saving,t,
-    onClose:()=>{setMontageOpen(false);setTool('')},
-    openMaster:id=>{setActiveChapterId(id);setSelectedPanel(0);setMontageOpen(false);setMasterOpen(true)}}} />;
-  if (platesOpen) return <ScenoramaPlates project={project} chapter={active} segment={segment}
-    onSave={onSave} saving={saving} t={t} prepareInput={singleImageInput} onClose={()=>setPlatesOpen(false)}
-    openMaster={id=>{setActiveChapterId(id);setSelectedPanel(0);setPlatesOpen(false);setMasterOpen(true)}} />;
-  if (masterOpen) return <ScenoramaMaster project={project} chapter={active} segment={segment}
-    onSave={onSave} saving={saving} t={t} onClose={() => setMasterOpen(false)}
+  const masterEditor = (chapter, part, close) => <ScenoramaMaster project={project} chapter={chapter} segment={part}
+    onSave={onSave} saving={saving} t={t} onClose={close}
     email={user?.email || ''} Shop={OloShopPicker} Picker={ReferencePicker} prepareInput={singleImageInput}
     getReferences={(item, kind, act, linked) => referenceSelection(item, kind + '_reference_images',
       linked || {}, catalogGalleries, unavailable,
       sourceAsset(item, kind === 'character' ? translationSource?.characters : translationSource?.locations),
       linked && translationSource?.chapters?.[act.number - 1]?.segments?.[linked.number - 1])} />;
+  if (montageOpen) return <FotoPlayWebtoonPanel montage={{project,prepareInput:singleImageInput,chapter:active,segment,onSave,saving,t,
+    onClose:()=>{setMontageOpen(false);setTool('')},
+    masterEditor}} />;
+  if (platesOpen) return <ScenoramaPlates project={project} chapter={active} segment={segment}
+    onSave={onSave} saving={saving} t={t} prepareInput={singleImageInput} onClose={()=>setPlatesOpen(false)}
+    openMaster={id=>{setActiveChapterId(id);setSelectedPanel(0);setPlatesOpen(false);setMasterOpen(true)}} />;
+  if (masterOpen) return masterEditor(active,segment,()=>setMasterOpen(false));
   if (writing) return <ScenoramaWriting project={project} setProject={setProject} chapter={active}
     onChapter={setActiveChapterId} saving={saving} onSave={onSave} t={t}
     onClose={() => setWriting(false)} />;
@@ -708,18 +709,17 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
         className="flex shrink-0 items-center gap-2 bg-[#23c7be] px-4 py-2 text-sm font-black text-black disabled:opacity-50">
         <Type size={16} />{t('scenorama.writing.open', { fr: 'Écriture', en: 'Writing' })}
       </button>
-      <button type="button" disabled={Boolean(busy) || saving || publishing} onClick={() => setMasterOpen(true)}
-        className="flex shrink-0 items-center gap-2 bg-black px-4 py-2 text-sm font-black text-white disabled:opacity-50">
-        <Film size={16} />MASTER
-      </button>
-      <button type="button" disabled={Boolean(busy) || saving || publishing} onClick={()=>setPlatesOpen(true)}
-        className="flex shrink-0 items-center gap-2 bg-black px-4 py-2 text-sm font-black text-white disabled:opacity-50">
-        <Film size={16} />PLATES
-      </button>
       <button type="button" disabled={Boolean(busy) || saving || publishing} onClick={()=>setMontageOpen(true)}
         className="flex shrink-0 items-center gap-2 bg-black px-4 py-2 text-sm font-black text-white disabled:opacity-50">
-        <Film size={16} />MONTAGE
+        <Film size={16} />{t('scenorama.direct.open',{fr:'Réalisation',en:'Directing'})}
       </button>
+      <select className="shrink-0 bg-white px-2 text-sm font-bold text-black" value=""
+        aria-label={t('scenorama.direct.tools',{fr:'Outils avancés',en:'Advanced tools'})}
+        disabled={Boolean(busy) || saving || publishing}
+        onChange={e=>e.target.value==='master'?setMasterOpen(true):setPlatesOpen(true)}>
+        <option value="" disabled>{t('scenorama.direct.tools',{fr:'Outils avancés',en:'Advanced tools'})}</option>
+        <option value="master">MASTER</option><option value="plates">PLATES</option>
+      </select>
       {project.chapters.map(act => <button key={act.id} type="button"
         aria-pressed={act.id === activeChapterId} disabled={Boolean(busy) || saving || publishing}
         onClick={() => { setActiveChapterId(act.id); setSelectedPanel(0); setNotice(''); }}
