@@ -78,3 +78,20 @@ test('A stale target, wrong slot or unchanged URL cannot replace another image',
   const day=updateWall({},'Left','day','a','shared');
   assert.equal(updateWall(day,'Left','night','b','shared').Left.previous.length,2);
 });
+
+test('Import into an empty view keeps the master, other views and history intact',()=>{
+  for(const [label,index] of [['Left',3],['Right',4],['Reverse',2],['Hero',0]]){
+    for(const time of index===0?['night']:['day','night']){
+      const images=['master',null,null];
+      const edit={label,index,time,before:null,after:'upload'};
+      const next=replaceSetView(images,{},edit,'Import');
+      assert.equal(next.images[0],'master');
+      assert.equal(next.sheet.view_variants[label][time],'upload');
+      assert.deepEqual(next.sheet.view_variants[label].previous,[]);
+      if(time==='day')assert.equal(next.images[index],'upload');
+      else assert.deepEqual(next.images,images);
+      assert.equal(replaceSetView(next.images,next.sheet,edit),null);
+      assert.deepEqual(images,['master',null,null]);
+    }
+  }
+});

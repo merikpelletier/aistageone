@@ -67,7 +67,7 @@ export function replaceSetView(images,sheet,{label,index,time,before,after},name
   if(!Object.hasOwn(slots,label)||slots[label]!==index||!['day','night'].includes(time))return null;
   const variants=sheet.view_variants||{};
   const current=time==='night'?variants[label]?.night:images[index];
-  if(!current||current!==before||!after||after===before)return null;
+  if(!images[0]||(current||null)!==before||!after||after===before)return null;
   const view_variants=updateWall(variants,label,time,after,before);
   if(index===0&&time==='day'){
     return nextMaster(images,{...sheet,view_variants},{
