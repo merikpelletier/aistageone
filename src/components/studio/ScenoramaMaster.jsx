@@ -1,3 +1,4 @@
+import ScenoramaScript from './ScenoramaScript.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Clapperboard, Save, Upload } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
@@ -278,6 +279,7 @@ export default function ScenoramaMaster({
             message ||
             (dirty ? label('dirty', 'Modifications non enregistrées', 'Unsaved changes') : project.title)}
         </div>
+        <ScenoramaScript act={act} scene={scene} segment={segment} project={project} t={t}>
         <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="min-w-0">
             <div
@@ -538,6 +540,7 @@ export default function ScenoramaMaster({
             )}
           </aside>
         </div>
+        </ScenoramaScript>
       </fieldset>
       {modal === 'vault' && (
         <VaultPickerModal

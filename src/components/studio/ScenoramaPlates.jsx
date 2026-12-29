@@ -1,3 +1,4 @@
+import ScenoramaScript from './ScenoramaScript.jsx';
 import React, { useRef, useState } from 'react';
 import { ArrowLeft, Layers, Save, Plus, Search } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
@@ -323,6 +324,7 @@ export default function ScenoramaPlates({
         <div role="status" className="py-2 text-sm text-teal-100">
           {busy ? L('wait', 'Préparation…', 'Preparing…') : notice}
         </div>
+        <ScenoramaScript act={project.chapters.find(c => c.id === act)} scene={scene} segment={segment} project={project} t={t}>
         {!scene ? (
           <div className="py-16 text-center">
             <Layers className="mx-auto mb-4 text-[#23c7be]" />
@@ -596,6 +598,7 @@ export default function ScenoramaPlates({
             </aside>
           </div>
         )}
+        </ScenoramaScript>
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/15 py-3">
           <button type="button" className={btn} aria-pressed={!all} onClick={() => scope(false)}>
             {L('scene', 'Scène', 'Scene')} · {linked.length}
