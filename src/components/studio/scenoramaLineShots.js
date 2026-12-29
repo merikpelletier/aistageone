@@ -40,7 +40,7 @@ function cue(words, i) {
   return word.length <= 150 && /[\p{L}\p{N}]/u.test(word) ? { word } : {};
 }
 
-export function assignLineShot({ edits, segment, line, scene, source, master, first, last }) {
+export function assignLineShot({ edits, segment, line, scene, source, first, last }) {
   const lines = orderedLines(segment);
   const index = lines.findIndex(b => b.id === line.id && b.text === line.text);
   const words = wordsOf(line.text);
@@ -66,8 +66,6 @@ export function assignLineShot({ edits, segment, line, scene, source, master, fi
         timing:{...rest,from:to,...cue(words,last)}});
     }
   }
-  if (!linked.length && first) before.push(shot(master,0,first));
-  if (!linked.length && last < words.length) after.push(shot(master,last,words.length));
   const replacement = shot(source,first,last);
   const next = edits.slice();
   const later = new Set(lines.slice(index+1).map(b => b.id));

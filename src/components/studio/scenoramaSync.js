@@ -57,13 +57,12 @@ export function assertLinks(edits, segment) {
     }
     const j = lines.findIndex((b) => b.id === t.line_id);
     const before = edits[i - 1]?.timing;
-    const next = edits[i + 1]?.timing;
     if (
       j < 0 ||
       j < previous ||
       (j === previous && before?.line_id !== t.line_id) ||
-      t.from !== (before?.line_id === t.line_id ? before.to : 0) ||
-      (next?.line_id !== t.line_id && t.to !== 1) ||
+      !Number.isFinite(t.from) || !Number.isFinite(t.to) || t.from < 0 || t.to > 1 ||
+      (before?.line_id === t.line_id && t.from < before.to) ||
       !(t.to > t.from && t.to <= 1) ||
       (t.word != null && (typeof t.word !== 'string' || !t.from || !normal(t.word) || t.word.length > 150))
     )
@@ -188,8 +187,19 @@ export function performanceTrack(edits, segment, takes = new Map()) {
       }
       delay += extra;
     }
-    const { points, used } = boundaries(group, cue);
-    group.forEach((e, k) => {
+    // Include both edges of unassigned passages in word alignment, without
+    // creating any visual clips for them. Keep the original audio timeline.
+    const cuts = [];
+    const indices = group.map(({timing}, k) => {
+      const previous = k ? group[k - 1].timing.to : 0;
+      if (previous < timing.from) cuts.push({timing:{from:previous}});
+      return cuts.push({timing}) - 1;
+    });
+    const last = group.at(-1).timing.to;
+    if (last < 1) cuts.push({timing:{from:last}});
+    const { points, used } = boundaries(cuts, cue);
+    group.forEach((e, index) => {
+      const k = indices[index];
       const start = round(cue.start + points[k]),
         end = round(cue.start + points[k + 1]);
       clips.push({ edit: e, start, end, duration: end - start, aligned: used.has(k) });
@@ -204,7 +214,7 @@ export function performanceTrack(edits, segment, takes = new Map()) {
 export function relativeCut(edits, index, ratio) {
   const a = edits[index - 1]?.timing,
     b = edits[index]?.timing;
-  if (!b?.line_id || a?.line_id !== b.line_id || !(a.from < ratio && ratio < b.to)) return null;
+  if (!b?.line_id || a?.line_id !== b.line_id || a.to !== b.from || !(a.from < ratio && ratio < b.to)) return null;
   return edits.map((e, i) =>
     i === index - 1
       ? { ...e, timing: { ...a, to: ratio } }

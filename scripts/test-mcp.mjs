@@ -1250,7 +1250,8 @@ test('MIM connector previews alternate durations without storing takes, validate
   assert.deepEqual(row, before);
   await assert.rejects(send({ action: 'save', trials }));
   await assert.rejects(send({ shots: [{ ...shots[0], seconds: 3 }] }));
-  await assert.rejects(send({ shots: shots.slice(1) }));
+  assert.deepEqual((await send({ shots: shots.slice(1) })).starts, [2,4,6]);
+  await assert.rejects(send({ shots: [shots[0],shots[0]] }));
   const first = await send({ action: 'save' });
   assert.equal(first.duration, 8);
   const result = await send({
@@ -1259,6 +1260,11 @@ test('MIM connector previews alternate durations without storing takes, validate
     shots: shots.map((s, i) => ({ ...s, id: first.edit_ids[i] })),
   });
   assert.deepEqual(result.edit_ids, first.edit_ids);
+  const retained = structuredClone(row.production_settings.scenorama.edits[0]);
+  const trimmed = await send({ action:'save', current_ids:first.edit_ids,
+    shots:[{...shots[0],id:first.edit_ids[0]}] });
+  assert.equal(trimmed.duration,2);
+  assert.deepEqual(row.production_settings.scenorama.edits,[retained]);
   assert.deepEqual(row.chapters, before.chapters);
   assert.equal(JSON.stringify(row).includes('trials'), false);
 });

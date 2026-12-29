@@ -64,7 +64,7 @@ function ShotDialog({ row, scene, sources, master, edits, onApply, close, L, inM
           <button type="button" className={button} onClick={()=>select([0,words.length])}>{L('whole','Texte entier','Whole line')}</button>
         </div>
         {linked.length>0 && <p className="text-sm">{L('replace','Les coupes du passage sélectionné seront remplacées.','Cuts in the selected passage will be replaced.')}</p>}
-        {!linked.length && partial && <p className="text-sm">{L('rest','Reste du texte','Rest of line')} · {master.code} · {master.title}</p>}
+        {!linked.length && partial && <p className="text-sm">{L('unassigned','Le reste du texte reste libre.','The remaining text stays unassigned.')}</p>}
         {['MASTER','PLATE'].map(kind=><div key={kind}>
           <h4 className={tag}>{kind==='MASTER'?L('wide','MASTER · Plan d’ensemble','MASTER · Establishing shot'):L('derived','PLATES · Plans dérivés','PLATES · Derived shots')}</h4>
           <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3">

@@ -78,7 +78,7 @@ const montage=obj({
 },['action','chapter_id','segment_id','current_ids','shots']);
 const montageHelp={
  read:'get_creative_record with chapter_id, segment_id and content_offset=0. Follow next_offset for all edit entries in order.',
- write:'fields.montage alone and current expected_revision. Preview then save the entire ordered list of shots for one segment. Supply current_ids in saved order and preserve id for existing shots. Omit id for new appearances. A scene is linked to this segment on save. Supply seconds for fixed shots OR timing {line_id,from,to,word?} in consecutive fractions covering 0 to 1 per line, in script order. Optional word marks entry. Preview-only trials accept line_id, duration and optional words with start seconds relative to each take. Transition at entry, optional fade_out on last shot. Camera points x,y in percent, zoom 1 to 3.5. Supply explicit start and end for movement. Never modifies audio, dialogue or published copies.',
+ write:'fields.montage alone and current expected_revision. Preview then save the entire ordered list of shots for one segment. Supply current_ids in saved order and preserve id for existing shots. Omit id for new appearances. A scene is linked to this segment on save. Supply seconds for fixed shots OR timing {line_id,from,to,word?} in ordered non-overlapping fractions within 0 to 1 per line (unassigned gaps allowed), in script order. Optional word marks entry. Preview-only trials accept line_id, duration and optional words with start seconds relative to each take. Transition at entry, optional fade_out on last shot. Camera points x,y in percent, zoom 1 to 3.5. Supply explicit start and end for movement. Never modifies audio, dialogue or published copies.',
  schema:montage
 };
 const plateHelp={

@@ -866,7 +866,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                     {clips.slice(1).map(
                       (c, i) =>
                         ((c.edit.timing.seconds && clips[i].edit.timing.seconds) ||
-                          (c.edit.timing.line_id && c.edit.timing.line_id === clips[i].edit.timing.line_id)) && (
+                          (c.edit.timing.line_id && c.edit.timing.line_id === clips[i].edit.timing.line_id && clips[i].edit.timing.to === c.edit.timing.from)) && (
                           <div
                             key={c.edit.id}
                             data-cut={i}

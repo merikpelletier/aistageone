@@ -69,8 +69,8 @@ export function moveCut(clips, index, time) {
 export function layers(clips, time) {
   const i = atTime(clips, time),
     c = clips[i];
-  if (!c) return [];
-  const prev = clips[i - 1],
+  if (!c || time < c.start || (time >= c.end && c.edit.timing.to < 1)) return [];
+  const prev = clips[i - 1]?.end === c.start ? clips[i - 1] : undefined,
     next = clips[i + 1];
   const fade = Math.min(c.duration, c.edit.fade ?? 0.5);
   const p = time < c.start ? 1 : fade ? clamp((time - c.start) / fade, 0, 1) : 1;

@@ -91,7 +91,8 @@ test('MIM provisional timing, precise relative trim, conversion to fixed shots a
   const detached = unbindLine(track(next, segment), 'g');
   assert.equal(detached[0].timing.seconds, 2.4);
   assert.equal(detached.at(-1).timing.line_id, 'r');
-  assert.throws(() => assertLinks(edits.slice(1), segment));
+  assertLinks(edits.slice(1), segment);
+  assert.throws(() => assertLinks([edits[0],edits[0]],segment));
   assert.throws(() => assertLinks([...edits.slice(4), ...edits.slice(0, 4)], segment));
   assert.throws(() => assertLinks([edits[0], fixed[0], ...edits.slice(1)], segment));
 });
