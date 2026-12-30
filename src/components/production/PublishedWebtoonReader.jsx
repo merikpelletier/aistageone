@@ -1,3 +1,4 @@
+import ScenoramaMix from '../studio/ScenoramaMix.jsx';
 import { DirectedFrame } from '../studio/ScenoramaPlayback.jsx';
 import { webtoonVerticalFrame } from '../../lib/webtoonVerticalFraming.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -142,6 +143,7 @@ export default function PublishedWebtoonReader({ blocks = [], coverUrl = '', onC
   const nextBlock = () => {
     if (blockIndex < sorted.length - 1) {
       stepIndexRef.current = 0;
+      position.current=0;setClock(0);
       setBlockIndex(n => n + 1);
       setStepIndex(0);
       setAudioFinished(false);
@@ -217,6 +219,7 @@ export default function PublishedWebtoonReader({ blocks = [], coverUrl = '', onC
     moveTo(value);
   };
   return <div className={embedded?'relative w-full min-w-0 overflow-hidden bg-black text-white':'fixed inset-0 z-[320] overflow-hidden bg-black text-white'} style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
+    <ScenoramaMix mix={direction?.mix} time={clock} playing={playing}/>
     {coverUrl && <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true"><img src={coverUrl} alt="" className="h-full w-full object-cover object-center" /><div className="absolute inset-0 bg-black/75" /></div>}
     <div className={embedded?'flex flex-col items-center justify-center':'absolute inset-0 flex flex-col items-center justify-center gap-3 px-4 pb-20 pt-16'}>
       {step?.caption && <div key={blockIndex + '-' + stepIndex} data-webtoon-caption-zone="true" className="max-h-[20dvh] w-[min(92vw,1000px,103dvh)] overflow-y-auto rounded-md bg-black/75 px-5 py-3 text-center font-semibold leading-snug shadow-lg" style={{ fontSize: clamp(config.captionSize ?? 17,14,24)+'px' }}>

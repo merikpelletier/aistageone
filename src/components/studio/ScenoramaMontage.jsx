@@ -1,3 +1,6 @@
+import ScenoramaMix from './ScenoramaMix.jsx';
+import ScenoramaSoundPanel from './ScenoramaSoundPanel.jsx';
+import {resolveMix} from './scenoramaMix.js';
 import {acceptHD} from './scenoramaHD.js';
 import ScenoramaFrame from './ScenoramaFrame.jsx';
 import ScenoramaPlates from './ScenoramaPlates.jsx';
@@ -111,7 +114,7 @@ function same(a, b) {
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => same(a[k], b[k]));
 }
-export default function ScenoramaMontage({ ownerId, project, chapter, segment, onClose, onSave, saving, t, prepareInput, masterEditor, editorRef, tool, proposals, setProposals, library, write, imageTool, shotTools, closeTool }) {
+export default function ScenoramaMontage({ user, ownerId, project, chapter, segment, onClose, onSave, saving, t, prepareInput, masterEditor, editorRef, tool, proposals, setProposals, library, write, imageTool, shotTools, closeTool }) {
   const L = (key, fr, en) => t('scenorama.montage.' + key, { fr, en });
   const lib = project.production_settings?.scenorama ?? newProduction();
   const [actId, setAct] = useState(chapter.id),
@@ -137,6 +140,9 @@ export default function ScenoramaMontage({ ownerId, project, chapter, segment, o
   const workingScene=editorRef && scene ? {...scene,segment_ids:[sid],script_number:undefined} : scene;
   const [edits, setEdits] = useState(() => segmentEdits(lib, sid)),
     [dirty, change] = useState(false);
+  const [tab,setTab]=useState('image');
+  const [pendingMix,setMix]=useState(null);
+  const soundtrack=pendingMix??lib.soundtrack;
   const [time, seek] = useState(0),
     [playing, play] = useState(false),
     [notice, say] = useState('');
@@ -270,6 +276,7 @@ export default function ScenoramaMontage({ ownerId, project, chapter, segment, o
   const voice = preview.url;
   const timed = !!lines.length;
   const duration = Math.max(result.duration, voice ? audioLength : 0);
+  const mix=useMemo(()=>resolveMix(lib,act,sid,{...result,duration},soundtrack),[lib,act,sid,result,duration,soundtrack]);
   const setTake = (id, take) => {
     stop();
     setLength(0);
@@ -317,6 +324,8 @@ export default function ScenoramaMontage({ ownerId, project, chapter, segment, o
     setEdge('start');
     setDraft(null);
     setPending(false);
+    setMix(null);
+    setTab('image');
     setAct(a.id);
     setSegment(s.id);
     choose(sceneId ?? defaultScene(s.id));
@@ -446,10 +455,17 @@ export default function ScenoramaMontage({ ownerId, project, chapter, segment, o
     stop();
     lock.current = true;
     try {
-      const next = prepared || saveMontage(project, actId, sid, current);
-      const saved = (await onSave(next, { silent: true, expectedRevision:project.updated_date }))?.production_settings?.scenorama;
+      const audioOnly=!!pendingMix && !prepared && same(segmentEdits(lib,sid),current);
+      let next = audioOnly ? project : prepared || saveMontage(project, actId, sid, current);
+      if(pendingMix){
+        const settings=next.production_settings;
+        next={...next,production_settings:{...settings,scenorama:{...settings.scenorama,soundtrack:pendingMix}}};
+      }
+      const saved = (await onSave(next, { silent: true, expectedRevision:project.updated_date, audioOnly }))?.production_settings?.scenorama;
       if(plate && !saved?.plates.some(p=>p.id===plate.id && p.image_url===plate.image_url)) throw new Error();
       if (!saved || !same(segmentEdits(saved, sid), JSON.parse(JSON.stringify(current)))) throw new Error();
+      if(pendingMix && !same(saved.soundtrack,pendingMix))throw new Error();
+      setMix(null);
       change(false);
       say(L('saved', 'Montage enregistré', 'Edit saved'));
       return true;
@@ -544,7 +560,7 @@ export default function ScenoramaMontage({ ownerId, project, chapter, segment, o
       return {sid,duration:seconds,clips:[{start:0,end:seconds,duration:seconds,url:source.image_url,
         edit:{transition:'cut',timing:{to:1},camera:{start:point,end:point}}}],draft:true};
     }
-    return clips.length ? {sid,duration,url:voice,clips:clips.map(c=>({...c,url:sources.get(c.edit.source_id)?.image_url}))} : null;
+    return clips.length ? {sid,duration,url:voice,mix,clips:clips.map(c=>({...c,url:sources.get(c.edit.source_id)?.image_url}))} : null;
   },blocked(tool){
     if (editingScene) {window.alert(L('finishScene','Ferme l’image de scène avec Retour.','Close the scene image with Back.'));return true}
     if (creating || saving || lock.current) return true;
@@ -601,6 +617,7 @@ export default function ScenoramaMontage({ ownerId, project, chapter, segment, o
   const shotName = (id) => editorRef ? sources.get(id)?.title : labels.get(id) + ' · ' + sources.get(id)?.title;
   return (
     <section data-scenorama-montage="" className="mx-auto max-w-[1900px] bg-[#0d1013] p-3 text-white">
+      <ScenoramaMix mix={mix} time={time} playing={playing} onError={()=>say(L('trackUnavailable','Une piste sonore est inaccessible.','An audio track is unavailable.'))}/>
       {voice && (
         <audio
           key={sid + voice}
@@ -857,11 +874,14 @@ export default function ScenoramaMontage({ ownerId, project, chapter, segment, o
                     if(linked) select(act,linked,scene.id);
                   }}>{L('linkedSegment','Ouvrir le segment de cette scène','Open linked segment')}</button>}
                 {!edit && <p className="text-teal-100">{L('beginShot','Dans Texte, clique sur la narration ou une réplique pour cadrer ton premier plan.', 'Open Text and click narration or dialogue to frame your first shot.')}</p>}
-                {edit && (
+                {edit && <p className="truncate font-bold text-teal-200">{index + 1} · {shotName(edit.source_id)}</p>}
+                <div className="grid grid-cols-3 gap-1">
+                  {[['image',L('imageTab','Image','Image')],['sound',L('soundTab','Son','Sound')],['music',L('musicTab','Musique','Music')]].map(([key,label])=>
+                    <button type="button" key={key} aria-pressed={tab===key} className={'min-w-0 border border-white/20 py-2 text-xs font-bold '+(tab===key?'bg-[#23c7be] text-black':'hover:border-teal-300')} onClick={()=>setTab(key)}>{label}</button>)}
+                </div>
+                {tab!=='image'?<ScenoramaSoundPanel key={tab} kind={tab} items={soundtrack??[]} {...{act,sid,clip,user,L,stop,go}}
+                  change={items=>{stop();say('');change(true);setMix(items)}}/>:edit && (
                   <>
-                    <div className="truncate font-bold text-teal-200">
-                      {index + 1} · {shotName(edit.source_id)}
-                    </div>
                     <div className="flex gap-1">
                       {[
                         [ChevronLeft, L('left', 'Reculer', 'Move left'), () => shift(-1), !index],

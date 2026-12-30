@@ -25,7 +25,7 @@ const buildPilotMusicPrompt = piece => [
   piece.music_notes && `Additional direction: ${piece.music_notes}`,
 ].filter(Boolean).join('\n');
 
-export default function StudioAudioTool({ tool, user }) {
+export default function StudioAudioTool({ tool, user, onUseAudio }) {
   const t = useStudioTranslation();
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
@@ -359,7 +359,7 @@ export default function StudioAudioTool({ tool, user }) {
       </label>
       {error ? <p role="alert" className="text-red-300">{error}</p> : null}
       {job?.error ? <p role="status" className="text-yellow-300">{job.error}</p> : null}
-      <button className="w-full rounded-xl bg-yellow-400 text-black font-bold p-3 disabled:opacity-50" disabled={loading || busy || !config?.ready} onClick={generate}>
+      <button className="w-full rounded-xl bg-yellow-400 text-black font-bold p-3 disabled:opacity-50" disabled={loading || busy || !config?.ready || (onUseAudio && (priceLoading || !priceQuote?.credits))} onClick={generate}>
         {busy ? t('Generating… You can return later.', 'Generating… You can return later.') : t('Generate', 'Generate') + ' ' + t(AUDIO_TOOLS[tool].label, AUDIO_TOOLS[tool].label) + (priceQuote?.credits ? ' · ' + priceQuote.credits + ' ' + t('credits', 'credits') : '')}
       </button>
       {!loading && !config?.ready ? <p className="text-sm">Enable this tool in Admin before generating.</p> : null}
@@ -367,6 +367,7 @@ export default function StudioAudioTool({ tool, user }) {
         <div className="space-y-3 rounded-xl bg-white/5 p-4">
           <p className="font-bold">{job.title}</p>
           <audio controls src={job.file_url} className="w-full" />
+          {onUseAudio && <button type="button" className="bg-[#23c7be] px-4 py-2 font-bold text-black" onClick={()=>onUseAudio(job.file_url,job.title)}>{t('scenorama.mix.use',{fr:'Ajouter au montage',en:'Add to edit'})}</button>}
           <div className="flex gap-3 flex-wrap">
             <button className="rounded-xl bg-yellow-400 text-black font-bold px-4 py-2" onClick={() => setVault(job)}>Save to {t("Vault", "Vault")}</button>
             {tool === 'music' ? <button className="rounded-xl border border-white/30 px-4 py-2" onClick={() => setEditorSource({ url: job.file_url, name: job.title || 'Generated music', source: 'generated' })}>{t("Edit music", "Edit music")}</button> : null}

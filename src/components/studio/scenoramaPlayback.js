@@ -1,3 +1,4 @@
+import {resolveMix} from './scenoramaMix.js';
 import { assertLinks, orderedLines, performanceTrack } from './scenoramaSync.js';
 import { framing, layers, pose } from './scenoramaMontageModel.js';
 
@@ -25,7 +26,9 @@ export function directionFor(project, segment) {
   });
   const complete = clips.every(c=>c.url && c.duration>0) && (linked ? covered :
     clips.at(-1).end + .001 >= (track.cues.at(-1)?.end ?? 0));
-  return {complete,clips,duration:track.duration};
+  const act=lib.soundtrack?.length && project.chapters.find(a=>a.segments.some(s=>s.id===segment.id));
+  const mix=resolveMix(lib,act,segment.id,track);
+  return {complete,clips,duration:track.duration,...(mix?{mix}:{})};
 }
 
 export function publishedDirection(project,segment) {
@@ -33,7 +36,7 @@ export function publishedDirection(project,segment) {
   if (!direction) return null;
   if (!direction.complete || segment.audio_stale || !segment.narration_url) return null;
   const {clips,duration}=direction;
-  return {clips,duration};
+  return {clips,duration,...(direction.mix?{mix:direction.mix}:{})};
 }
 
 export function readyForOutput(project,segment) {

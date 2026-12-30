@@ -90,6 +90,10 @@ export function translatedProduction(production, remap) {
     scene.chapter_id = remap(scene.chapter_id);
     scene.segment_ids = scene.segment_ids.map(remap);
   }
+  for (const item of copy.soundtrack || []) {
+    item.segment = remap(item.segment);
+    if (item.until) item.until = remap(item.until);
+  }
   for (const edit of copy.edits) edit.segment_id = remap(edit.segment_id);
   for (const source of [...copy.masters, ...copy.plates]) {
     if (source.character_ids) source.character_ids = source.character_ids.map(remap);
