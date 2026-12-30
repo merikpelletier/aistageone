@@ -489,7 +489,13 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     choose(edit.scene_id);
     say(L('savedShot','Plan enregistré','Shot saved'));
   }
-  React.useImperativeHandle(editorRef,()=>({frameCurrent(){
+  React.useImperativeHandle(editorRef,()=>({
+    choosePassage(line,first,last){
+      if(!master || saving || draft || dirty || !lines.some(b=>b.id===line.id && b.text===line.text))return false;
+      direct({line},[first,last]);
+      return true;
+    },
+    frameCurrent(){
     if(!edit){
       if(!master) {editScene(true);return true;}
       else say(L('firstText','Sélectionne un passage du scénario à cadrer.','Select a script passage to frame.'));
@@ -615,7 +621,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
             onClick={()=>{if(leave()){setPending(false);setDraft(null);editScene(true)}}}>
             {L('sceneImage','Image de scène','Scene image')}
           </button>}
-          {editorRef && <strong className="text-sm text-teal-200">{edits.length} {L('shots','plans','shots')}</strong>}
+          {editorRef && <strong className="text-sm text-teal-200">{edits.length} {edits.length===1?L('oneShot','plan','shot'):L('shots','plans','shots')}</strong>}
           {(!editorRef || dirty) && <button className={accent + ' ml-auto'} type="button" disabled={!dirty || !!draft} onClick={()=>save()}>
             <Save size={16} />
             {L('saveEdit', 'Enregistrer le montage', 'Save edit')}
