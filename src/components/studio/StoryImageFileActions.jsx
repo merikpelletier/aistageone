@@ -64,17 +64,17 @@ export default function StoryImageFileActions({ url, userEmail, name = 'FotoPlay
       {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
     </>;
   }
-  const style = 'inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-black disabled:opacity-40';
+  const style = 'inline-flex items-center justify-center gap-2 rounded border border-white/15 px-2.5 py-2 text-xs font-semibold disabled:opacity-40';
   return <div className="my-2 w-full" aria-label={`${t('fotoplay.files.file_label', 'Image files')}: ${name}`}>
     <div className="flex flex-wrap gap-2">
-      <button type="button" onClick={() => run('vault')} disabled={Boolean(busy) || savedUrl === url} className={`${style} bg-yellow-400 text-black`}>{busy === 'vault' ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}{savedUrl === url ? t('fotoplay.files.saved', 'Saved to Vault') : t('fotoplay.files.save', 'Save to Vault')}</button>
-      <button type="button" onClick={() => run('download')} disabled={Boolean(busy)} className={`${style} bg-white/10 text-white`}>{busy === 'download' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}{t('fotoplay.files.download', 'Download')}</button>
+      <button type="button" onClick={() => run('vault')} disabled={Boolean(busy) || savedUrl === url} className={`${style} bg-[#153c3c] text-teal-100 hover:border-[#23c7be]`}>{busy === 'vault' ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}{savedUrl === url ? t('fotoplay.files.saved', {fr:'Dans la Voûte', en:'Saved to Vault'}) : t('fotoplay.files.save', {fr:'Sauvegarder dans la Voûte', en:'Save to Vault'})}</button>
+      <button type="button" onClick={() => run('download')} disabled={Boolean(busy)} className={`${style} bg-white/10 text-white`}>{busy === 'download' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}{t('fotoplay.files.download', {fr:'Télécharger', en:'Download'})}</button>
       {onUploaded && <>
-        <button type="button" onClick={handleUploadPick} disabled={Boolean(busy)} className={`${style} bg-white/10 text-white`}>{busy === 'upload' ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}{t('fotoplay.files.upload', 'Upload')}</button>
+        <button type="button" onClick={handleUploadPick} disabled={Boolean(busy)} className={`${style} bg-white/10 text-white`}>{busy === 'upload' ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}{t('fotoplay.files.upload', {fr:'Téléverser', en:'Upload'})}</button>
         <input ref={fileInputRef} type="file" accept="image/jpeg,image/jpg,image/png,image/webp" className="hidden" onChange={handleUploadFile} />
       </>}
     </div>
     {error && <p role="alert" className="mt-2 text-xs text-red-300">{error}</p>}
-    {savedUrl === url && <p role="status" className="mt-2 text-xs text-green-300">{t('fotoplay.files.saved_status', 'Image saved to your Vault.')}</p>}
+    {savedUrl === url && <p role="status" className="mt-2 text-xs text-green-300">{t('fotoplay.files.saved_status', {fr:'Image sauvegardée dans la Voûte.', en:'Image saved to your Vault.'})}</p>}
   </div>;
 }

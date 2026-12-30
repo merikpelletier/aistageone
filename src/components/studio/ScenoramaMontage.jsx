@@ -27,7 +27,10 @@ const field = 'min-w-0 border border-white/20 bg-[#191e23] px-2 py-2 text-sm tex
 const accent = button + ' bg-[#23c7be] text-black';
 const pct = (n) => n * 100 + '%';
 const timeText = (n) => n.toFixed(2) + ' s';
-function Mask({ clips, time, sources, empty, error, solo }) {
+function Mask({ clips, time, sources, empty, error, solo, review }) {
+  const current=clips[atTime(clips,time)];
+  const comparing=review?.candidate;
+  const isolated=comparing && current ? [{clip:current,alpha:1,progress:(time-current.start)/current.duration}] : null;
   const last = clips.at(-1);
   return (
     <div
@@ -39,20 +42,23 @@ function Mask({ clips, time, sources, empty, error, solo }) {
           {empty}
         </div>
       )}
-      {(solo && last
+      {(isolated ?? (solo && last
         ? [{ clip: clips[atTime(clips, time)], alpha: 1, progress: solo === 'end' ? 1 : 0 }]
-        : layers(clips, time)
+        : layers(clips, time))
       ).map(({ clip, alpha, progress }) => {
         const { zoom, x, y } = pose(clip.edit, progress);
         const src = sources.get(clip.edit.source_id);
+        const proposal=comparing && review.after;
+        const url=proposal ? comparing.url : src?.image_url;
         return (
           <img
-            key={clip.edit.id}
+            key={clip.edit.id + (proposal ? url : "")}
             data-edit={clip.edit.id}
             alt={src?.title || ''}
             draggable={false}
-            onError={error}
-            src={src?.image_url}
+            onLoad={proposal ? review.loaded : undefined}
+            onError={proposal ? review.failed : error}
+            src={url}
             className="absolute inset-0 h-full w-full object-cover"
             style={{
               opacity: alpha,
@@ -63,7 +69,7 @@ function Mask({ clips, time, sources, empty, error, solo }) {
           />
         );
       })}
-      {!solo && last?.edit.fade_out && (
+      {!comparing && !solo && last?.edit.fade_out && (
         <div
           className="absolute inset-0 bg-black"
           style={{
@@ -104,7 +110,7 @@ function same(a, b) {
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => same(a[k], b[k]));
 }
-export default function ScenoramaMontage({ project, chapter, segment, onClose, onSave, saving, t, prepareInput, masterEditor, editorRef, tool, library, write, imageTool, shotTools, closeTool }) {
+export default function ScenoramaMontage({ project, chapter, segment, onClose, onSave, saving, t, prepareInput, masterEditor, editorRef, tool, proposals, setProposals, library, write, imageTool, shotTools, closeTool }) {
   const L = (key, fr, en) => t('scenorama.montage.' + key, { fr, en });
   const lib = project.production_settings?.scenorama ?? newProduction();
   const [actId, setAct] = useState(chapter.id),
@@ -165,6 +171,9 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
   const [pending, setPending] = useState(false);
   const image = useRef(null);
   const [stage,setStage]=useState(null);
+  const [reviewBar,setReviewBar]=useState(null);
+  const [before,setBefore]=useState(null);
+  const [imageState,setImageState]=useState(null);
   const [marking,mark]=useState(false);
   useEffect(()=>{if(!imageTool) mark(false)},[imageTool]);
   const master = available.find(s => s.id === scene.active_master_id) ??
@@ -541,6 +550,27 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     editScene(false);
   })}</div>;
   const photo=source ?? sources.get(edit?.source_id);
+  const adjusting=tool==='adjust' && edit && !draft && !dirty;
+  const proposalId=adjusting && JSON.stringify([project.id,sid,edit.id,edit.source_id]);
+  const candidate=adjusting && proposals?.get(proposalId);
+  const review=adjusting ? {
+    candidate, bar:reviewBar, after:before!==candidate,
+    showAfter:after=>setBefore(after?null:candidate),
+    ready:imageState && imageState.candidate===candidate && imageState.ok,
+    broken:imageState && imageState.candidate===candidate && !imageState.ok,
+    loaded:()=>setImageState({candidate,ok:true}),
+    failed:()=>setImageState({candidate,ok:false}),
+    update:next=>{
+      setBefore(null);
+      setImageState(null);
+      setProposals(old=>{
+        const values=new Map(old);
+        if(next)values.set(proposalId,next);
+        else values.delete(proposalId);
+        return values;
+      });
+    }
+  } : null;
   const workImage=imageTool && !draft && photo?.image_url;
   function variant(){
     if(draft){closeTool();return}
@@ -675,7 +705,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                   <img className="h-full w-full object-cover" alt={master.title} src={master.image_url}
                     style={{objectPosition:(master.position_x??50)+'% '+(master.position_y??50)+'%'}}/>
                 </div> : <Mask
-                  solo={solo}
+                  review={review} solo={solo}
                   clips={clips}
                   time={time}
                   sources={sources}
@@ -686,7 +716,8 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                   )}
                   error={() => say(L('missing', 'Image inaccessible', 'Image unavailable'))}
                 />}
-                <div className="my-2 flex items-center gap-2">
+                <div ref={setReviewBar} />
+                {!candidate && <div className="my-2 flex items-center gap-2">
                   <button
                     type="button"
                     className={accent}
@@ -709,9 +740,9 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                   <span className="text-xs tabular-nums">
                     {timeText(time)} / {timeText(duration)}
                   </span>
-                </div>
+                </div>}
                 </>}
-                <div hidden={!!editorRef && (!side || imageTool)}>
+                <div hidden={!!editorRef && (!side || imageTool || adjusting)}>
                 <div className="mb-2 flex flex-wrap gap-1">
                   <select
                     aria-label={L('scene', 'Scène', 'Scene')}
@@ -764,7 +795,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                       <X size={16}/>
                     </button>
                   </div>
-                  {shotTools({edit,source:photo,index:Math.max(0,index),commit,stage,marking,toggle:mark,variant,readOnly:!!draft||dirty})}
+                  {shotTools({edit,source:photo,index:Math.max(0,index),commit,review,stage,marking,toggle:mark,variant,readOnly:!!draft||dirty})}
                 </> : null}
                 {draft ? <div hidden={imageTool} className="space-y-3">
                   {library && !pending && <button type="button" className={button}
@@ -934,7 +965,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                 )}
               </>}
               </aside>
-              <div ref={timeline} hidden={!!editorRef && (!side || imageTool)} className="min-w-0 lg:col-span-2 overflow-x-auto border-t border-white/10 pt-2">
+              <div ref={timeline} hidden={!!editorRef && (!side || imageTool || adjusting)} className="min-w-0 lg:col-span-2 overflow-x-auto border-t border-white/10 pt-2">
                 <div style={{ minWidth: Math.min(60000, Math.max(320, clips.length * 90, duration * 40)) }}>
                   <div className="relative flex h-14 bg-black/50">
                     {clips.map(({ edit: e, duration: d, start }, i) => (
@@ -1051,7 +1082,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                   : 'en-US'
               }
             /></div>
-            {!imageTool && lines.length > 0 && !voice && !preview.simulated && !preview.busy && !preview.error && (
+            {!adjusting && !imageTool && lines.length > 0 && !voice && !preview.simulated && !preview.busy && !preview.error && (
               <p className="mt-2 text-xs text-white/70">
                 {L(
                   'mix',

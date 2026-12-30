@@ -151,6 +151,8 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
   const [busy, setBusy] = useState(''); const [notice, setNotice] = useState(''); const [pricing, setPricing] = useState({}); const [catalogGalleries, setCatalogGalleries] = useState({});
   const [showMasterVault, setShowMasterVault] = useState(false); const [showMasterShop, setShowMasterShop] = useState(false); const masterUploadRef = useRef(null);
   const editorRef=useRef(null);
+  // Proposals belong to this editing session and never enter saved project data.
+  const [proposals,setProposals]=useState(()=>new Map());
   const openPlans=()=>setTool('');
   const [platesOpen,setPlatesOpen]=useState(false);
   const [masterOpen, setMasterOpen] = useState(false);
@@ -275,7 +277,7 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
     }
     setTool(current=>current===key?'':key);
   }
-  function shotTools({edit,source,index,commit,readOnly,stage,marking,toggle,variant}){
+  function shotTools({edit,source,index,commit,readOnly,review,stage,marking,toggle,variant}){
     if(!source) return <><button className={action} onClick={()=>setPlatesOpen(true)}>{t('scenorama.variants',{fr:'Variantes',en:'Variations'})}</button><p>{t('scenorama.rail.noShot',{fr:'Sélectionne un passage du scénario pour créer un plan.',en:'Select a script passage to create a shot.'})}</p></>;
     const image={id:edit?.id??source.id,visual_format:'single',image_url:source.image_url,image_adjustments:source.image_adjustments};
     const ratio=source.master_id?'1:1':'16:9';
@@ -298,7 +300,7 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
         {!marking && <StoryImageFileActions compact={{stage,style}} url={source.image_url} userEmail={user?.email||''} name={project.title+' - '+title} ratio={ratio}/>}
         {readOnly && <p className="text-xs text-white/70">{t('scenorama.shot.pending',{fr:'Valide le cadrage ou enregistre le montage avant de modifier le plan.',en:'Confirm framing or save the edit before changing the shot.'})}</p>}
       </> : <><b className="text-teal-200">{title} · {source.title}</b>
-        <StoryImageAdjustment userEmail={user?.email||''} imageName={project.title+' - '+title}
+        <StoryImageAdjustment review={review} userEmail={user?.email||''} imageName={project.title+' - '+title}
         segment={image} ratio={ratio} panelRatio={ratio} price={pricing.compose_scene} busy={busy} setBusy={setBusy}
         referenceImages={refs} onApply={async ({target,url,instruction,reference,restore,fingerprint})=>{
           if(fingerprint!==adjustmentFingerprint(image,ratio)) throw Error(t('scenorama.changed',{fr:'Le plan a changé.',en:'The shot changed.'}));
@@ -427,7 +429,7 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
       linked || {}, catalogGalleries, unavailable,
       sourceAsset(item, kind === 'character' ? translationSource?.characters : translationSource?.locations),
       linked && translationSource?.chapters?.[act.number - 1]?.segments?.[linked.number - 1])} />;
-  const montage = <FotoPlayWebtoonPanel key={segment.id} montage={{tool,library:()=>setPlatesOpen(true),write:()=>{if(!editorRef.current?.blocked()){openPlans();setWriting(true)}},imageTool:tool==='panel',shotTools:visualTool?shotTools:null,closeTool:openPlans,project,prepareInput:singleImageInput,chapter:active,segment,
+  const montage = <FotoPlayWebtoonPanel key={segment.id} montage={{tool,proposals,setProposals,library:()=>setPlatesOpen(true),write:()=>{if(!editorRef.current?.blocked()){openPlans();setWriting(true)}},imageTool:tool==='panel',shotTools:visualTool?shotTools:null,closeTool:openPlans,project,prepareInput:singleImageInput,chapter:active,segment,
     onSave:(next,options)=>onSave({...next,chapters:next.chapters.map(a=>a.id!==active.id?a:{...a,segments:a.segments.map(
       s=>s.id!==segment.id?s:{...s,status:'draft'})})},options),saving:saving||!!busy,t,editorRef,
     masterEditor}} />;
