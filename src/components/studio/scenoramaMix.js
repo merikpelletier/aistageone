@@ -32,12 +32,28 @@ export function resolveMix(lib, act, sid, track, items = lib?.soundtrack) {
     const end = item.end > 0 ? Math.min(limit, origin + item.end) : limit;
     if (end <= start || end <= 0 || start >= track.duration) continue;
     const { id, url, volume, fadeIn, fadeOut, loop, duck } = item;
-    tracks.push({ id, url, start, end, volume, fadeIn, fadeOut, loop, duck });
+    const { sourceIn, sourceOut } = item;
+    tracks.push({
+      id,
+      url,
+      start,
+      end,
+      volume,
+      fadeIn,
+      fadeOut,
+      loop,
+      duck,
+      ...(sourceIn ? { sourceIn } : {}),
+      ...(sourceOut ? { sourceOut } : {}),
+    });
   }
   return tracks.length ? { tracks, speech: track.cues.map(({ start, end }) => [start, end]) } : undefined;
 }
 
 export function mixPosition(item, time, length, speech) {
+  const first = Math.max(0, item.sourceIn || 0);
+  length = Math.min(length, item.sourceOut || Infinity) - first;
+  if (!(length > 0)) return null;
   const elapsed = time - item.start;
   if (elapsed < 0 || time >= item.end || (!item.loop && elapsed >= length)) return null;
   const left = Math.min(item.end - time, item.loop ? Infinity : length - elapsed);
@@ -49,7 +65,30 @@ export function mixPosition(item, time, length, speech) {
     }
   }
   return {
-    offset: item.loop ? elapsed % length : elapsed,
+    offset: first + (item.loop ? elapsed % length : elapsed),
     volume: Math.max(0, Math.min(1, gain * item.volume)),
   };
+}
+
+export function scopeClock(item, act, sid, clip, duration, edits) {
+  if (item.scope === 'shot') return { origin: clip.start, span: clip.duration };
+  let origin = 0,
+    span = 0;
+  for (const segment of scopeRange(item, act)) {
+    if (segment.id === sid) origin = -span;
+    span +=
+      segment.id === sid
+        ? duration
+        : performanceTrack(
+            edits.filter((e) => e.segment_id === segment.id),
+            segment,
+          ).duration;
+  }
+  return { origin, span };
+}
+
+export function moveSound(item, target, span) {
+  const start = Math.round(Math.max(0, Math.min(target, span - 0.01)) * 100) / 100;
+  const end = item.end > 0 ? Math.round((item.end - item.start + start) * 100) / 100 : 0;
+  return { start, end };
 }

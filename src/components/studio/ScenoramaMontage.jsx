@@ -879,7 +879,7 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
                   {[['image',L('imageTab','Image','Image')],['sound',L('soundTab','Son','Sound')],['music',L('musicTab','Musique','Music')]].map(([key,label])=>
                     <button type="button" key={key} aria-pressed={tab===key} className={'min-w-0 border border-white/20 py-2 text-xs font-bold '+(tab===key?'bg-[#23c7be] text-black':'hover:border-teal-300')} onClick={()=>setTab(key)}>{label}</button>)}
                 </div>
-                {tab!=='image'?<ScenoramaSoundPanel key={tab} kind={tab} items={soundtrack??[]} {...{act,sid,clip,user,L,stop,go}}
+                {tab!=='image'?<ScenoramaSoundPanel key={tab} kind={tab} items={soundtrack??[]} edits={lib.edits} {...{act,sid,clip,user,L,stop,go,time,duration,cues}}
                   change={items=>{stop();say('');change(true);setMix(items)}}/>:edit && (
                   <>
                     <div className="flex gap-1">

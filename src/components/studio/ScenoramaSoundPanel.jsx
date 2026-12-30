@@ -1,3 +1,4 @@
+import AudioTimeline, { SpeechRuler } from './ScenoramaAudioTimeline.jsx';
 import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { base44 } from '@/api/base44Client';
@@ -6,7 +7,22 @@ import { scopeRange } from './scenoramaMix.js';
 const Generator = React.lazy(() => import('./StudioAudioTool.jsx'));
 const button = 'border border-white/20 px-2 py-2 text-xs font-bold hover:border-teal-300 disabled:opacity-40';
 const field = 'min-w-0 w-full bg-[#0d1013] border border-white/20 px-2 py-1.5';
-export default function ScenoramaSoundPanel({ kind, user, act, sid, clip, items, change, L, stop, go }) {
+export default function ScenoramaSoundPanel({
+  kind,
+  user,
+  act,
+  sid,
+  clip,
+  items,
+  change,
+  L,
+  stop,
+  go,
+  time,
+  duration,
+  cues,
+  edits,
+}) {
   const [modal, open] = useState('');
   const upload = useRef();
   const [error, report] = useState('');
@@ -37,12 +53,12 @@ export default function ScenoramaSoundPanel({ kind, user, act, sid, clip, items,
         kind,
         segment: sid,
         shot: clip?.edit.id || '',
-        scope: music || !clip ? 'segment' : 'shot',
-        start: 0,
+        scope: 'segment',
+        start: time < duration ? Math.round(time * 100) / 100 : 0,
         end: 0,
         volume: music ? 0.25 : 0.65,
         loop: false,
-        duck: music,
+        duck: true,
         fadeIn: 0,
         fadeOut: 0,
       },
@@ -100,6 +116,7 @@ export default function ScenoramaSoundPanel({ kind, user, act, sid, clip, items,
           Assets Shop ↗
         </a>
       </div>
+      <SpeechRuler {...{ time, duration, cues, go, L }} />
       {error && <p role="alert">{error}</p>}
       {!shown.length && (
         <p className="text-white/70">
@@ -115,12 +132,14 @@ export default function ScenoramaSoundPanel({ kind, user, act, sid, clip, items,
           <label className="min-w-0">
             {label}
             <input
-              key={item.scope}
+              key={item.scope + key}
               type="number"
               className={field}
               min="0"
-              step=".05"
-              defaultValue={item[key] || ''}
+              step=".01"
+              ref={(el) => {
+                if (el && el !== document.activeElement) el.value = item[key] || '';
+              }}
               placeholder="0"
               onBlur={(e) => {
                 e.target.value = item[key] || '';
@@ -192,6 +211,7 @@ export default function ScenoramaSoundPanel({ kind, user, act, sid, clip, items,
                 </select>
               </label>
             )}
+            <AudioTimeline {...{ item, act, sid, clip, edits, time, duration, patch, go, stop, L, number }} />
             <div className="grid grid-cols-2 gap-2">
               {number('start', L('soundStart', 'Début (s)', 'Start (s)'))}
               {number('end', L('soundEnd', 'Fin (s)', 'End (s)'))}
@@ -225,16 +245,6 @@ export default function ScenoramaSoundPanel({ kind, user, act, sid, clip, items,
             </label>
             {toggle('loop', L('loop', 'En boucle', 'Loop'))}
             {toggle('duck', L('duck', 'Atténuer pendant les voix', 'Lower during speech'))}
-            {item.scope === 'shot' && (
-              <button
-                className={button}
-                type="button"
-                onClick={() => go(clip.start + item.start)}
-                disabled={item.start >= clip.duration}
-              >
-                {L('toSound', 'Aller au début du son', 'Go to sound start')}
-              </button>
-            )}
           </div>
         );
       })}

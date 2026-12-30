@@ -17,8 +17,16 @@ function Layer({ item, time, playing, speech, onError }) {
         return;
       }
       if (failed.current) return;
+      // Wait for a seekable media timeline before playing an excerpt.
+      if (!el.readyState && (item.sourceIn || item.sourceOut)) return;
       el.volume = pos.volume;
-      if (el.readyState && (el.paused || Math.abs(el.currentTime - pos.offset) > 0.12))
+      if (
+        el.readyState &&
+        (el.paused ||
+          el.currentTime < (item.sourceIn || 0) ||
+          el.currentTime >= (item.sourceOut || Infinity) ||
+          Math.abs(el.currentTime - pos.offset) > 0.12)
+      )
         el.currentTime = pos.offset;
       if (el.paused)
         el.play().catch((error) => {
@@ -37,7 +45,7 @@ function Layer({ item, time, playing, speech, onError }) {
     <audio
       ref={ref}
       src={item.url}
-      loop={item.loop}
+      loop={item.loop && !item.sourceIn && !item.sourceOut}
       preload="metadata"
       onError={() => {
         failed.current = true;
