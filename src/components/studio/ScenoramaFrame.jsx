@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { frameBox, dragFrame } from './scenoramaFrame.js';
+import { frameBox, centeredZoom, dragFrame, MAX_ZOOM } from './scenoramaFrame.js';
 
 export default function ScenoramaFrame({ source, image, point, ratio, loaded, change, L, disabled }) {
   const drag = useRef(null);
@@ -31,8 +31,9 @@ export default function ScenoramaFrame({ source, image, point, ratio, loaded, ch
     {ratio<0 && <p role="alert">{L('missing','Image inaccessible','Image unavailable')}</p>}
     <div className="flex items-center gap-2 py-2 text-sm">
       <b>16:9</b>
-      <input className="min-w-0 flex-1 accent-teal-400" type="range" min="1" max="3.5" step=".01" aria-label="Zoom"
-        disabled={disabled} value={point.zoom} onChange={e=>change({...point,zoom:+e.target.value})}/>
+      <input className="min-w-0 flex-1 accent-teal-400" type="range" min="1" max={MAX_ZOOM} step=".01" aria-label="Zoom"
+        disabled={disabled || !box} value={point.zoom} onChange={e=>change(centeredZoom(ratio,box,+e.target.value))}/>
+      <output className="tabular-nums">{+point.zoom.toFixed(2)}×</output>
       <button type="button" disabled={disabled} onClick={()=>change({x:50,y:50,zoom:1})}>{L('resetFrame','Réinitialiser','Reset')}</button>
     </div>
   </>;

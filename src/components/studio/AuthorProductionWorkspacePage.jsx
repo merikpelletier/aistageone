@@ -1,3 +1,4 @@
+import { planFaces } from './scenoramaFaceZones.js';
 import ScenoramaBreakdown from './ScenoramaBreakdown.jsx';
 import {directionFor,readyForOutput} from './scenoramaPlayback.js';
 import {reviseShot} from './scenoramaShotTools.js';
@@ -283,6 +284,18 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
     const ratio=source.master_id?'1:1':'16:9';
     const title=t('scenorama.rail.shot',{fr:'Plan',en:'Shot'})+' '+(index+1);
     const cast=project.characters.filter(c=>(source.character_ids?.length?source.character_ids:segment.character_ids)?.includes(c.id));
+    const faces=planFaces(source,cast);
+    const direction=edit?.expression_direction;
+    const expressions=tool==='expressions' && review ? {
+      prepare:singleImageInput,
+      selected:direction?.ids?.length===1 ? direction.ids[0] : null,
+      actors:cast.filter(c=>!faces.some(f=>f.id===c.id && f.hidden)).map(c=>({
+        id:c.id,name:c.name,box:source.expression_edit?.id===c.id ? source.expression_edit.box : faces.find(f=>f.id===c.id)?.box,
+        reference:source.references?.[c.id]?.[0] || selectedRefs(c,'character_reference_images')[0] || c.active_look_reference_url,
+        text:direction && (!direction.ids.length || direction.ids.includes(c.id)) ? direction.text :
+          segment.character_directions?.[c.id]?.expression ?? active.appearance_continuity?.[c.id]?.expression ?? ''
+      }))
+    } : null;
     async function apply(fields){
       const {next,copy}=reviseShot(project,edit,fields);
       await commit(next,copy);
@@ -300,13 +313,13 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
         {!marking && <StoryImageFileActions compact={{stage,style}} url={source.image_url} userEmail={user?.email||''} name={project.title+' - '+title} ratio={ratio}/>}
         {readOnly && <p className="text-xs text-white/70">{t('scenorama.shot.pending',{fr:'Valide le cadrage ou enregistre le montage avant de modifier le plan.',en:'Confirm framing or save the edit before changing the shot.'})}</p>}
       </> : <><b className="text-teal-200">{title} · {source.title}</b>
-        <StoryImageAdjustment review={review} userEmail={user?.email||''} imageName={project.title+' - '+title}
+        <StoryImageAdjustment key={tool} expressions={expressions} review={review} userEmail={user?.email||''} imageName={project.title+' - '+title}
         segment={image} ratio={ratio} panelRatio={ratio} price={pricing.compose_scene} busy={busy} setBusy={setBusy}
-        referenceImages={refs} onApply={async ({target,url,instruction,reference,restore,fingerprint})=>{
+        referenceImages={refs} onApply={async ({target,url,instruction,reference,restore,fingerprint,face})=>{
           if(fingerprint!==adjustmentFingerprint(image,ratio)) throw Error(t('scenorama.changed',{fr:'Le plan a changé.',en:'The shot changed.'}));
           const image_url=restore?image.image_adjustments.single.original.source_url:url;
           if(!image_url)throw Error(t('scenorama.noImage',{fr:'Image introuvable.',en:'Image not found.'}));
-          await apply({image_url,image_adjustments:adjustmentRecord(image,target,image_url,instruction,reference)});
+          await apply({image_url,...(face && {expression_edit:{id:face.id,text:instruction,box:face.box}}),image_adjustments:adjustmentRecord(image,target,image_url,instruction,reference)});
         }}/></>}
     </section>;
   }
@@ -372,7 +385,8 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
     finally { setBusy(''); }
   };
 
-  const visualTool=tool==='panel'||tool==='adjust';
+  const visualTool=tool==='panel'||tool==='adjust'||(tool==='expressions' &&
+    project.production_settings?.scenorama?.edits?.some(e=>e.segment_id===segment.id));
   const drawer = tool && !visualTool && !['script','shots'].includes(tool) ? <div data-workspace-drawer="" className="absolute top-0 right-[44px] z-40 h-full w-[430px] max-w-[calc(100%-44px)] overflow-y-auto border-l border-white/10 shadow-2xl" style={{ backgroundColor: '#111418' }}><div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/10 px-4 py-3" style={{ backgroundColor: '#111418' }}><div><p className="text-[10px] font-black uppercase tracking-[.18em] text-[#23c7be]">{t('scenorama.page.tool', { en: 'SCENORAMA', fr: 'SCENORAMA' })}</p><p className="font-black">{translateTool(tools.find((item) => item.key === tool) || {key: tool, label: tool})}</p>{tool === 'webtoon' && <p className="mt-1 text-sm font-bold text-[#23c7be]">{t('fotoplay.approve.segment', 'Segment')} {segment.number ?? selectedIndex + 1} / {active.segments.length}</p>}</div><button onClick={() => setTool('')} aria-label={t('scenorama.close', { en: 'Close', fr: 'Fermer' })} className="p-2 text-white/70"><X size={18} /></button></div><div className="space-y-5 p-4" style={{ backgroundColor: '#111418' }}>
 
     {tool === 'expressions' && <>

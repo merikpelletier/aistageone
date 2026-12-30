@@ -11,12 +11,18 @@ export function reviseShot(project,edit,fields) {
   const source=library[key].find(s=>s.id===edit.source_id);
   if(!source?.image_url) throw Error('Missing source');
   const copy={...source,...fields,id:crypto.randomUUID()};
-  if(copy.image_url!==source.image_url) delete copy.face_zones;
+  if(copy.image_url!==source.image_url){
+    if(fields.expression_edit && source.face_zones?.source===source.image_url)
+      copy.face_zones={...source.face_zones,source:copy.image_url};
+    else delete copy.face_zones;
+    if(!fields.expression_edit) delete copy.expression_edit;
+  }
   const next=withProduction(project,{
     ...library,
     [key]:[...library[key],copy],
     scenes:library.scenes.map(scene=>scene.id!==saved.scene_id?scene:{...scene,[ids]:[...scene[ids],copy.id]}),
-    edits:library.edits.map(e=>e.id!==saved.id?e:{...e,source_id:copy.id})
+    edits:library.edits.map(e=>e.id!==saved.id?e:{...e,source_id:copy.id,
+      ...(fields.expression_edit && {expression_direction:{ids:[fields.expression_edit.id],text:fields.expression_edit.text}})})
   });
   return {next,copy};
 }

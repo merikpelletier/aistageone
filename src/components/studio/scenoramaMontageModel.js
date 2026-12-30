@@ -1,3 +1,4 @@
+import { MAX_ZOOM } from "./scenoramaFrame.js";
 import { assertLinks, performanceTrack } from './scenoramaSync.js';
 import { newEdit, withProduction } from './scenoramaProduction.js';
 
@@ -111,7 +112,7 @@ export function saveMontage(project, chapterId, segmentId, edits) {
         (point) =>
           point &&
           Object.entries(framing(point)).every(
-            ([key, v]) => Number.isFinite(v) && (key === 'zoom' ? v >= 1 && v <= 3.5 : v >= 0 && v <= 100),
+            ([key, v]) => Number.isFinite(v) && (key === 'zoom' ? v >= 1 && v <= MAX_ZOOM : v >= 0 && v <= 100),
           ),
       )
     )

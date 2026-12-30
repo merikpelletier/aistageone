@@ -1,6 +1,6 @@
 import ScenoramaFrame from './ScenoramaFrame.jsx';
 import ScenoramaPlates from './ScenoramaPlates.jsx';
-import { frameBox } from './scenoramaFrame.js';
+import { frameBox, MAX_ZOOM } from './scenoramaFrame.js';
 import { assignLineShot, wordsOf } from './scenoramaLineShots.js';
 import ScenoramaScript from './ScenoramaScript.jsx';
 import ScenoramaTiming, { useTakePreview } from './ScenoramaTiming.jsx';
@@ -30,11 +30,11 @@ const timeText = (n) => n.toFixed(2) + ' s';
 function Mask({ clips, time, sources, empty, error, solo, review }) {
   const current=clips[atTime(clips,time)];
   const comparing=review?.candidate;
-  const isolated=comparing && current ? [{clip:current,alpha:1,progress:(time-current.start)/current.duration}] : null;
+  const isolated=(comparing || review?.expression) && current ? [{clip:current,alpha:1,progress:(time-current.start)/current.duration}] : null;
   const last = clips.at(-1);
   return (
     <div
-      data-webtoon-fixed-mask="true"
+      ref={review?.setMask} data-webtoon-fixed-mask="true"
       className="relative isolate mx-auto aspect-video w-full max-w-[min(135vh,100%)] overflow-hidden bg-black shadow-2xl"
     >
       {!last && (
@@ -171,6 +171,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
   const [pending, setPending] = useState(false);
   const image = useRef(null);
   const [stage,setStage]=useState(null);
+  const [mask,setMask]=useState(null);
   const [reviewBar,setReviewBar]=useState(null);
   const [before,setBefore]=useState(null);
   const [imageState,setImageState]=useState(null);
@@ -205,7 +206,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     const priorScene=scenes.find(s=>s.id===previous?.scene_id);
     if(priorScene)choose(priorScene.id);
     const asset = (priorScene && sources.get(previous.source_id)) || master;
-    frameSource(asset, {line,first,last, count:linked.length,
+    frameSource(asset, {line,first,last,shot:previous?.shot_type,direction:previous?.expression_direction, count:linked.length,
       text:line.text.slice(words[first].start,words[last-1].end)},
       asset.id === previous?.source_id ? framing(previous.camera.start) : undefined);
   }
@@ -213,9 +214,11 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     if (!draft || pending || creating || lock.current) return;
     try {
       const {line,first,last,point,count} = draft;
+      const details = {shot_type:draft.shot,expression_direction:draft.direction};
+      const still=e=>e.movement==='static'||same(framing(e.camera.start),framing(e.camera.end,framing(e.camera.start)));
       if(draft.editId){
         const next=edits.map(e=>e.id!==draft.editId?e:{...e,source_id:source.id,scene_id:scene.id,
-          camera:{...e.camera,start:point,end:e.movement==='static'?{...point}:e.camera.end}});
+          ...details,camera:{...e.camera,start:point,end:still(e)?{...point}:e.camera.end}});
         if(await save(next)){ setEdits(next); setDraft(null); seek(clip.start); }
         return;
       }
@@ -228,9 +231,10 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
         Object.assign(target,existing);
         if (!same(point,framing(existing.camera.start))) {
           target.camera = {...existing.camera,start:point};
-          if (existing.movement==='static') target.camera.end={...point};
+          if (still(existing)) target.camera.end={...point};
         }
       } else target.camera = {start:point,end:{...point}};
+      Object.assign(target,details);
       const pos = track(next,part,takes).find(c=>c.edit.id===target.id)?.start ?? 0;
       if (await save(next)) {
         setEdits(next);
@@ -462,7 +466,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     const a = { ...startPose },
       b = { ...endPose };
     if (movement === 'zoom-in' || movement === 'gentle')
-      b.zoom = Math.min(3.5, a.zoom + (movement === 'gentle' ? 0.08 : 0.5));
+      b.zoom = Math.min(MAX_ZOOM, a.zoom + (movement === 'gentle' ? 0.08 : 0.5));
     if (movement === 'zoom-out') {
       a.zoom = Math.max(1.5, a.zoom);
       b.zoom = Math.max(1, a.zoom - 0.5);
@@ -514,7 +518,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     const line=lines.find(l=>l.id===edit.timing.line_id);
     const words=line?wordsOf(line.text):[];
     const text=line ? words.slice(Math.round(edit.timing.from*words.length),Math.round(edit.timing.to*words.length)).map(w=>w.word).join(' ') : shotName(edit.source_id);
-    frameSource(sources.get(edit.source_id),{editId:edit.id,line,text},framing(edit.camera.start));return true;
+    frameSource(sources.get(edit.source_id),{editId:edit.id,line,text,shot:edit.shot_type,direction:edit.expression_direction},framing(edit.camera.start));return true;
   },saveChanges(){
     if(!dirty || draft || editingScene || creating || saving)return false;
     save();return true;
@@ -550,10 +554,11 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     editScene(false);
   })}</div>;
   const photo=source ?? sources.get(edit?.source_id);
-  const adjusting=tool==='adjust' && edit && !draft && !dirty;
-  const proposalId=adjusting && JSON.stringify([project.id,sid,edit.id,edit.source_id]);
+  const adjusting=(tool==='adjust'||tool==='expressions') && edit && !draft && !dirty;
+  const proposalId=adjusting && JSON.stringify([tool,project.id,sid,edit.id,edit.source_id]);
   const candidate=adjusting && proposals?.get(proposalId);
   const review=adjusting ? {
+    mask,setMask,expression:tool==='expressions',point:pose(edit,(time-clip.start)/clip.duration),
     candidate, bar:reviewBar, after:before!==candidate,
     showAfter:after=>setBefore(after?null:candidate),
     ready:imageState && imageState.candidate===candidate && imageState.ok,
@@ -698,7 +703,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                   <div ref={setStage} data-variant-stage="" />
                   <div hidden={pending}>
                   <ScenoramaFrame key={source.id} {...{source,image,ratio,loaded,L}} point={draft.point}
-                    disabled={pending || creating || saving} change={point=>setDraft({...draft,point})}/>
+                    disabled={pending || creating || saving} change={point=>setDraft({...draft,point,shot:point.zoom===draft.point.zoom?draft.shot:undefined})}/>
                   </div>
                 </> : <>
                 {!clip && master ? <div data-webtoon-fixed-mask="true" className="mx-auto aspect-video max-w-[min(135vh,100%)] overflow-hidden bg-black">
@@ -805,7 +810,9 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                   {ratio>0 && scene.master_ids.includes(source.master_id ?? source.id) ?
                     <ScenoramaPlates key={JSON.stringify([source.id,draft.line?.id,draft.first,draft.last])}
                       {...{project,t,onSave,saving,prepareInput}} chapter={act} segment={part}
-                      inline={{scene,stage,master:sources.get(source.master_id ?? source.id),source,image,crop:frameBox(ratio,draft.point),busy,pending:setPending,usePlate:plate=>frameSource(plate)}}/>
+                      inline={{scene,stage,shot:draft.shot,direction:draft.direction,
+                        frame:fields=>setDraft(prev=>({...prev,...fields})),
+                        master:sources.get(source.master_id ?? source.id),source,image,crop:frameBox(ratio,draft.point),busy,pending:setPending,usePlate:plate=>frameSource(plate)}}/>
                     : <p>{source.title}</p>}
                 </div> : shotTools && (imageTool || !dirty) ? null : <>
                 {!editorRef && scene && !scene.segment_ids.includes(sid) && scene.segment_ids.length>0 &&
@@ -938,7 +945,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                           key === 'zoom' ? 'Zoom' : key.toUpperCase(),
                           (edge === 'start' ? startPose : endPose)[key],
                           key === 'zoom' ? 1 : 0,
-                          key === 'zoom' ? 3.5 : 100,
+                          key === 'zoom' ? MAX_ZOOM : 100,
                           key === 'zoom' ? 0.01 : 1,
                           (v) =>
                             camera(

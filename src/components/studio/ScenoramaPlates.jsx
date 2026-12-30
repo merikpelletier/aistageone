@@ -1,3 +1,4 @@
+import { centeredZoom, frameBox, shotZoom } from './scenoramaFrame.js';
 import { createPortal } from 'react-dom';
 import ScenoramaScript from './ScenoramaScript.jsx';
 import React, { useRef, useState } from 'react';
@@ -162,8 +163,11 @@ export default function ScenoramaPlates({
   const [act, setAct] = useState(chapter.id),
     [selected, select] = useState(initial?.id);
   const scene = scenes(act).find((s) => s.id === selected);
-  const [form, setDraft] = useState(() => blank(inline?.master.id ?? initial?.active_master_id ?? initial?.master_ids[0]));
-  const draft = inline ? {...form, crop:inline.crop} : form;
+  const [form, setDraft] = useState(() => ({
+    ...blank(inline?.master.id ?? initial?.active_master_id ?? initial?.master_ids[0]),
+    ...(inline?.direction && {expression:inline.direction.text,character_ids:inline.direction.ids}),
+  }));
+  const draft = inline ? {...form, shot:inline.shot||form.shot, crop:inline.crop} : form;
   const [aiOpen, setAiOpen] = useState(false);
   const master = lib.masters.find((m) => m.id === draft.master_id);
   const [view, show] = useState(null),
@@ -188,7 +192,19 @@ export default function ScenoramaPlates({
     unmask(false);
     if (view || id !== master?.id) loaded(null);
   }
-  const edit = (change) => setDraft((prev) => ({ ...prev, ...change }));
+  const edit = (change) => {
+    setDraft(prev=>({...prev,...change}));
+    if(inline && ('expression' in change || 'character_ids' in change)){
+      const {character_ids:ids,expression:text}={...draft,...change};
+      inline.frame({direction:{ids,text:text||''}});
+    }
+  };
+  function selectShot(shot){
+    const ratio=image.current.naturalWidth/image.current.naturalHeight;
+    const point=centeredZoom(ratio,draft.crop,shotZoom[shot]);
+    if(inline) inline.frame({shot,point});
+    else edit({shot,crop:frameBox(ratio,point)});
+  }
   const toggle = (id) =>
     edit({
       character_ids: draft.character_ids.includes(id)
@@ -382,7 +398,9 @@ export default function ScenoramaPlates({
                 <>
                   <label className="block text-xs text-teal-200">
                     {L('shot', 'Type de plan', 'Shot type')}
-                    <select className={field} value={draft.shot} onChange={(e) => edit({ shot: e.target.value })}>
+                    <select className={field} disabled={inline ? !image.current?.naturalWidth : ready!==master.id}
+                      value={inline ? inline.shot||'' : draft.shot} onChange={e=>selectShot(e.target.value)}>
+                      {inline && <option value="" disabled>{L('manual','Manuel','Manual')}</option>}
                       {options}
                     </select>
                   </label>
@@ -417,6 +435,7 @@ export default function ScenoramaPlates({
                     </label>
                   ))}
                   <div className="flex flex-wrap gap-1">
+                    {inline && draft.expression && <p className="text-xs text-teal-100">{L('compareFace','Valide le plan puis ouvre Expressions pour comparer.','Confirm the shot, then open Expressions to compare.')}</p>}
                     {available.map((r) => (
                       <button
                         key={r.url}

@@ -20,6 +20,14 @@ for (const plate of [false,true]) {
     assert.deepEqual(next.production_settings.scenorama.edits[1],{...edits[1],source_id:copy.id});
     assert.deepEqual(directionFor(next,segment).clips.map(c=>c.url),['old','new']);
     assert.equal(copy.face_zones,undefined);
+    const face={id:'rose',text:'smile',box:{x:.4,y:.3,w:.1,h:.1}};
+    const result=reviseShot(project,edits[1],{image_url:'smiling',expression_edit:face});
+    assert.equal(result.copy.face_zones.source,'smiling');
+    const saved=result.next.production_settings.scenorama.edits;
+    assert.deepEqual(saved[1].expression_direction,{ids:['rose'],text:'smile'});
+    assert.deepEqual(saved[1].camera,edits[1].camera);
+    assert.deepEqual(saved[0],edits[0]);
+    assert.deepEqual(project,before);
     assert.throws(()=>reviseShot(next,edits[1],{image_url:'stale'}));
   });
 }

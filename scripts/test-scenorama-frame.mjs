@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { frameBox, dragFrame } from '../src/components/studio/scenoramaFrame.js';
+import { frameBox, centeredZoom, shotZoom, dragFrame } from '../src/components/studio/scenoramaFrame.js';
 
 for (const ratio of [1,16/9,9/16,2.35]) {
   test('16:9 framing and player position at source ratio ' + ratio, () => {
@@ -17,7 +17,19 @@ for (const ratio of [1,16/9,9/16,2.35]) {
         assert(Math.abs(initial.x-box.x)<1e-10 && Math.abs(initial.y-box.y)<1e-10);
       }
     }
-    assert.equal(dragFrame(ratio,start,-1,-1,true).zoom,3.5);
+    assert.equal(dragFrame(ratio,start,-1,-1,true).zoom,8);
     assert.equal(dragFrame(ratio,next,2,2,true).zoom,1);
   });
 }
+
+test('Close-up and manual zoom retain the subject on rectangular and square plates',()=>{
+  for(const ratio of [1,16/9,2.35]){
+    const b=frameBox(ratio,{x:22,y:71,zoom:3.5});
+    for(const zoom of [shotZoom.closeup,8]){
+      const next=frameBox(ratio,centeredZoom(ratio,b,zoom));
+      assert(next.w<b.w);
+      for(const [a,s] of [['x','w'],['y','h']])
+        assert(Math.abs(next[a]+next[s]/2-b[a]-b[s]/2)<1e-9);
+    }
+  }
+});

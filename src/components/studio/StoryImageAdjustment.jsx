@@ -1,3 +1,4 @@
+import ShotExpression,{renderExpression} from './ShotExpression.jsx';
 import { createPortal } from 'react-dom';
 import React, { useEffect, useRef, useState } from 'react';
 import { base44 } from '@/api/base44Client';
@@ -8,10 +9,14 @@ import { useStudioTranslation } from '@/lib/useStudioTranslation';
 
 const button = 'border border-white/10 px-3 py-2.5 text-xs font-black transition-colors disabled:opacity-40';
 
-export default function StoryImageAdjustment({ review, userEmail, imageName = 'FotoPlay', segment, ratio, panelRatio, price, busy, setBusy, onApply, referenceImages = [] }) {
+export default function StoryImageAdjustment({ expressions, review, userEmail, imageName = 'FotoPlay', segment, ratio, panelRatio, price, busy, setBusy, onApply, referenceImages = [] }) {
   const t = useStudioTranslation();
   const [targetIndex, setTargetIndex] = useState(review ? null : undefined);
-  const [instruction, setInstruction] = useState(review?.candidate?.instruction || '');
+  const actors=expressions?.actors||[];
+  const [actorId,setActorId]=useState(review?.candidate?.face?.id || expressions?.selected || (actors.length===1 ? actors[0].id : null));
+  const actor=actors.find(a=>a.id===actorId);
+  const [box,setBox]=useState(review?.candidate?.face?.box || actor?.box);
+  const [instruction, setInstruction] = useState(review?.candidate?.instruction || actor?.text || '');
   const [reference, setReference] = useState(review?.candidate?.reference || '');
   const [local,setLocal]=useState(null);
   const candidate=review ? review.candidate : local;
@@ -42,14 +47,16 @@ export default function StoryImageAdjustment({ review, userEmail, imageName = 'F
     pending.current = true; setError(''); setBusy(`${segment.id}-adjust`);
     const fingerprint = adjustmentFingerprint(segment, ratio);
     try {
-      const response = await base44.integrations.Core.GenerateImage({
+      const face=expressions ? {...actor,box} : null;
+      const response = face ? await renderExpression(target.url,face,instruction.trim(),expressions.prepare,t) :
+        await base44.integrations.Core.GenerateImage({
         prompt: adjustmentPrompt(instruction, Boolean(reference)),
         reference_image_urls: [target.url, ...(reference && reference !== target.url ? [reference] : [])],
         aspect_ratio: targetIndex === null ? ratio : panelRatio,
       });
       if (!response?.file_url) throw new Error(t('fotoplay.adjust.error_no_image', 'No adjusted image was returned.'));
       if (!alive.current && !review) return;
-      setCandidate({ url: response.file_url, fingerprint, target, instruction: instruction.trim(), reference });
+      setCandidate({ url: response.file_url, fingerprint, target, instruction: instruction.trim(), reference:face?.reference||reference, face });
     } catch (failure) { if (alive.current) setError(failure.message || t('fotoplay.adjust.error_generate', 'Image adjustment failed.')); }
     finally { pending.current = false; setBusy(''); }
   };
@@ -81,9 +88,12 @@ export default function StoryImageAdjustment({ review, userEmail, imageName = 'F
   const panels = segment.visual_format === 'comic' ? (segment.comic_panels || []).slice(0, segment.comic_panel_count || 3) : [];
   if (!segment.image_url && !panels.some((panel) => panel.image_url)) return null;
 
+  if(expressions && !candidate) return <ShotExpression {...{review,actors,actor,box,setBox,instruction,setInstruction,generate,busy,error,price,L,button}}
+    choose={a=>{setActorId(a.id);setBox(a.box);setInstruction(a.text);setError('')}}/>;
   if (review && candidate) {
     const mode=button+' rounded px-3 py-1.5 aria-pressed:bg-[#23c7be] aria-pressed:text-black hover:border-teal-300';
     return <section className="space-y-3 text-sm" data-shot-review="">
+      {candidate.face && <p className="text-teal-100">{candidate.face.name} · {candidate.instruction}</p>}
       {review.bar && createPortal(
         <div className="my-2 flex flex-wrap items-center justify-center gap-2 text-white" data-shot-compare="">
           <button type="button" aria-pressed={!review.after} className={mode} onClick={()=>review.showAfter(false)}>{L('before','Avant','Before')}</button>
