@@ -1,3 +1,4 @@
+import {masterDetail} from './masterDetail.js';
 import { performanceTrack, orderedLines } from '../../src/components/studio/scenoramaSync.js';
 import { segmentEdits, saveMontage } from '../../src/components/studio/scenoramaMontageModel.js';
 import { newEdit } from '../../src/components/studio/scenoramaProduction.js';
@@ -30,6 +31,9 @@ export function masterSchema({ obj, str, en, num, id, arr, paid }) {
       action: en('preview', 'save', 'reuse', 'quote', 'generate'),
       chapter_id: id,
       scene_id: id,
+      detail:obj({x:num(0,25000),y:num(0,25000),size:num(32,2048),
+        polygon:arr(obj({x:num(0,2048),y:num(0,2048)},['x','y']),100),replacement:str(4096)},
+        ['x','y','size','polygon']),
       script_number: num(1, 99999),
       scene_title: str(500),
       segment_ids: arr(id),
@@ -267,6 +271,10 @@ export async function scenoramaMaster(ctx, a, helpers) {
   for (const id of scene.segment_ids) find(act.segments, id);
   const linked = act.segments.find((s) => scene.segment_ids.includes(s.id));
   const base = m.master_id ? find(library.masters, m.master_id) : null;
+  if(m.detail){
+    requireValue(old?.master_ids.includes(base?.id),'Linked master required');
+    return masterDetail(ctx,row,base,m,helpers);
+  }
   const generating = ['quote', 'generate'].includes(m.action);
   if (m.action !== 'generate')
     requireValue(

@@ -1,3 +1,4 @@
+import {drawGuide,hdInput} from './scenoramaHD.js';
 import ScenoramaAngle from './ScenoramaAngle.jsx';
 import {linkKey,sameView} from './scenoramaSetViews.js';
 import { centeredZoom, frameBox, shotZoom } from './scenoramaFrame.js';
@@ -131,14 +132,14 @@ function Price({ input, L, run }) {
     service: 'generate-image',
     kind: 'image',
     modelKey: 'google/nano-banana-2',
-    input: { prompt: input.prompt, resolution: '2K', aspect_ratio: '1:1' },
+    input: { prompt: input.prompt, resolution: '2K', aspect_ratio: input.fields.aspect_ratio || '1:1' },
   });
   const cost = Number(quote?.credits);
   const ok = !loading && Number.isFinite(cost) && cost > 0;
   return (
     <button type="button" className={main + ' w-full'} disabled={!ok} onClick={run}>
       {ok
-        ? L('generate', 'Générer', 'Generate') + ' · ' + cost + ' ' + L('credits', 'crédits', 'credits')
+        ? (input.fields.framed_from ? L('makeHD','Recréer ce cadrage en 2K','Regenerate this frame in 2K') : L('generate', 'Générer', 'Generate')) + ' · ' + cost + ' ' + L('credits', 'crédits', 'credits')
         : loading
           ? '…'
           : L('price', 'Prix indisponible', 'Price unavailable')}
@@ -217,6 +218,7 @@ export default function ScenoramaPlates({
   if (input && inline?.source?.master_id) {
     input.references[0] = {...input.references[0], url:inline.source.image_url};
   }
+  const hd=inline && input && !inline.choosingAngle ? hdInput(input,inline.source) : null;
   const available = input
     ? plateInput(project, scene.id, { ...draft, references: {} }, 'selection').references.slice(2)
     : [];
@@ -257,13 +259,14 @@ export default function ScenoramaPlates({
     }
   }
   async function produce(ai, request=input) {
-    const canvas = request.fields.set_view ? null : cropCanvas(image.current, draft.crop, !ai);
+    const canvas = request.fields.framed_from ? drawGuide(image.current,request.fields.crop,document.createElement('canvas')) :
+      request.fields.set_view ? null : cropCanvas(image.current, draft.crop, !ai);
     let result;
     if (ai) {
       const refs = request.references.map((r) =>
         r.url === 'selection' ? { ...r, url: canvas.toDataURL('image/jpeg', 0.93) } : r,
       );
-      result = await base44.integrations.Core.GenerateImage(await prepareInput(request.prompt, refs, '1:1', t));
+      result = await base44.integrations.Core.GenerateImage(await prepareInput(request.prompt, refs, request.fields.aspect_ratio || '1:1', t));
     } else {
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error(L('badCrop', 'Découpe impossible', 'Crop failed'));
@@ -284,6 +287,10 @@ export default function ScenoramaPlates({
     loaded(null);
   }
   async function save() {
+    if (view.framed_from) {
+      if(!await inline.acceptHD(view)) throw Error(failed);
+      return;
+    }
     const result = savePlate(project, scene.id, view);
     const saved = (await onSave(result.next, { silent: true }))?.production_settings?.scenorama;
     if (
@@ -343,7 +350,7 @@ export default function ScenoramaPlates({
                       onClick={() => task(save)}
                     >
                       <Save size={16} />
-                      {inline ? L('use','Enregistrer et cadrer','Save and frame') : pending
+                      {view.framed_from ? L('approveHD','Utiliser ce plan 2K','Use this 2K shot') : inline ? L('use','Enregistrer et cadrer','Save and frame') : pending
                         ? L('save', 'Enregistrer', 'Save')
                         : L('reuse', 'Ajouter à la scène', 'Add to scene')}
                     </button>
@@ -407,6 +414,9 @@ export default function ScenoramaPlates({
                 </>
               ) : inline?.choosingAngle ? null : (
                 <>
+                  {hd && (hd.references.length>14 ?
+                    <p>{L('limit','Maximum de 14 images, sélection comprise.','Maximum 14 images including selection.')}</p> :
+                    <Price key={hd.prompt} L={L} input={hd} run={()=>task(()=>produce(true,hd))}/>)}
                   <label className="block text-xs text-teal-200">
                     {L('shot', 'Type de plan', 'Shot type')}
                     <select className={field} disabled={inline ? !image.current?.naturalWidth : ready!==master.id}
@@ -472,7 +482,7 @@ export default function ScenoramaPlates({
                       </button>
                     ))}
                   </div>
-                  {inline && !aiOpen && <button type="button" className={btn+' w-full'} onClick={()=>setAiOpen(true)}>{L('ai','Préparer une variante IA','Prepare AI variation')}</button>}
+                  {inline && !aiOpen && <button type="button" className={btn+' w-full'} onClick={()=>setAiOpen(true)}>{L('squareAI','Variante carrée 1:1','Square variation 1:1')}</button>}
                   {(!inline && ready === master.id || inline && aiOpen) &&
                     (input.references.length > 14 ? (
                       <p>

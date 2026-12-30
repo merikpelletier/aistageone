@@ -139,13 +139,10 @@ function createEntityClient(entityName) {
       return data;
     },
 
-    async update(id, values) {
-      const { data, error } = await supabase
-        .from(table)
-        .update(values)
-        .eq('id', id)
-        .select('*')
-        .single();
+    async update(id, values, expectedRevision) {
+      let query = supabase.from(table).update(values).eq('id', id);
+      if (expectedRevision && entityName === 'AuthorStoryProject') query = query.eq('updated_date', expectedRevision);
+      const { data, error } = await query.select('*').single();
       throwIfError(error);
       return data;
     },

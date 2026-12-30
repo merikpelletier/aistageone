@@ -1,3 +1,4 @@
+import {acceptHD} from './scenoramaHD.js';
 import ScenoramaFrame from './ScenoramaFrame.jsx';
 import ScenoramaPlates from './ScenoramaPlates.jsx';
 import { frameBox, MAX_ZOOM } from './scenoramaFrame.js';
@@ -209,6 +210,18 @@ export default function ScenoramaMontage({ ownerId, project, chapter, segment, o
     frameSource(asset, {line,first,last,shot:previous?.shot_type,direction:previous?.expression_direction, count:linked.length,
       text:line.text.slice(words[first].start,words[last-1].end)},
       asset.id === previous?.source_id ? framing(previous.camera.start) : undefined);
+  }
+  async function useHD(view) {
+    if(!draft || !pending || lock.current) return false;
+    if(draft.count>1 && !window.confirm(L('replaceRange','Remplacer les plans de ce passage ?', 'Replace shots in this passage?')))return false;
+    const result=acceptHD({project,scene,segment:part,edits,draft,view});
+    const pos=track(result.updated,part,takes).find(c=>c.edit.id===result.id)?.start;
+    if(pos==null || !await save(result.updated,result.next,result.plate)) return false;
+    setEdits(result.updated);
+    setDraft(null);
+    setPending(false);
+    seek(pos);
+    return true;
   }
   async function validate() {
     if (!draft || draft.choosingAngle || pending || creating || lock.current) return;
@@ -428,14 +441,15 @@ export default function ScenoramaMontage({ ownerId, project, chapter, segment, o
     const next = moveCut(clips, n, v);
     if (next) update(next, track(next, part, takes)[n].end);
   }
-  async function save(current = edits) {
+  async function save(current = edits, prepared, plate) {
     if (lock.current) return;
     stop();
     lock.current = true;
     try {
-      const next = saveMontage(project, actId, sid, current);
-      const saved = (await onSave(next, { silent: true }))?.production_settings?.scenorama;
-      if (!saved || !same(segmentEdits(saved, sid), current)) throw new Error();
+      const next = prepared || saveMontage(project, actId, sid, current);
+      const saved = (await onSave(next, { silent: true, expectedRevision:project.updated_date }))?.production_settings?.scenorama;
+      if(plate && !saved?.plates.some(p=>p.id===plate.id && p.image_url===plate.image_url)) throw new Error();
+      if (!saved || !same(segmentEdits(saved, sid), JSON.parse(JSON.stringify(current)))) throw new Error();
       change(false);
       say(L('saved', 'Montage enregistré', 'Edit saved'));
       return true;
@@ -646,9 +660,9 @@ export default function ScenoramaMontage({ ownerId, project, chapter, segment, o
             ))}
           </select>
           </>}
-          {draft && <>
+          {draft && !pending && <>
             <button type="button" className={accent} disabled={ratio<=0 || pending || creating || draft.choosingAngle} onClick={validate}>
-              {L('validate','Valider le plan','Confirm shot')}
+              {L('saveFrameOnly','Garder le cadrage · 0 crédit','Keep framing · 0 credits')}
             </button>
             <button type="button" className={button} onClick={cancel}>{L('cancel','Annuler','Cancel')}</button>
           </>}
@@ -773,6 +787,21 @@ export default function ScenoramaMontage({ ownerId, project, chapter, segment, o
                     <option value="replace">{L('replace', 'Remplacer le plan', 'Replace shot')}</option>
                   </select></details>}
                 </div>
+                {!draft && clips.length>0 && <div data-shot-strip="" className="flex gap-2 overflow-x-auto pb-2">
+                  {clips.map(({edit:e,start},i)=>{
+                    const point=framing(e.camera.start);
+                    return <button key={e.id} type="button" aria-pressed={index===i} onClick={()=>go(start)}
+                      className="w-28 shrink-0 border border-white/20 text-xs aria-pressed:border-[#23c7be]">
+                      <span className="block aspect-video overflow-hidden">
+                        <img src={sources.get(e.source_id)?.image_url} alt="" className="h-full w-full object-cover"
+                          style={{objectPosition:point.x+'% '+point.y+'%',transformOrigin:point.x+'% '+point.y+'%',transform:'scale('+point.zoom+')'}}/>
+                      </span>
+                      {L('shotLabel','Plan','Shot')} {i+1} · {timeText(start)}
+                    </button>
+                  })}
+                </div>}
+                <details key={draft?'draft':mode} open={!draft && mode!=='select'}>
+                <summary className="cursor-pointer text-xs text-teal-200">{L('sourceImages','Images sources','Source images')}</summary>
                 <div className="flex gap-2 overflow-x-auto pb-2">
                   {available.map((s) => (
                     <button
@@ -789,6 +818,7 @@ export default function ScenoramaMontage({ ownerId, project, chapter, segment, o
                     </button>
                   ))}
                 </div>
+                </details>
               </div>
               </div>
               <aside hidden={!side} className="min-w-0 space-y-3 bg-[#161b20] p-3 text-sm lg:max-h-[62vh] lg:overflow-y-auto">
@@ -803,6 +833,10 @@ export default function ScenoramaMontage({ ownerId, project, chapter, segment, o
                   {shotTools({edit,source:photo,index:Math.max(0,index),commit,review,stage,marking,toggle:mark,variant,readOnly:!!draft||dirty})}
                 </> : null}
                 {draft ? <div hidden={imageTool} className="space-y-3">
+                  {source.framed_from && !pending && sources.has(source.framed_from) &&
+                    <button type="button" className={button} onClick={()=>frameSource(sources.get(source.framed_from),draft,source.framed_point)}>
+                      {L('originalFrame','Reprendre le cadrage d’origine','Reopen original framing')}
+                    </button>}
                   {library && !pending && <button type="button" className={button}
                     onClick={()=>{if(window.confirm(L('openBank','Quitter le cadrage en cours pour ouvrir les variantes ?','Leave current framing to open variations?'))){cancel();library()}}}>
                     {L('bank','Voir les variantes','Browse variations')}
@@ -810,7 +844,7 @@ export default function ScenoramaMontage({ ownerId, project, chapter, segment, o
                   {ratio>0 && scene.master_ids.includes(source.master_id ?? source.id) ?
                     <ScenoramaPlates key={JSON.stringify([source.id,draft.line?.id,draft.first,draft.last])}
                       {...{project,t,onSave,saving,prepareInput}} chapter={act} segment={part}
-                      inline={{scene,stage,ownerId,choosingAngle:draft.choosingAngle,shot:draft.shot,direction:draft.direction,
+                      inline={{scene,stage,ownerId,acceptHD:useHD,choosingAngle:draft.choosingAngle,shot:draft.shot,direction:draft.direction,
                         frame:fields=>setDraft(prev=>({...prev,...fields})),
                         master:sources.get(source.master_id ?? source.id),source,image,crop:frameBox(ratio,draft.point),busy,pending:setPending,usePlate:plate=>frameSource(plate,plate.set_view ? {
                           ...draft,shot:plate.shot,direction:{ids:plate.character_ids,text:''},newAngle:true

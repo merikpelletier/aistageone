@@ -281,7 +281,7 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
   function shotTools({edit,source,index,commit,readOnly,review,stage,marking,toggle,variant}){
     if(!source) return <><button className={action} onClick={()=>setPlatesOpen(true)}>{t('scenorama.variants',{fr:'Variantes',en:'Variations'})}</button><p>{t('scenorama.rail.noShot',{fr:'Sélectionne un passage du scénario pour créer un plan.',en:'Select a script passage to create a shot.'})}</p></>;
     const image={id:edit?.id??source.id,visual_format:'single',image_url:source.image_url,image_adjustments:source.image_adjustments};
-    const ratio=source.master_id?'1:1':'16:9';
+    const ratio=source.aspect_ratio || (source.master_id?'1:1':'16:9');
     const title=t('scenorama.rail.shot',{fr:'Plan',en:'Shot'})+' '+(index+1);
     const cast=project.characters.filter(c=>(source.character_ids?.length?source.character_ids:segment.character_ids)?.includes(c.id));
     const faces=planFaces(source,cast);

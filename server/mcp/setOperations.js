@@ -43,7 +43,7 @@ export function allowedMedia(row) {
   );
 }
 
-async function renderer(row, { db, user }, check) {
+export async function renderer(row, { db, user }, check) {
   const { createCanvas, loadImage } = await import('@napi-rs/canvas');
   const bucket = db.storage.from('media');
 
