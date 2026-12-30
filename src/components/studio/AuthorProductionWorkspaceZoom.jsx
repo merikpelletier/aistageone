@@ -419,7 +419,7 @@ export default function AuthorProductionWorkspaceZoom(props) {
     };
   }, [applyWorkspaceLayout, applyZoom, fitActive, fitPage, zoom]);
 
-  const zoomToolButton = rightRail && !isMobileViewport() ? createPortal(
+  const zoomToolButton = rightRail && findPageCanvas(rootRef.current) && !isMobileViewport() ? createPortal(
     <button
       type="button"
       onClick={() => setZoomOpen((open) => !open)}

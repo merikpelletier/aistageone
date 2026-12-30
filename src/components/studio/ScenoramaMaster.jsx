@@ -55,7 +55,7 @@ export default function ScenoramaMaster({
   const act = project.chapters.find((a) => a.id === actId);
   const choices = masterScenes(act, library);
   const blank = (a) => ({ title: '', chapter_id: a.id, segment_ids: a.segments.some(s=>s.id===segment.id)?[segment.id]:[], master_ids: [] });
-  const initial = choices.find((s) => s.segment_ids?.includes(segment.id)) ?? choices[0];
+  const initial = choices.find((s) => s.segment_ids?.includes(segment.id)) ?? choices.find(s=>!s.id);
   const [scene, setScene] = useState(() => ({ ...blank(act), ...initial }));
   const masterFor = (s) => library.masters.find((m) => m.id === s.active_master_id);
   const [draft, setDraft] = useState(() => masterFor(scene) ?? {});
@@ -113,7 +113,7 @@ export default function ScenoramaMaster({
     setFull(false);
     setMessage('');
   }
-  const linked = act.segments.find((s) => scene.segment_ids.includes(s.id));
+  const linked = scene.segment_ids.includes(segment.id) ? segment : act.segments.find((s) => scene.segment_ids.includes(s.id));
   const ids = (key) => draft[key] ?? linked?.[key] ?? [];
   const cast = ids('character_ids'),
     locations = ids('location_ids');
@@ -232,7 +232,7 @@ export default function ScenoramaMaster({
             <ArrowLeft size={16} />
             {label('back', 'Retour', 'Back')}
           </button>
-          <strong className="mr-2 text-sm tracking-widest text-[#23c7be]">MASTER</strong>
+          <strong className="mr-2 text-sm tracking-widest text-[#23c7be]">{label('sceneImage', 'Image de scène', 'Scene image')}</strong>
           <select
             className={field + ' !w-24'}
             aria-label={label('act', 'Acte', 'Act')}
