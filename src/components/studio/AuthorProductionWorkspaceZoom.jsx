@@ -58,6 +58,28 @@ function integrateDialogueTails(canvas) {
 }
 
 const mobileStyles = `
+[data-director] > header > button {min-height:32px;height:auto;padding:5px 9px;font-size:12px;line-height:1.2}
+[data-director] > header h2 {font-size:15px}
+[data-director] > header > div {min-width:140px}
+[data-director] [data-scenorama-acts] button {min-height:30px;padding:4px 10px}
+[data-director] [data-scenorama-acts] + div {padding:4px}
+[data-director] [data-scenorama-acts] + div button {height:26px}
+[data-director] [data-scenorama-montage] {padding:5px}
+[data-director] [data-scenorama-montage] > fieldset > div:first-child {padding-bottom:4px;gap:8px}
+[data-director] [data-scenorama-montage] > fieldset > div:first-child button {min-height:30px;padding:4px 9px;font-size:12px}
+[data-director] [data-webtoon-fixed-mask] {width:100%;max-width:max(360px,calc((100dvh - 344px)*16/9))}
+[data-director] [data-scenorama-script] {max-height:calc(100dvh - 280px);overflow:auto}
+[data-director] [data-scenorama-tools] button {height:clamp(29px,calc((100dvh - 270px)/11),36px);width:34px}
+[data-director] [hidden] {display:none!important}
+[data-director] > div:has(> [data-scenorama-stage]) {min-width:0}
+[data-director] [data-scenorama-stage] > main {scrollbar-width:thin}
+@media (max-width: 767px) {
+  [data-director] [data-scenorama-stage] {overflow:visible}
+  [data-director] [data-scenorama-stage] > main {overflow:visible}
+  [data-director] > div:has(> [data-scenorama-stage]) {height:auto;overflow:visible}
+  [data-director] [data-webtoon-fixed-mask] {max-width:100%}
+}
+
 @media (max-width: 767px) {
   [data-fotoplay-workspace="true"] > div > div:first-child {
     padding-left: 6px !important;
@@ -178,7 +200,7 @@ const mobileStyles = `
   [data-fotoplay-workspace="true"] [data-scenorama-tools] {
     order: 1;
     display: grid;
-    grid-template-columns: repeat(10, minmax(26px, 1fr));
+    grid-template-columns: repeat(11, minmax(26px, 1fr));
     gap: 2px;
     padding: 3px 1px;
     overflow-x: auto;
@@ -189,7 +211,7 @@ const mobileStyles = `
   [data-fotoplay-workspace="true"] [data-scenorama-stage] > main {
     order: 2 !important;
     width: 100% !important;
-    min-height: 58dvh !important;
+    min-height: 0 !important;
     padding: 6px !important;
     overflow: visible !important;
   }
@@ -221,8 +243,9 @@ const mobileStyles = `
   }
 
   [data-fotoplay-workspace="true"] [class*="w-[430px]"][class*="absolute"] {
-    position: fixed !important;
-    inset: 56px 0 64px 0 !important;
+    position: relative !important;
+    inset: auto !important;
+    max-height: 50dvh;
     width: 100% !important;
     max-width: none !important;
     height: auto !important;

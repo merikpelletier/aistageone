@@ -32,7 +32,7 @@ function Mask({ clips, time, sources, empty, error, solo }) {
   return (
     <div
       data-webtoon-fixed-mask="true"
-      className="relative isolate mx-auto aspect-video w-full max-w-[76vh] overflow-hidden bg-black shadow-2xl"
+      className="relative isolate mx-auto aspect-video w-full max-w-[min(135vh,100%)] overflow-hidden bg-black shadow-2xl"
     >
       {!last && (
         <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-white/70">
@@ -104,7 +104,7 @@ function same(a, b) {
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => same(a[k], b[k]));
 }
-export default function ScenoramaMontage({ project, chapter, segment, onClose, onSave, saving, t, prepareInput, masterEditor, editorRef, imageTool, shotTools, closeTool }) {
+export default function ScenoramaMontage({ project, chapter, segment, onClose, onSave, saving, t, prepareInput, masterEditor, editorRef, tool, write, imageTool, shotTools, closeTool }) {
   const L = (key, fr, en) => t('scenorama.montage.' + key, { fr, en });
   const lib = project.production_settings?.scenorama ?? newProduction();
   const [actId, setAct] = useState(chapter.id),
@@ -488,7 +488,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
   }
   React.useImperativeHandle(editorRef,()=>({frameCurrent(){
     if(!edit){
-      if(!master) editScene(true);
+      if(!master) {editScene(true);return true;}
       else say(L('firstText','Sélectionne un passage du scénario à cadrer.','Select a script passage to frame.'));
       return;
     }
@@ -496,7 +496,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     const line=lines.find(l=>l.id===edit.timing.line_id);
     const words=line?wordsOf(line.text):[];
     const text=line ? words.slice(Math.round(edit.timing.from*words.length),Math.round(edit.timing.to*words.length)).map(w=>w.word).join(' ') : shotName(edit.source_id);
-    frameSource(sources.get(edit.source_id),{editId:edit.id,line,text},framing(edit.camera.start));
+    frameSource(sources.get(edit.source_id),{editId:edit.id,line,text},framing(edit.camera.start));return true;
   },saveChanges(){
     if(!dirty || draft || editingScene || creating || saving)return false;
     save();return true;
@@ -530,6 +530,8 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     seek(0);
     editScene(false);
   })}</div>;
+  const scriptOpen=tool==='script' && !draft;
+  const side=!!(draft || shotTools || tool==='shots' || !editorRef);
   const shotName = (id) => editorRef ? sources.get(id)?.title : labels.get(id) + ' · ' + sources.get(id)?.title;
   return (
     <section data-scenorama-montage="" className="mx-auto max-w-[1900px] bg-[#0d1013] p-3 text-white">
@@ -553,7 +555,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
       )}
       <fieldset className="min-w-0" disabled={saving || creating}>
         <div className="flex flex-wrap items-center gap-2 border-b border-white/15 pb-2">
-          {editorRef ? <strong className="text-teal-200">16:9</strong> : <>
+          {editorRef ? <strong className="text-sm text-teal-200">16:9</strong> : <>
           <button className={button} type="button" onClick={() => leave() && onClose()}>
             <ArrowLeft size={16} />
             {L('back', 'Retour', 'Back')}
@@ -592,7 +594,13 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
             ))}
           </select>
           </>}
-          {masterEditor && scenes.length>0 && <button className={button} type="button"
+          {draft && <>
+            <button type="button" className={accent} disabled={ratio<=0 || pending} onClick={validate}>
+              {L('validate','Valider le plan','Confirm shot')}
+            </button>
+            <button type="button" className={button} onClick={cancel}>{L('cancel','Annuler','Cancel')}</button>
+          </>}
+          {!draft && masterEditor && scenes.length>0 && <button className={button} type="button"
             onClick={()=>{if(leave()){setPending(false);setDraft(null);editScene(true)}}}>
             {L('sceneImage','Image de scène','Scene image')}
           </button>}
@@ -614,7 +622,8 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
               : notice}
           {preview.simulated && ' · ' + L('silent', 'Simulation muette', 'Silent preview')}
         </div>
-        <ScenoramaScript montage={{sid, edits, direct, lineId:draft?.line?.id ?? edit?.timing.line_id, apply: (next, id) => {
+        <ScenoramaScript expanded={editorRef ? scriptOpen : undefined} onToggle={closeTool} write={write}
+          montage={{sid, edits, direct, lineId:draft?.line?.id ?? edit?.timing.line_id, apply: (next, id) => {
           const start = track(next, part, takes).find(c => c.edit.id === id)?.start;
           update(next, start ?? 0);
         }}} act={act} scene={editorRef ? workingScene : scene?.segment_ids.includes(sid) || bank ? scene : null} segment={part} project={project} t={t}>
@@ -633,20 +642,14 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
           </div>
         ) : (
           <>
-            <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(250px,30%)]">
+            <div className={side ? "grid min-w-0 gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(250px,30%)]" : "min-w-0"}>
               <div className="min-w-0">
                 {draft ? <>
                   <p className="mb-2 line-clamp-2 text-sm text-teal-100" title={draft.text}>« {draft.text} »</p>
                   <ScenoramaFrame key={source.id} {...{source,image,ratio,loaded,L}} point={draft.point}
                     disabled={pending || creating || saving} change={point=>setDraft({...draft,point})}/>
-                  <div className="mb-2 flex flex-wrap gap-2">
-                    <button type="button" className={accent} disabled={ratio<=0 || pending} onClick={validate}>
-                      {L('validate','Valider le plan','Confirm shot')}
-                    </button>
-                    <button type="button" className={button} onClick={cancel}>{L('cancel','Annuler','Cancel')}</button>
-                  </div>
                 </> : <>
-                {!clip && master ? <div className="mx-auto aspect-video max-w-[76vh] overflow-hidden bg-black">
+                {!clip && master ? <div data-webtoon-fixed-mask="true" className="mx-auto aspect-video max-w-[min(135vh,100%)] overflow-hidden bg-black">
                   <img className="h-full w-full object-cover" alt={master.title} src={master.image_url}
                     style={{objectPosition:(master.position_x??50)+'% '+(master.position_y??50)+'%'}}/>
                 </div> : <Mask
@@ -686,6 +689,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                   </span>
                 </div>
                 </>}
+                <div hidden={!!editorRef && !side}>
                 <div className="mb-2 flex flex-wrap gap-1">
                   <select
                     aria-label={L('scene', 'Scène', 'Scene')}
@@ -720,7 +724,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                       title={shotName(s.id)}
                       aria-pressed={source?.id===s.id}
                       style={source?.id===s.id ? {borderColor:'#23c7be'} : undefined}
-                      onClick={() => {if(!draft && mode==='select') say(L('selectText','Sélectionne le passage à gauche, puis choisis son image.','Select a passage on the left, then choose its image.')); else if(!draft) insert(s); else if(source.id!==s.id && canDiscard()) frameSource(s)}}
+                      onClick={() => {if(!draft && mode==='select') say(L('selectText','Sélectionne le passage dans Texte, puis choisis son image.','Select a passage in Text, then choose its image.')); else if(!draft) insert(s); else if(source.id!==s.id && canDiscard()) frameSource(s)}}
                     >
                       <img className="aspect-video w-full object-cover" src={s.image_url} loading="lazy" alt="" />
                       <span className="block truncate p-1 text-xs">{shotName(s.id)}</span>
@@ -728,7 +732,9 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                   ))}
                 </div>
               </div>
-              <aside className="min-w-0 space-y-3 bg-[#161b20] p-3 text-sm lg:max-h-[62vh] lg:overflow-y-auto">
+              </div>
+              <aside hidden={!side} className="min-w-0 space-y-3 bg-[#161b20] p-3 text-sm lg:max-h-[62vh] lg:overflow-y-auto">
+                {tool==='shots' && !draft && <button type="button" className={button} onClick={closeTool}>{L('closeTool','Fermer','Close')}</button>}
                 {shotTools && (!draft || imageTool) && (imageTool || !dirty) ? <>
                   <button type="button" className={button} onClick={closeTool}>{L('closeTool','Fermer','Close')}</button>
                    {shotTools({edit,source:source??sources.get(edit?.source_id),index:Math.max(0,index),commit,readOnly:!!draft||dirty})}
@@ -750,7 +756,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                     const linked=act.segments.find(s=>scene.segment_ids.includes(s.id));
                     if(linked) select(act,linked,scene.id);
                   }}>{L('linkedSegment','Ouvrir le segment de cette scène','Open linked segment')}</button>}
-                {!edit && <p className="text-teal-100">{L('beginShot','Clique sur la narration ou une réplique à gauche pour cadrer ton premier plan.', 'Click narration or dialogue on the left to frame your first shot.')}</p>}
+                {!edit && <p className="text-teal-100">{L('beginShot','Dans Texte, clique sur la narration ou une réplique pour cadrer ton premier plan.', 'Open Text and click narration or dialogue to frame your first shot.')}</p>}
                 {edit && (
                   <>
                     <div className="truncate font-bold text-teal-200">
@@ -902,7 +908,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                 )}
               </>}
               </aside>
-              <div ref={timeline} className="min-w-0 lg:col-span-2 overflow-x-auto border-t border-white/10 pt-2">
+              <div ref={timeline} hidden={!!editorRef && !side} className="min-w-0 lg:col-span-2 overflow-x-auto border-t border-white/10 pt-2">
                 <div style={{ minWidth: Math.min(60000, Math.max(320, clips.length * 90, duration * 40)) }}>
                   <div className="relative flex h-14 bg-black/50">
                     {clips.map(({ edit: e, duration: d, start }, i) => (
@@ -996,7 +1002,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                 </div>
               </div>
             </div>
-            <ScenoramaTiming
+            <div hidden={!!editorRef && tool!=='shots'}><ScenoramaTiming
               key={sid}
               L={L}
               clips={clips}
@@ -1018,7 +1024,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                   ? 'fr-CA'
                   : 'en-US'
               }
-            />
+            /></div>
             {lines.length > 0 && !voice && !preview.simulated && !preview.busy && !preview.error && (
               <p className="mt-2 text-xs text-white/70">
                 {L(

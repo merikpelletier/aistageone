@@ -94,13 +94,9 @@ function PageCamera({ segment, frameCount = 1, portrait = false, onPersist, play
     </div>
     <div className="space-y-2">
       <p className="text-[11px] font-bold uppercase text-white/50">{t('fotoplay.webtoon.section_read', '1 · Read the page')}</p>
-      <button type="button" onClick={() => active ? onPlaybackChange({ playing: false, index, step: current, settings }) : showStep(playback?.step ? index : 0, true)} className="flex w-full items-center justify-center gap-2 rounded bg-[#23c7be] px-3 py-3 text-sm font-black text-black">{active ? <Pause size={17}/> : <Play size={17}/>} {active ? t('fotoplay.webtoon.pause', 'Pause reading') : t('fotoplay.webtoon.play', 'Play page')}</button>
-      <div className="flex items-center justify-between gap-2">
-        <button type="button" className={button} onClick={() => showStep(index - 1)} disabled={index === 0}><ChevronLeft size={15}/> {t('fotoplay.webtoon.previous', 'Previous')}</button>
-        <span className="text-center text-xs text-white/60">{steps.length ? index + 1 : 0} / {steps.length}</span>
-        <button type="button" className={button} onClick={() => showStep(index + 1)} disabled={index >= steps.length - 1}>{t('fotoplay.webtoon.next', 'Next')} <ChevronRight size={15}/></button>
-      </div>
-      <button type="button" className={button + ' w-full'} onClick={() => onPlaybackChange({ playing: false, index: 0, step: null, settings })}>{t('fotoplay.webtoon.show_all', 'Show complete page')}</button>
+      <PageCameraControls {...{active,index,showStep}} count={steps.length}
+        toggle={() => active ? onPlaybackChange({playing:false,index,step:current,settings}) : showStep(playback?.step ? index : 0,true)}
+        reset={()=>onPlaybackChange({playing:false,index:0,step:null,settings})}/>
       <p className="text-[11px] text-white/50">{frameCount} {t('fotoplay.webtoon.frames', 'frames in their original layout')} · {steps.filter(s => s.caption).length} {t('fotoplay.webtoon.captions_count', 'caption moments')}</p>
     </div>
     <div className="space-y-2 border-t border-white/10 pt-3">
@@ -115,4 +111,19 @@ function PageCamera({ segment, frameCount = 1, portrait = false, onPersist, play
     </div>
     <button type="button" className="flex w-full items-center justify-center gap-2 rounded bg-white px-3 py-3 text-xs font-black text-black disabled:opacity-50" onClick={save} disabled={saving}>{saving ? <Loader2 size={15} className="animate-spin"/> : <Save size={15}/>} {t('fotoplay.webtoon.save', 'Save Webtoon settings')}</button>
   </section>;
+}
+
+
+// The page camera and the timed montage share transport controls, each with its own clock.
+export function PageCameraControls({active,index,count,showStep,toggle,reset,compact=false}) {
+  const t=useStudioTranslation();
+  return <>
+      <button type="button" onClick={toggle} className={compact ? button+' bg-[#23c7be] text-black' : "flex w-full items-center justify-center gap-2 rounded bg-[#23c7be] px-3 py-3 text-sm font-black text-black"}>{active ? <Pause size={17}/> : <Play size={17}/>} {active ? t('fotoplay.webtoon.pause',{fr:'Pause',en:'Pause reading'}) : t('fotoplay.webtoon.play',{fr:'Lecture',en:'Play page'})}</button>
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" className={button} onClick={() => showStep(index - 1)} disabled={index === 0}><ChevronLeft size={15}/> {t('fotoplay.webtoon.previous', {fr:'Précédent',en:'Previous'})}</button>
+        <span className="text-center text-xs text-white/60">{count ? index + 1 : 0} / {count}</span>
+        <button type="button" className={button} onClick={() => showStep(index + 1)} disabled={index >= count - 1}>{t('fotoplay.webtoon.next', {fr:'Suivant',en:'Next'})} <ChevronRight size={15}/></button>
+      </div>
+      <button type="button" className={compact ? button : button + ' w-full'} onClick={reset}>{compact ? t('scenorama.preview.restart',{fr:'Retour au début',en:'Restart'}) : t('fotoplay.webtoon.show_all', {fr:'Page entière',en:'Show complete page'})}</button>
+  </>;
 }

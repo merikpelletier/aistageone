@@ -11,9 +11,10 @@ const styles = {
   text: 'text-white',
 };
 
-export default function ScenoramaScript({ act, scene, segment, project, t, children, onSave, montage }) {
+export default function ScenoramaScript({ act, scene, segment, project, t, children, onSave, montage, expanded, onToggle, write }) {
   const label = (key, fr, en) => t('scenorama.scriptPanel.' + key, { fr, en });
-  const [open, setOpen] = useState(true);
+  const [local, setLocal] = useState(false);
+  const open = expanded ?? local;
   const [choice, setChoice] = useState({});
   const fallback = act.id === segment?.chapter_id || act.segments.some(s => s.id === segment?.id)
     ? segment?.id : undefined;
@@ -29,13 +30,14 @@ export default function ScenoramaScript({ act, scene, segment, project, t, child
     label('act', 'Acte complet', 'Full act');
   return (
     <div className={open ? 'grid min-w-0 items-start gap-3 lg:grid-cols-[clamp(260px,22vw,390px)_minmax(0,1fr)]' : 'min-w-0'}>
-      <aside data-scenorama-script="" className={open ? 'min-w-0 border border-white/15 bg-[#14181c] lg:sticky lg:top-2' : 'mb-2'}>
-        <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)}
+      <aside hidden={expanded===false} data-scenorama-script="" className={open ? 'min-w-0 border border-white/15 bg-[#14181c] lg:sticky lg:top-2' : 'mb-2'}>
+        <button type="button" aria-expanded={open} onClick={() => onToggle ? onToggle() : setLocal(v => !v)}
           className="flex w-full items-center gap-2 px-3 py-2 text-left font-bold text-teal-200 hover:bg-white/5">
           <BookOpen size={17} />{label('title', 'Scénario', 'Script')}
           {open ? <ChevronUp className="ml-auto" size={16} /> : <ChevronDown size={16} />}
         </button>
         {open && <>
+          {write && <button type="button" onClick={write} className="mx-3 mb-2 border border-white/20 px-3 py-1 text-sm">{label('writing','Écriture','Writing')}</button>}
           <div className="px-3 pb-2">
             {scene?.title && <p className="mb-2 text-sm font-semibold text-white">{scene.title}</p>}
             {(script.current !== script.full || script.sections.length > 0) ?

@@ -8,7 +8,7 @@ import { masterInput, masterScenes, saveMaster } from './scenoramaMasterModel.js
 import { newProduction } from './scenoramaProduction.js';
 
 const btn =
-  'inline-flex min-h-10 items-center justify-center gap-2 border border-white/20 px-3 py-2 text-sm font-bold hover:border-[#23c7be] disabled:opacity-40 aria-pressed:border-[#23c7be] aria-pressed:bg-[#153c3c]';
+  'inline-flex min-h-8 items-center justify-center gap-1 border border-white/20 px-2 py-1 text-xs font-bold hover:border-[#23c7be] disabled:opacity-40 aria-pressed:border-[#23c7be] aria-pressed:bg-[#153c3c]';
 const primary = btn + ' bg-[#23c7be] text-black';
 const field =
   'block w-full min-w-0 border border-white/20 bg-[#181d21] p-2 text-sm text-white focus:border-[#23c7be]';
@@ -100,13 +100,21 @@ export default function ScenoramaMaster({
   }
   function revise(change) {
     const { id, ...rest } = draft;
+    // Only local text corrections can keep the ID. Shared or visual edits still fork.
+    if (id && scene.master_ids.includes(id) && Object.keys(change).every(k=>k==='direction'||k==='title')
+        && !library.scenes.some(s=>s.id!==scene.id && s.master_ids.includes(id))) {
+      setDraft({...draft,...change});
+      setDirty(true);
+      setMessage('');
+      return;
+    }
     if (change.image_url && change.image_url !== draft.image_url) delete rest.face_zones;
     setDraft({ ...rest, ...(id ? { parent_id: id } : {}), ...change });
     setDirty(true);
     setMessage('');
   }
   function choose(master) {
-    if (dirty && !draft.id && draft.image_url && !window.confirm(discard)) return;
+    if (dirty && draft.image_url && (!draft.id || library.masters.find(m=>m.id===draft.id)!==draft) && !window.confirm(discard)) return;
     setPendingImage(false);
     setDraft(master);
     setDirty(true);
@@ -179,7 +187,7 @@ export default function ScenoramaMaster({
     setPendingImage(true);
   }
   async function save() {
-    const result = saveMaster(project, scene, current);
+    const result = saveMaster(project, scene, current, {updateText:true});
     const saved = await onSave(result.next, { silent: true });
     const stored = saved?.production_settings?.scenorama;
     if (
@@ -280,7 +288,7 @@ export default function ScenoramaMaster({
             (dirty ? label('dirty', 'Modifications non enregistrées', 'Unsaved changes') : project.title)}
         </div>
         <ScenoramaScript onSave={onSave} act={act} scene={scene} segment={segment} project={project} t={t}>
-        <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="grid min-w-0 gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(280px,31%)]">
           <div className="min-w-0">
             <div
               className="relative mx-auto aspect-video w-full max-w-[108vh] overflow-hidden border border-white/20 bg-black"
@@ -388,14 +396,14 @@ export default function ScenoramaMaster({
                 + Master
               </button>
             </div>
-            <div className="flex gap-2 overflow-x-auto pb-2">
+            <div className="grid gap-2 pb-2 [grid-template-columns:repeat(auto-fill,minmax(min(112px,100%),1fr))]">
               {shown.map((m) => (
                 <button
                   type="button"
                   key={m.id}
                   onClick={() => choose(m)}
                   aria-pressed={draft.id === m.id}
-                  className="w-36 shrink-0 border border-white/20 p-1 text-left text-xs aria-pressed:border-[#23c7be]"
+                  className="min-w-0 border border-white/20 p-1 text-left text-xs aria-pressed:border-[#23c7be]"
                   title={m.title}
                 >
                   <img

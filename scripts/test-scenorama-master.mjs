@@ -86,3 +86,16 @@ test('Reference manifest preserves order, combines shared URLs and remaps transl
   lib.masters.push({ references: { r: ['url'] }, character_ids: ['r'] });
   assert.deepEqual(translatedProduction(lib, (id) => 'new-' + id).masters[0].references, { 'new-r': ['url'] });
 });
+
+test('Local text corrections preserve the source, frame and edits, including after reselection',()=>{
+  const project=pilot(), act=project.chapters[0], segment=act.segments[0];
+  const scene=newScene(act.id,{title:'Salon',segment_ids:[segment.id]});
+  const first=saveMaster(project,scene,{title:'Salon',direction:'old',image_url:'original',position_x:24});
+  const lib=first.next.production_settings.scenorama;
+  lib.edits.push({id:'edit',segment_id:segment.id,scene_id:first.scene.id,source_id:first.master.id,timing:{seconds:3},camera:{start:{zoom:1.43}}});
+  const result=saveMaster(first.next,first.scene,{...first.master,direction:'new',position_x:99},{updateText:true});
+  const saved=result.next.production_settings.scenorama;
+  assert.deepEqual(saved.masters,[{...first.master,direction:'new'}]);
+  assert.deepEqual(saved.edits,lib.edits);
+  assert.equal(lib.masters[0].direction,'old');
+});

@@ -16,14 +16,17 @@ export function masterScenes(chapter, library) {
 }
 
 // The active selection belongs to the scene, never to the shared image.
-// Altering an existing master always creates a new source, even after reuse.
-export function saveMaster(project, scene, draft) {
+// Reused images stay immutable unless the editor requests a scene-local text correction.
+export function saveMaster(project, scene, draft, {updateText=false}={}) {
   const library = project.production_settings?.scenorama ?? newProduction();
   const previous = library.scenes.find((s) => s.id === scene.id);
   const base = library.masters.find((m) => m.id === draft.id);
   if (!scene.title?.trim() || !draft.image_url || !draft.title?.trim()) throw new Error('Incomplete master');
   if (draft.id && !base) throw new Error('Missing master');
-  const master = base ?? newMaster(draft);
+  const local = updateText && base && previous?.master_ids.includes(base.id)
+    && !library.scenes.some(s=>s.id!==scene.id && s.master_ids.includes(base.id));
+  const master = local ? {...base, title:draft.title.trim(), direction:draft.direction ?? base.direction}
+    : base ?? newMaster(draft);
   const selected = newScene(scene.chapter_id, {
     ...previous,
     ...scene,
@@ -33,7 +36,7 @@ export function saveMaster(project, scene, draft) {
   });
   const next = withProduction(project, {
     ...library,
-    masters: base ? library.masters : [...library.masters, master],
+    masters: local ? library.masters.map(m=>m===base ? master : m) : base ? library.masters : [...library.masters, master],
     scenes: previous
       ? library.scenes.map((s) => (s.id === selected.id ? selected : s))
       : [...library.scenes, selected],

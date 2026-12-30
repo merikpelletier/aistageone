@@ -60,7 +60,7 @@ function TypeCaption({ value, playing }) {
   }, [value, playing]);
   return <span aria-label={value}>{value.slice(0, length)}</span>;
 }
-export default function PublishedWebtoonReader({ blocks = [], coverUrl = '', onClassic, embedded=false, t }) {
+export default function PublishedWebtoonReader({ blocks = [], coverUrl = '', onClassic, embedded=false, t, renderControls }) {
   const scenorama = blocks.some(item => item.webtoon?.format === 'scenorama');
   const sorted = useMemo(() => [...blocks].sort((a,b) => (a.order || 0) - (b.order || 0)), [blocks]);
   const [blockIndex, setBlockIndex] = useState(0);
@@ -234,7 +234,26 @@ export default function PublishedWebtoonReader({ blocks = [], coverUrl = '', onC
       </div>
     </div>
     {block.narration_audio && <audio ref={audio} key={block.id} src={block.narration_audio} preload="metadata" onLoadedMetadata={() => { setAudioDuration(Number.isFinite(audio.current?.duration) ? audio.current.duration : 0); updateAudioPosition(); }} onDurationChange={() => setAudioDuration(Number.isFinite(audio.current?.duration) ? audio.current.duration : 0)} onTimeUpdate={updateAudioPosition} onSeeking={updateAudioPosition} onEnded={() => { setAudioFinished(true); if (playing) nextBlock(); }} />}
-    {embedded ? <div className="flex items-center gap-2 bg-black px-2 py-3 text-sm">
+    {embedded && renderControls ? renderControls({
+      active:playing, count:steps.length, index:Math.max(0,stepIndex),
+      toggle:()=>playing ? setPlaying(false) : start(),
+      showStep:i=>{
+        setPlaying(false);
+        seekToStep(i);
+        if(direction) moveTo(direction.clips[i].start);
+      },
+      reset:()=>{
+        setPlaying(false);
+        if(audio.current) audio.current.currentTime=0;
+        moveTo(0);
+        stepIndexRef.current=-1;
+        setStepIndex(-1);
+      },
+      length,readTime,seek:e=>{
+        if(stepIndexRef.current<0) seekToStep(0);
+        seekPreview(e);
+      }
+    }) : embedded ? <div className="flex items-center gap-2 bg-black px-2 py-3 text-sm">
       <button type="button" aria-label={playing?'Pause':label('play','Lecture','Play')} className="rounded-full bg-white p-2 text-black" onClick={()=>playing?setPlaying(false):start()}>{playing?<Pause size={18}/>:<Play size={18}/>}</button>
       <strong>Webtoon</strong>
       {direction && <input className="min-w-0 flex-1 accent-teal-400" aria-label={label('position','Position','Position')} type="range" min="0" max={length} value={Math.min(length,readTime)} step=".01" onChange={seekPreview}/>}

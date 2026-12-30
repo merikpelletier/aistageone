@@ -10,7 +10,7 @@ import { base44 } from '@/api/base44Client';
 import { supabase } from '@/api/supabaseClient';
 import { toast } from 'sonner';
 import {
-  ArrowLeft, Check, Clock3, Image as ImageIcon, Loader2, MapPin,
+  Smile, ArrowLeft, Check, Clock3, Image as ImageIcon, Loader2, MapPin,
   MessageSquareText, Mic2, PanelLeft, Play, Save, Sparkles, Store, Type, Upload,
   UserRound, Users, Volume2, Wand2, X, Settings2,
   Film, SlidersHorizontal, Trash2, RotateCcw, Plus,
@@ -252,9 +252,10 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
   const createLook = async (character) => { const current = { ...(active.appearance_continuity?.[character.id] || {}), ...(segment.character_directions?.[character.id] || {}) }; const description = [current.look, current.costume, current.injuries, current.hair_makeup_accessories, current.physical_state].filter(Boolean).join('; '); if (!description) return toast.error('Describe the look first'); const identity = selectedRefs(character, 'character_reference_images'); if (!identity.length) return toast.error('Choose an identity reference'); setBusy(`look-${character.id}`); try { const response = await base44.integrations.Core.GenerateImage({ prompt: `Preserve exactly the same person in the supplied identity references. Create a clean photorealistic production reference with these look changes only: ${description}. Neutral background, no text.`, reference_image_urls: identity, aspect_ratio: '3:4' }); const next = withSegment({ character_reference_images: { ...segment.character_reference_images, [character.id]: [response.file_url] }, character_generated_reference_images: { ...segment.character_generated_reference_images, [character.id]: uniqueImages([...(segment.character_generated_reference_images?.[character.id] || []), response.file_url]) } }); next.characters = next.characters.map((item) => item.id === character.id ? { ...item, active_look_reference_url: response.file_url, look_reference_images: uniqueImages([...(item.look_reference_images || []), response.file_url]) } : item); setProject(next); await onSave(next, { silent: true }); } catch (error) { toast.error(error.message || 'Unable to create look'); } finally { setBusy(''); } };
 
   const tools = [
-    ['story',Type,'Résumé du segment','Segment summary'],
+    ['script',Type,'Texte · Scénario','Text · Script'],
     ['cast',Users,'Décors et personnages','Set and cast'],
     ['references',UserRound,'Références et apparences','References and looks'],
+    ['expressions',Smile,'Expressions','Expressions'],
     ['direction',SlidersHorizontal,'Cadrage du plan','Shot framing'],
     ['adjust',Wand2,'Retoucher le plan','Adjust shot'],
     ['panel',PanelLeft,'Image du plan','Shot image'],
@@ -265,16 +266,16 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
   ].map(([key,icon,fr,en])=>({key,icon,label:t('scenorama.rail.'+key,{fr,en})}));
   const translateTool=item=>item.label;
   function setToolOpen(key){
-    if(key==='shots') return openPlans();
+
     if(key==='direction'){
       openPlans();
-      editorRef.current?.frameCurrent();
+      if(!editorRef.current?.frameCurrent()) setTool('script');
       return;
     }
     setTool(current=>current===key?'':key);
   }
   function shotTools({edit,source,index,commit,readOnly}){
-    if(!source) return <p>{t('scenorama.rail.noShot',{fr:'Sélectionne un passage du scénario pour créer un plan.',en:'Select a script passage to create a shot.'})}</p>;
+    if(!source) return <><button className={action} onClick={()=>setPlatesOpen(true)}>{t('scenorama.variants',{fr:'Variantes',en:'Variations'})}</button><p>{t('scenorama.rail.noShot',{fr:'Sélectionne un passage du scénario pour créer un plan.',en:'Select a script passage to create a shot.'})}</p></>;
     const image={id:edit?.id??source.id,visual_format:'single',image_url:source.image_url,image_adjustments:source.image_adjustments};
     const ratio=source.master_id?'1:1':'16:9';
     const title=t('scenorama.rail.shot',{fr:'Plan',en:'Shot'})+' '+(index+1);
@@ -288,6 +289,7 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
     return <section key={image.id} className="space-y-3">
       <b className="text-teal-200">{title} · {source.title}</b>
       {tool==='panel' ? <>
+        <button type="button" disabled={readOnly} className={action} onClick={()=>setPlatesOpen(true)}>{t('scenorama.variants',{fr:'Variantes',en:'Variations'})}</button>
         <img className="max-h-48 w-full object-contain" src={source.image_url} alt={title}/>
          {readOnly ? <p>{t('scenorama.image.pending',{fr:'Valide le cadrage ou enregistre le montage pour modifier les visages.',en:'Confirm framing or save the edit to change faces.'})}</p> : <ScenoramaFaces panel={source} cast={cast} t={t} disabled={saving||!!busy}
           onSave={face_zones=>apply({face_zones})}/>}
@@ -370,9 +372,19 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
   };
 
   const visualTool=tool==='panel'||tool==='adjust';
-  const drawer = tool && !visualTool ? <div className="absolute top-0 right-[44px] z-40 h-full w-[430px] max-w-[calc(100%-44px)] overflow-y-auto border-l border-white/10 shadow-2xl" style={{ backgroundColor: '#111418' }}><div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/10 px-4 py-3" style={{ backgroundColor: '#111418' }}><div><p className="text-[10px] font-black uppercase tracking-[.18em] text-[#23c7be]">{t('scenorama.page.tool', { en: 'SCENORAMA', fr: 'SCENORAMA' })}</p><p className="font-black">{translateTool(tools.find((item) => item.key === tool) || {key: tool, label: tool})}</p>{tool === 'webtoon' && <p className="mt-1 text-sm font-bold text-[#23c7be]">{t('fotoplay.approve.segment', 'Segment')} {segment.number ?? selectedIndex + 1} / {active.segments.length}</p>}</div><button onClick={() => setTool('')} aria-label={t('scenorama.close', { en: 'Close', fr: 'Fermer' })} className="p-2 text-white/70"><X size={18} /></button></div><div className="space-y-5 p-4" style={{ backgroundColor: '#111418' }}>
-    {tool === 'story' && <><textarea value={segment.summary || ''} onChange={(event) => change({ summary: event.target.value })} rows={3} className={dark} placeholder={t('fotoplay.story.summary_placeholder', 'What happens in this segment?')} /></>}
-    {tool === 'cast' && <><ChoiceGrid title={t('fotoplay.cast.set', 'Set')} icon={MapPin} items={project.locations} selected={segment.location_ids} onToggle={(id) => toggle('location_ids', id)} /><ChoiceGrid title={t('fotoplay.page.characters', 'Characters')} icon={Users} items={project.characters} selected={segment.character_ids} onToggle={(id) => toggle('character_ids', id)} /><div className="flex flex-wrap gap-2">{TIME_OPTIONS.map((time) => <button type="button" key={time} onClick={() => toggle('time_periods', time)} className={`border px-3 py-2 text-xs font-black ${segment.time_periods.includes(time) ? 'border-[#23c7be] bg-[#23c7be] text-black' : 'border-white/10 bg-[#1b1f24]'}`}><Clock3 size={12} className="mr-1 inline" />{t(`fotoplay.cast.time.${time.toLowerCase().replaceAll(' ', '_')}`, time)}</button>)}</div></>}
+  const drawer = tool && !visualTool && !['script','shots'].includes(tool) ? <div data-workspace-drawer="" className="absolute top-0 right-[44px] z-40 h-full w-[430px] max-w-[calc(100%-44px)] overflow-y-auto border-l border-white/10 shadow-2xl" style={{ backgroundColor: '#111418' }}><div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/10 px-4 py-3" style={{ backgroundColor: '#111418' }}><div><p className="text-[10px] font-black uppercase tracking-[.18em] text-[#23c7be]">{t('scenorama.page.tool', { en: 'SCENORAMA', fr: 'SCENORAMA' })}</p><p className="font-black">{translateTool(tools.find((item) => item.key === tool) || {key: tool, label: tool})}</p>{tool === 'webtoon' && <p className="mt-1 text-sm font-bold text-[#23c7be]">{t('fotoplay.approve.segment', 'Segment')} {segment.number ?? selectedIndex + 1} / {active.segments.length}</p>}</div><button onClick={() => setTool('')} aria-label={t('scenorama.close', { en: 'Close', fr: 'Fermer' })} className="p-2 text-white/70"><X size={18} /></button></div><div className="space-y-5 p-4" style={{ backgroundColor: '#111418' }}>
+    {tool === 'text' && <><textarea value={segment.summary || ''} onChange={(event) => change({ summary: event.target.value })} rows={3} className={dark} placeholder={t('fotoplay.story.summary_placeholder', 'What happens in this segment?')} /></>}
+    {tool === 'expressions' && <>
+      {!characters.length && <button className={action} onClick={()=>setTool('cast')}>{tools.find(x=>x.key==='cast').label}</button>}
+      {characters.map(({id,name})=><label key={id} className="block text-sm font-bold">{name}
+        <textarea className={dark+' mt-2'} rows={2} value={segment.character_directions?.[id]?.expression ?? active.appearance_continuity?.[id]?.expression ?? ''}
+          placeholder={t('scenorama.expressionHint',{fr:'Expression et direction du regard',en:'Expression and eyeline'})}
+          onChange={e=>change({character_directions:{...segment.character_directions,
+            [id]:{...segment.character_directions?.[id],expression:e.target.value}}})}/>
+      </label>)}
+    </>}
+    {tool === 'cast' && <>
+      <button className={action} onClick={()=>setMasterOpen(true)}>{t('scenorama.sceneImg',{fr:'Images de scène',en:'Scene images'})}</button><ChoiceGrid title={t('fotoplay.cast.set', 'Set')} icon={MapPin} items={project.locations} selected={segment.location_ids} onToggle={(id) => toggle('location_ids', id)} /><ChoiceGrid title={t('fotoplay.page.characters', 'Characters')} icon={Users} items={project.characters} selected={segment.character_ids} onToggle={(id) => toggle('character_ids', id)} /><div className="flex flex-wrap gap-2">{TIME_OPTIONS.map((time) => <button type="button" key={time} onClick={() => toggle('time_periods', time)} className={`border px-3 py-2 text-xs font-black ${segment.time_periods.includes(time) ? 'border-[#23c7be] bg-[#23c7be] text-black' : 'border-white/10 bg-[#1b1f24]'}`}><Clock3 size={12} className="mr-1 inline" />{t(`fotoplay.cast.time.${time.toLowerCase().replaceAll(' ', '_')}`, time)}</button>)}</div></>}
     {tool === 'references' && <>{missingRefs.length > 0 && <p role="alert" className="mb-2 text-amber-300">{missingMessage} {missingRefs.map(item=>item.name).join(', ')}</p>}<div className="space-y-3">{locations.map((location) => <div key={location.id} className="space-y-2"><ReferencePicker title={`${location.name} · ${t('fotoplay.references.set', 'set references')}`} onBroken={markBroken} images={choiceFor(location, 'location_reference_images').gallery} selected={selectedRefs(location, 'location_reference_images')} onChange={(images) => change({ location_reference_images: { ...segment.location_reference_images, [location.id]: images }, comic_page_source: '' })} /><input className={dark} value={segment.location_changes?.[location.id] || ''} onChange={(e) => change({ location_changes: { ...(segment.location_changes || {}), [location.id]: e.target.value }, comic_page_source: '' })} placeholder={t('fotoplay.references.additions', 'Set additions / changes (clients, props, temporary elements)')} /></div>)}</div>{characters.map((character) => { const value = { ...(active.appearance_continuity?.[character.id] || {}), ...(segment.character_directions?.[character.id] || {}) }; const set = (field, next) => change({ character_directions: { ...segment.character_directions, [character.id]: { ...(segment.character_directions?.[character.id] || {}), [field]: next } } }); return <div key={character.id} className="border border-white/10 bg-[#181c21] p-3"><div className="mb-3 flex items-center gap-3">{selectedRefs(character, 'character_reference_images')[0] && <img src={selectedRefs(character, 'character_reference_images')[0]} alt="" className="h-12 w-12 object-cover" />}<div><p className="font-black">{character.name}</p><p className="text-[10px] text-white/40">{t('fotoplay.references.active', 'Active reference')}</p></div></div><ReferencePicker title={t('fotoplay.references.identity', 'Identity references')} onBroken={markBroken} images={choiceFor(character, 'character_reference_images').gallery} selected={selectedRefs(character, 'character_reference_images')} onChange={(images) => change({ character_reference_images: { ...segment.character_reference_images, [character.id]: images }, comic_page_source: '' })} /><div className="mt-3 grid grid-cols-2 gap-2"><input className={dark} value={value.look || ''} onChange={(e) => set('look', e.target.value)} placeholder={t('fotoplay.references.appearance', 'Appearance')} /><input className={dark} value={value.position || ''} onChange={(e) => set('position', e.target.value)} placeholder={t('fotoplay.references.position', 'Position')} /><input className={dark} value={value.expression || ''} onChange={(e) => set('expression', e.target.value)} placeholder={t('fotoplay.references.expression', 'Expression')} /></div><button onClick={() => createLook(character)} disabled={busy === `look-${character.id}`} className={`${action} mt-3 w-full bg-[#23c7be] text-black`}>{busy === `look-${character.id}` ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {t('fotoplay.references.create', 'Create & use look')} · {pricing.compose_scene ?? '—'}</button></div>; })}</>}
 
     {tool === 'text' && <>
@@ -394,14 +406,14 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
     </details>}
 
     {tool === 'approve' && !direction ?
-      <button className={action+' w-full bg-teal-400 text-black'} onClick={openPlans}>{t('scenorama.firstShot',{fr:'Créer le premier plan',en:'Create first shot'})}</button>
+      <button className={action+' w-full bg-teal-400 text-black'} onClick={()=>setTool('script')}>{t('scenorama.firstShot',{fr:'Créer le premier plan',en:'Create first shot'})}</button>
       : tool === 'approve' && direction ? <section className="space-y-3">
       <strong>{direction.clips.length} {t('scenorama.shots',{fr:'plans',en:'shots'})}</strong>
       <p>{!direction.complete?t('scenorama.missingCuts',{fr:'Il reste du texte sans plan dans ce segment.',en:'Some text in this segment still has no shot.'}):
         (!segment.narration_url||segment.audio_stale)?t('scenorama.audio_first',{fr:'Assemblez d’abord l’audio final',en:'Build final audio first'}):
         t('scenorama.ready',{fr:'Montage et audio prêts',en:'Edit and audio ready'})}</p>
       <button className={action+' w-full bg-teal-400 text-black'} disabled={saving||!!busy}
-        onClick={!direction.complete?openPlans:(!segment.narration_url||segment.audio_stale)?()=>setTool('voice'):segment.status==='approved'?()=>change({status:'draft'}):approve}>
+        onClick={!direction.complete?()=>setTool('script'):(!segment.narration_url||segment.audio_stale)?()=>setTool('voice'):segment.status==='approved'?()=>change({status:'draft'}):approve}>
         {!direction.complete?t('scenorama.continue',{fr:'Compléter les plans',en:'Complete shots'}):
         (!segment.narration_url||segment.audio_stale)?t('scenorama.openAudio',{fr:'Ouvrir l’audio',en:'Open audio'}):
         segment.status==='approved'?t('fotoplay.approve.unlock','Unlock segment'):t('fotoplay.approve.approve','Approve segment')}
@@ -415,7 +427,7 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
       linked || {}, catalogGalleries, unavailable,
       sourceAsset(item, kind === 'character' ? translationSource?.characters : translationSource?.locations),
       linked && translationSource?.chapters?.[act.number - 1]?.segments?.[linked.number - 1])} />;
-  const montage = <FotoPlayWebtoonPanel key={segment.id} montage={{imageTool:tool==='panel',shotTools:visualTool?shotTools:null,closeTool:openPlans,project,prepareInput:singleImageInput,chapter:active,segment,
+  const montage = <FotoPlayWebtoonPanel key={segment.id} montage={{tool,write:()=>{if(!editorRef.current?.blocked()){openPlans();setWriting(true)}},imageTool:tool==='panel',shotTools:visualTool?shotTools:null,closeTool:openPlans,project,prepareInput:singleImageInput,chapter:active,segment,
     onSave:(next,options)=>onSave({...next,chapters:next.chapters.map(a=>a.id!==active.id?a:{...a,segments:a.segments.map(
       s=>s.id!==segment.id?s:{...s,status:'draft'})})},options),saving:saving||!!busy,t,editorRef,
     masterEditor}} />;
@@ -427,25 +439,14 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
     onChapter={setActiveChapterId} saving={saving} onSave={onSave} t={t}
     onClose={(id) => {setWriting(false);if(id)setSelectedId(id);openPlans()}} />;
 
-  return <div onClickCapture={protectWork} className="mx-auto w-full max-w-[1900px] px-3 pb-6 lg:px-4">
-    <header className="mb-3 flex items-center gap-3 border-b border-black/10 bg-white px-2 py-2 text-black"><button onClick={onBack} className="flex h-10 w-10 items-center justify-center bg-black text-white"><ArrowLeft size={18} /></button><div className="min-w-0 flex-1"><p className="text-[10px] font-black uppercase tracking-[.16em] text-black/45" >{'SCENORAMA'}</p><h2 className="truncate text-lg font-black">{project.title} · {t('scenorama.act', { en: 'Act', fr: 'Acte' })} {active.number} · Segment {segment.number}</h2></div><button onClick={onEditSetup} className="border border-black/15 px-3 py-2 text-xs font-black" >{t('fotoplay.editor.story_cast', 'Story / cast')}</button><button onClick={onClassic} title={t('fotoplay.editor.project', 'Project')} className="flex items-center gap-2 border border-black/15 px-3 py-2 text-xs font-black"><Settings2 size={15} /> {t('fotoplay.editor.project', 'Project')}</button><button onClick={() => onSave(project)} disabled={saving} className="flex items-center gap-2 bg-black px-3 py-2 text-xs font-black text-white">{saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} {t('fotoplay.editor.save', 'Save')}</button></header>
-    <div className="mb-3 flex gap-2 overflow-x-auto bg-black/5 p-2" data-scenorama-acts>
-      <button type="button" disabled={Boolean(busy) || saving || publishing}
-        onClick={() => {openPlans();setWriting(true)}}
-        className="flex shrink-0 items-center gap-2 bg-[#23c7be] px-4 py-2 text-sm font-black text-black disabled:opacity-50">
-        <Type size={16} />{t('scenorama.writing.open', { fr: 'Écriture', en: 'Writing' })}
-      </button>
-      <button type="button" disabled={Boolean(busy) || saving || publishing} onClick={openPlans} aria-pressed={!tool}
-        className="flex shrink-0 items-center gap-2 bg-black px-4 py-2 text-sm font-black text-white disabled:opacity-50">
-        <Film size={16} />{t('scenorama.plans',{fr:'Plans du segment',en:'Segment shots'})}
-      </button>
-      <select className="shrink-0 bg-white px-2 text-sm font-bold text-black" value=""
-        aria-label={t('scenorama.direct.tools',{fr:'Outils avancés',en:'Advanced tools'})}
-        disabled={Boolean(busy) || saving || publishing}
-        onChange={e=>{if(!editorRef.current?.blocked())e.target.value==='master'?setMasterOpen(true):setPlatesOpen(true)}}>
-        <option value="" disabled>{t('scenorama.direct.tools',{fr:'Outils avancés',en:'Advanced tools'})}</option>
-        <option value="master">{t('scenorama.sceneImg',{fr:'Images de scène',en:'Scene images'})}</option><option value="plates">{t('scenorama.variants',{fr:'Variantes',en:'Variations'})}</option>
-      </select>
+  return <div onClickCapture={protectWork} data-director="" className="mx-auto w-full max-w-[1900px] px-2 pb-2">
+    <header className="mb-1 flex flex-wrap items-center gap-1 border-b border-black/10 bg-white px-2 py-2 text-black"><button onClick={onBack} aria-label={t('scenorama.return',{fr:'Retour',en:'Back'})} className="flex h-10 w-10 items-center justify-center bg-black text-white"><ArrowLeft size={18} /></button><div className="min-w-0 flex-1"><p className="text-[10px] font-black uppercase tracking-[.16em] text-black/45" >{'SCENORAMA'}</p><h2 className="truncate text-lg font-black">{project.title} · {t('scenorama.act', { en: 'Act', fr: 'Acte' })} {active.number} · Segment {segment.number}</h2></div>
+      <button onClick={onEditSetup} className="border border-black/15 px-3 py-2 text-xs font-black" >{t('fotoplay.editor.story_cast', {fr:'Histoire et distribution',en:'Story / cast'})}</button>
+      <button data-webtoon-preview onClick={() => setShowPreview(editorRef.current?.previewTrack() || true)} className="border border-black/15 px-3 py-2 text-xs font-black">{t('fotoplay.editor.preview', {fr:'Aperçu',en:'Preview'})} · Webtoon</button>
+      <button onClick={() => setShowExport(true)} className="border border-black/15 px-3 py-2 text-xs font-black">{t('fotoplay.editor.export', {fr:'Exporter',en:'Export'})}</button>{project.published_dossier_id && <a href={`/Magazine?dossier=${encodeURIComponent(project.published_dossier_id)}`} target="_blank" rel="noreferrer" className="border border-emerald-600 bg-emerald-600 px-3 py-2 text-xs font-black text-white">{t('fotoplay.editor.open_published', {fr:'Ouvrir la publication',en:'Open published'})}</a>}<button onClick={() => setShowPublish(true)} disabled={publishing} className="bg-[#23c7be] px-3 py-2 text-xs font-black text-black">{publishing ? t('scenorama.publishing',{fr:'Publication…',en:'Publishing…'}) : project.published_dossier_id ? t('fotoplay.editor.republish', {fr:'Republier',en:'Republish'}) : t('fotoplay.editor.publish', {fr:'Publier',en:'Publish'})}</button>
+      <button onClick={() => onSave(project)} disabled={saving} className="flex items-center gap-2 bg-black px-3 py-2 text-xs font-black text-white">{saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} {t('fotoplay.editor.save', {fr:'Enregistrer',en:'Save'})}</button>
+    </header>
+    <div className="mb-1 flex gap-1 overflow-x-auto bg-black/5 p-2" data-scenorama-acts>
       {project.chapters.map(act => <button key={act.id} type="button"
         aria-pressed={act.id === activeChapterId} disabled={Boolean(busy) || saving || publishing}
         onClick={() => { setActiveChapterId(act.id); setSelectedId('');openPlans(); setNotice(''); }}
@@ -454,12 +455,12 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
         <span className="text-[10px] opacity-75">{act.segments.filter(item => readyForOutput(project,item)).length}/9</span>
       </button>)}
     </div>
-    <div className="mb-3 grid grid-cols-9 gap-1 bg-[#111418] p-2">{active.segments.map((item, index) => <button key={item.id} disabled={saving||!!busy} aria-current={item.id===segment.id?'step':undefined} style={item.id===segment.id?{outline:'2px solid white'}:undefined} onClick={() => {setSelectedId(item.id);openPlans()}} className={`h-8 border text-xs font-black ${readyForOutput(project,item) ? 'border-emerald-400 bg-emerald-400 text-black' : item.id === segment.id ? 'border-[#23c7be] bg-[#23c7be] text-black' : 'border-white/15 text-white/70'}`}><span className="inline-flex items-center justify-center gap-1.5">{item.number ?? index + 1}{readyForOutput(project,item) && <Check size={13} />}</span></button>)}</div>
+    <div className="mb-1 grid grid-cols-9 gap-1 bg-[#111418] p-2">{active.segments.map((item, index) => <button key={item.id} disabled={saving||!!busy} aria-current={item.id===segment.id?'step':undefined} style={item.id===segment.id?{outline:'2px solid white'}:undefined} onClick={() => {setSelectedId(item.id);openPlans()}} className={`h-8 border text-xs font-black ${readyForOutput(project,item) ? 'border-emerald-400 bg-emerald-400 text-black' : item.id === segment.id ? 'border-[#23c7be] bg-[#23c7be] text-black' : 'border-white/15 text-white/70'}`}><span className="inline-flex items-center justify-center gap-1.5">{item.number ?? index + 1}{readyForOutput(project,item) && <Check size={13} />}</span></button>)}</div>
     {notice && <div className="mb-3 flex items-center justify-between border border-[#23c7be]/30 bg-[#102826] px-3 py-2 text-xs font-bold text-[#bffaf5]"><span>{notice}</span><button onClick={() => setNotice('')}><X size={14} /></button></div>}
-    <div className="relative h-[calc(100vh-230px)] min-h-[520px] overflow-hidden border border-white/10 bg-[#0d1013] text-white">
+    <div className="relative h-[calc(100dvh-206px)] min-h-[390px] overflow-hidden border border-white/10 bg-[#0d1013] text-white">
       <div data-scenorama-stage className="grid h-full grid-cols-[minmax(0,1fr)_44px]">
         <main className="min-h-0 min-w-0 overflow-auto">{montage}</main>
-        <aside data-scenorama-tools aria-label={t('scenorama.tools', { en: 'Tools', fr: 'Outils' })} className="z-30 flex min-h-0 flex-col items-center gap-1 overflow-y-auto border-l border-white/10 bg-[#0b0d10] py-1">{tools.map((item) => <ToolButton key={item.key} tool={{ ...item, label: translateTool(item) }} active={tool === item.key || (!tool && item.key==='shots')} onClick={() => setToolOpen(item.key)} />)}</aside>
+        <aside data-scenorama-tools aria-label={t('scenorama.tools', { en: 'Tools', fr: 'Outils' })} className="z-30 flex min-h-0 flex-col items-center gap-1 overflow-y-auto border-l border-white/10 bg-[#0b0d10] py-1">{tools.map((item) => <ToolButton key={item.key} tool={{ ...item, label: translateTool(item) }} active={tool === item.key} onClick={() => setToolOpen(item.key)} />)}</aside>
       </div>{drawer}
     </div>
     {showMasterVault && <VaultPickerModal userEmail={user?.email || ''} allowUpload onSelect={(url) => selectMaster(url, 'vault', 'Vault image')} onClose={() => setShowMasterVault(false)} />}

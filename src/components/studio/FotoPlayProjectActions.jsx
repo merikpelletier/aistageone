@@ -1,10 +1,10 @@
 import { directionFor, hasDirectedShots } from './scenoramaPlayback.js';
 import PublishedWebtoonReader from '../production/PublishedWebtoonReader.jsx';
-import { DirectedFrame } from './ScenoramaPlayback.jsx';
+import { PageCameraControls } from './FotoPlayWebtoonPanel.jsx';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Download, Eye, Image as ImageIcon, Loader2, Rocket, X } from 'lucide-react';
+import { Check, Download, Image as ImageIcon, Loader2, Rocket, X } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import VaultPickerModal from './VaultPickerModal';
 import { toast } from 'sonner';
@@ -27,16 +27,48 @@ export function FotoPlayPreviewModal({ project, activeChapterId, initialIndex=0,
     narration_audio:current ? current.url : segment.audio_stale ? null : segment.narration_url,
     media_url:segment.image_url,comic_panels:segment.comic_panels,text_boxes:segment.text_boxes}] : [],[segment,current,project]);
   const directed=hasDirectedShots(project,chapter);
-  return <div data-webtoon-preview className="fixed inset-0 z-[220] flex items-center justify-center bg-black/90 p-4 text-white">
-    <div className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden border border-white/15 bg-[#111418] shadow-2xl">
-      <div className="flex items-center gap-3 border-b border-white/10 p-4"><Eye size={18} className="text-[#23c7be]" /><div className="min-w-0 flex-1"><p className="text-[10px] font-black uppercase tracking-[.16em] text-[#23c7be]">{t('scenorama.preview', { en: 'SCENORAMA preview', fr: 'Aperçu SCENORAMA' })}</p><h3 className="truncate text-lg font-black">{project.title}</h3></div><button onClick={onClose} className="p-2 text-white/70"><X /></button></div>
-      <div className="flex flex-wrap gap-2 border-b border-white/10 p-3">{chapters.map((item) => <button key={item.id} onClick={() => { setChapterId(item.id); setIndex(0); }} className={`border px-3 py-2 text-xs font-black ${item.id === chapter?.id ? 'border-[#23c7be] bg-[#23c7be] text-black' : 'border-white/10 bg-white/5'}`}>{t('scenorama.act', { en: 'Act', fr: 'Acte' })} {item.number}</button>)}</div>
-      <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[1fr_280px]">
-        <div className="flex min-h-[420px] items-center justify-center bg-black p-4">{direction?.clips.length || (!directed && segment?.image_url) ? <PublishedWebtoonReader key={segment.id} blocks={blocks} embedded t={t}/> : <div className="text-sm font-bold text-white/35">{t('scenorama.noShot',{fr:'Aucun plan dans ce segment',en:'No shot in this segment'})}</div>}</div>
-        <div className="space-y-3"><div><p className="text-xs font-black text-[#23c7be]">Segment {segment?.number || index + 1}</p><p className="mt-1 text-sm font-semibold text-white/75">{segment?.summary || 'No summary'}</p></div>{!direction && (directed || !segment?.image_url) && segment?.narration_url && <audio controls src={segment.narration_url} className="w-full" />}<div className="grid grid-cols-3 gap-2">{(chapter?.segments || []).map((item, itemIndex) => <button key={item.id} onClick={() => setIndex(itemIndex)} className={`aspect-square overflow-hidden border ${itemIndex === index ? 'border-[#23c7be]' : 'border-white/10'}`}>{directionFor(project,item) ? <DirectedFrame track={directionFor(project,item)} time={0}/> : !directed && item.image_url ? <img src={item.image_url} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center text-xs font-black text-white/30">{item.number}</span>}</button>)}</div></div>
+  const dialog=React.useRef(null);
+  useEffect(()=>{
+    const node=dialog.current;
+    node.showModal();
+    return ()=>node.close();
+  },[]);
+  const label=(key,fr,en)=>t('scenorama.preview.'+key,{fr,en});
+  const actLabel=label('act','Acte','Act');
+  const pick='min-w-0 border border-white/20 bg-[#161b20] px-2 py-1.5 text-sm';
+  return createPortal(<dialog ref={dialog} data-webtoon-preview="" aria-label="Webtoon"
+    onCancel={e=>{e.preventDefault();onClose()}}
+    className="fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none overflow-auto bg-black p-0 text-white">
+    <div className="flex min-h-full flex-col">
+      <div className="flex flex-wrap items-center gap-2 border-b border-white/15 bg-[#101519] px-3 py-2">
+        <strong className="mr-auto text-sm text-teal-300">Webtoon</strong>
+        <span className="mr-auto hidden min-w-0 truncate text-sm sm:block">{project.title}</span>
+        <select aria-label={actLabel} className={pick} value={chapterId} onChange={e=>{setChapterId(e.target.value);setIndex(0)}}>
+          {chapters.map(c=><option key={c.id} value={c.id}>{actLabel} {c.number}</option>)}
+        </select>
+        <select aria-label="Segment" className={pick} value={index} onChange={e=>setIndex(Number(e.target.value))}>
+          {chapter?.segments.map((part,i)=><option key={part.id} value={i}>Segment {part.number??i+1}</option>)}
+        </select>
+        <button type="button" autoFocus aria-label={label('close','Fermer','Close')} className="p-2 hover:bg-white/15" onClick={onClose}><X size={19}/></button>
+      </div>
+      <div className="flex flex-1 items-center justify-center">
+        {direction?.clips.length || (!directed && segment?.image_url) ?
+          <div style={{width:'min(100%, max(160px, calc((100dvh - 158px) * 16 / 9)))'}}>
+            <PublishedWebtoonReader key={segment.id} blocks={blocks} embedded t={t}
+              renderControls={({length,readTime,seek,...controls})=><div className="space-y-2 px-2 py-2">
+                {direction && <div className="flex items-center gap-3 text-xs tabular-nums">
+                  <input className="min-w-0 flex-1 accent-[#23c7be]" aria-label="Position" type="range" step="0.01"
+                    min="0" max={length} value={Math.min(readTime,length)} onChange={seek}/>
+                  <span>{readTime.toFixed(1)} / {length.toFixed(1)} s</span>
+                </div>}
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <PageCameraControls compact {...controls}/>
+                </div>
+              </div>}/>
+          </div> : <p>{label('empty','Aucun plan dans ce segment','No shot in this segment')}</p>}
       </div>
     </div>
-  </div>;
+  </dialog>,document.body);
 }
 
 export function FotoPlayExportModal({ project, activeChapterId, onClose }) {
