@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useRef, useState } from 'react';
 import { Download, Save, Loader2, Upload } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
@@ -6,7 +7,7 @@ import { useStudioTranslation } from '@/lib/useStudioTranslation';
 
 const ALLOWED_UPLOAD_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
 
-export default function StoryImageFileActions({ url, userEmail, name = 'FotoPlay image', ratio = '16:9', onUploaded }) {
+export default function StoryImageFileActions({ url, userEmail, name = 'FotoPlay image', ratio = '16:9', onUploaded, compact }) {
   const t = useStudioTranslation();
   const [busy, setBusy] = useState('');
   const [savedUrl, setSavedUrl] = useState('');
@@ -50,6 +51,19 @@ export default function StoryImageFileActions({ url, userEmail, name = 'FotoPlay
     } catch (failure) { setError(failure.message || t('fotoplay.files.upload_error', 'Unable to upload this image.')); }
     finally { lock.current = false; setBusy(''); }
   };
+  if (compact) {
+    const download=t('scenorama.shot.download',{fr:'Télécharger l’image',en:'Download image'});
+    return <>
+      <button type="button" className={compact.style} disabled={!!busy || savedUrl===url} onClick={()=>run('vault')}>
+        {busy==='vault' && <Loader2 size={14} className="animate-spin"/>}
+        {savedUrl===url ? t('scenorama.shot.stored',{fr:'Image sauvegardée dans la Voûte',en:'Image saved to Vault'})
+          : t('scenorama.shot.vault',{fr:'Sauvegarder l’image dans la Voûte',en:'Save image to Vault'})}
+      </button>
+      {compact.stage && createPortal(<button type="button" className="absolute bottom-2 right-2 rounded bg-black/70 p-2 text-white hover:text-teal-300"
+        aria-label={download} title={download} disabled={!!busy} onClick={()=>run('download')}><Download size={16}/></button>,compact.stage)}
+      {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+    </>;
+  }
   const style = 'inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-black disabled:opacity-40';
   return <div className="my-2 w-full" aria-label={`${t('fotoplay.files.file_label', 'Image files')}: ${name}`}>
     <div className="flex flex-wrap gap-2">

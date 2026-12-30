@@ -6,7 +6,7 @@ import ScenoramaScript from './ScenoramaScript.jsx';
 import ScenoramaTiming, { useTakePreview } from './ScenoramaTiming.jsx';
 import { performanceTrack, relativeCut, orderedLines } from './scenoramaSync.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Play, Pause, Save, Trash2, ChevronLeft, ChevronRight, Copy, Scissors } from 'lucide-react';
+import { X, ArrowLeft, Play, Pause, Save, Trash2, ChevronLeft, ChevronRight, Copy, Scissors } from 'lucide-react';
 import { newProduction } from './scenoramaProduction.js';
 import {
   segmentEdits,
@@ -104,7 +104,7 @@ function same(a, b) {
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => same(a[k], b[k]));
 }
-export default function ScenoramaMontage({ project, chapter, segment, onClose, onSave, saving, t, prepareInput, masterEditor, editorRef, tool, write, imageTool, shotTools, closeTool }) {
+export default function ScenoramaMontage({ project, chapter, segment, onClose, onSave, saving, t, prepareInput, masterEditor, editorRef, tool, library, write, imageTool, shotTools, closeTool }) {
   const L = (key, fr, en) => t('scenorama.montage.' + key, { fr, en });
   const lib = project.production_settings?.scenorama ?? newProduction();
   const [actId, setAct] = useState(chapter.id),
@@ -164,6 +164,9 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
   const [creating, busy] = useState(false);
   const [pending, setPending] = useState(false);
   const image = useRef(null);
+  const [stage,setStage]=useState(null);
+  const [marking,mark]=useState(false);
+  useEffect(()=>{if(!imageTool) mark(false)},[imageTool]);
   const master = available.find(s => s.id === scene.active_master_id) ??
     available.find(s => scene.master_ids.includes(s.id));
   const source = draft?.source;
@@ -512,6 +515,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
   },blocked(tool){
     if (editingScene) {window.alert(L('finishScene','Ferme l’image de scène avec Retour.','Close the scene image with Back.'));return true}
     if (creating || saving || lock.current) return true;
+    if (marking && !window.confirm(L('leaveMarks','Quitter le repérage sans enregistrer ?','Leave without saving the marks?'))) return true;
     if (tool==='panel' || tool==='shots') {stop();return false;}
     if (draft || dirty) {
       const message=draft ? L('finishDraft','Valide ou annule le plan en cours.','Confirm or cancel the current shot.') :
@@ -530,6 +534,13 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     seek(0);
     editScene(false);
   })}</div>;
+  const photo=source ?? sources.get(edit?.source_id);
+  const workImage=imageTool && !draft && photo?.image_url;
+  function variant(){
+    if(draft){closeTool();return}
+    editorRef.current.frameCurrent();
+    closeTool();
+  }
   const scriptOpen=tool==='script' && !draft;
   const side=!!(draft || shotTools || tool==='shots' || !editorRef);
   const shotName = (id) => editorRef ? sources.get(id)?.title : labels.get(id) + ' · ' + sources.get(id)?.title;
@@ -600,7 +611,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
             </button>
             <button type="button" className={button} onClick={cancel}>{L('cancel','Annuler','Cancel')}</button>
           </>}
-          {!draft && masterEditor && scenes.length>0 && <button className={button} type="button"
+          {!draft && !marking && masterEditor && scenes.length>0 && <button className={button} type="button"
             onClick={()=>{if(leave()){setPending(false);setDraft(null);editScene(true)}}}>
             {L('sceneImage','Image de scène','Scene image')}
           </button>}
@@ -644,10 +655,15 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
           <>
             <div className={side ? "grid min-w-0 gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(250px,30%)]" : "min-w-0"}>
               <div className="min-w-0">
-                {draft ? <>
+                {workImage ? <div ref={setStage} data-shot-stage="" className="relative flex min-w-0 justify-center bg-black">
+                  {!marking && <img src={workImage} className="block max-h-[58dvh] max-w-full" alt={photo.title}/>}
+                </div> : draft ? <>
                   <p className="mb-2 line-clamp-2 text-sm text-teal-100" title={draft.text}>« {draft.text} »</p>
+                  <div ref={setStage} data-variant-stage="" />
+                  <div hidden={pending}>
                   <ScenoramaFrame key={source.id} {...{source,image,ratio,loaded,L}} point={draft.point}
                     disabled={pending || creating || saving} change={point=>setDraft({...draft,point})}/>
+                  </div>
                 </> : <>
                 {!clip && master ? <div data-webtoon-fixed-mask="true" className="mx-auto aspect-video max-w-[min(135vh,100%)] overflow-hidden bg-black">
                   <img className="h-full w-full object-cover" alt={master.title} src={master.image_url}
@@ -689,7 +705,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                   </span>
                 </div>
                 </>}
-                <div hidden={!!editorRef && !side}>
+                <div hidden={!!editorRef && (!side || imageTool)}>
                 <div className="mb-2 flex flex-wrap gap-1">
                   <select
                     aria-label={L('scene', 'Scène', 'Scene')}
@@ -736,19 +752,23 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
               <aside hidden={!side} className="min-w-0 space-y-3 bg-[#161b20] p-3 text-sm lg:max-h-[62vh] lg:overflow-y-auto">
                 {tool==='shots' && !draft && <button type="button" className={button} onClick={closeTool}>{L('closeTool','Fermer','Close')}</button>}
                 {shotTools && (!draft || imageTool) && (imageTool || !dirty) ? <>
-                  <button type="button" className={button} onClick={closeTool}>{L('closeTool','Fermer','Close')}</button>
-                   {shotTools({edit,source:source??sources.get(edit?.source_id),index:Math.max(0,index),commit,readOnly:!!draft||dirty})}
+                  <div className="flex justify-end">
+                    <button type="button" className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white"
+                      aria-label={L('closeTool','Fermer','Close')} onClick={()=>{if(!marking || window.confirm(L('leaveMarks','Quitter le repérage sans enregistrer ?','Leave without saving the marks?'))) closeTool()}}>
+                      <X size={16}/>
+                    </button>
+                  </div>
+                  {shotTools({edit,source:photo,index:Math.max(0,index),commit,stage,marking,toggle:mark,variant,readOnly:!!draft||dirty})}
                 </> : null}
                 {draft ? <div hidden={imageTool} className="space-y-3">
-                  <p className="font-bold text-teal-200">{L('previewFrame','Aperçu du plan','Shot preview')}</p>
-                  <div className="mx-auto aspect-video max-w-52 overflow-hidden">
-                    <img className="h-full w-full object-cover" alt="" src={source.image_url}
-                      style={{objectPosition:draft.point.x+'% '+draft.point.y+'%',transformOrigin:draft.point.x+'% '+draft.point.y+'%',transform:'scale('+draft.point.zoom+')'}}/>
-                  </div>
-                  {ratio>0 && scene.master_ids.includes(source.id) ?
+                  {library && !pending && <button type="button" className={button}
+                    onClick={()=>{if(window.confirm(L('openBank','Quitter le cadrage en cours pour ouvrir les variantes ?','Leave current framing to open variations?'))){cancel();library()}}}>
+                    {L('bank','Voir les variantes','Browse variations')}
+                  </button>}
+                  {ratio>0 && scene.master_ids.includes(source.master_id ?? source.id) ?
                     <ScenoramaPlates key={JSON.stringify([source.id,draft.line?.id,draft.first,draft.last])}
                       {...{project,t,onSave,saving,prepareInput}} chapter={act} segment={part}
-                      inline={{scene,master:source,image,crop:frameBox(ratio,draft.point),busy,pending:setPending,usePlate:plate=>frameSource(plate)}}/>
+                      inline={{scene,stage,master:sources.get(source.master_id ?? source.id),source,image,crop:frameBox(ratio,draft.point),busy,pending:setPending,usePlate:plate=>frameSource(plate)}}/>
                     : <p>{source.title}</p>}
                 </div> : shotTools && (imageTool || !dirty) ? null : <>
                 {!editorRef && scene && !scene.segment_ids.includes(sid) && scene.segment_ids.length>0 &&
@@ -908,7 +928,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                 )}
               </>}
               </aside>
-              <div ref={timeline} hidden={!!editorRef && !side} className="min-w-0 lg:col-span-2 overflow-x-auto border-t border-white/10 pt-2">
+              <div ref={timeline} hidden={!!editorRef && (!side || imageTool)} className="min-w-0 lg:col-span-2 overflow-x-auto border-t border-white/10 pt-2">
                 <div style={{ minWidth: Math.min(60000, Math.max(320, clips.length * 90, duration * 40)) }}>
                   <div className="relative flex h-14 bg-black/50">
                     {clips.map(({ edit: e, duration: d, start }, i) => (
@@ -1025,7 +1045,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                   : 'en-US'
               }
             /></div>
-            {lines.length > 0 && !voice && !preview.simulated && !preview.busy && !preview.error && (
+            {!imageTool && lines.length > 0 && !voice && !preview.simulated && !preview.busy && !preview.error && (
               <p className="mt-2 text-xs text-white/70">
                 {L(
                   'mix',

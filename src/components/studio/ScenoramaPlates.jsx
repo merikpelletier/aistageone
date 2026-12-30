@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import ScenoramaScript from './ScenoramaScript.jsx';
 import React, { useRef, useState } from 'react';
 import { ArrowLeft, Layers, Save, Plus, Search } from 'lucide-react';
@@ -195,6 +196,10 @@ export default function ScenoramaPlates({
         : [...draft.character_ids, id],
     });
   const input = master && scene && !view ? plateInput(project, scene.id, draft, 'selection') : null;
+  // On a variant of a plate the pixel selection and its full reference share a source.
+  if (input && inline?.source?.master_id) {
+    input.references[0] = {...input.references[0], url:inline.source.image_url};
+  }
   const available = input
     ? plateInput(project, scene.id, { ...draft, references: {} }, 'selection').references.slice(2)
     : [];
@@ -286,7 +291,9 @@ export default function ScenoramaPlates({
               {view ? (
                 <>
                   {inline && <>
-                    <img src={view.image_url} className="mx-auto max-h-52" alt="" onLoad={()=>loaded(view.image_url)} onError={()=>say(failed)}/>
+                    {inline.stage && createPortal(
+                      <img src={view.image_url} className="mx-auto max-h-[55dvh] max-w-full" alt={view.title}
+                        onLoad={()=>loaded(view.image_url)} onError={()=>say(failed)}/>,inline.stage)}
                     <button type="button" className={btn} onClick={()=>{if(leave()){inline.pending(false);show(null);loaded(null)}}}>{L('discardDraft','Abandonner la variante','Discard variation')}</button>
                   </>}
                   <b className="block text-teal-200">

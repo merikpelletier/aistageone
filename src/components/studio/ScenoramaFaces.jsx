@@ -5,7 +5,7 @@ import { editFace, planFaces } from './scenoramaFaceZones.js';
 const button = 'rounded border border-white/25 px-3 py-2 text-sm hover:bg-white/10 disabled:opacity-40';
 const percent = n => (100 * n) + '%';
 
-export default function ScenoramaFaces({ panel, cast, t, disabled, onSave }) {
+export default function ScenoramaFaces({ panel, cast, t, disabled, onSave, inline }) {
   const dialog = useRef(null);
   const drag = useRef(null);
   const [roles, setRoles] = useState([]);
@@ -14,15 +14,18 @@ export default function ScenoramaFaces({ panel, cast, t, disabled, onSave }) {
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const label = (key, fr, en) => t('scenorama.characters.' + key, { fr, en });
-  if (!panel.image_url || panel.frame_type === 'establishing' || !cast.length) return null;
+  const unavailable = !panel.image_url || panel.frame_type === 'establishing' || !cast.length;
+  if (unavailable && !inline) return null;
   const saved = planFaces(panel, cast);
   const active = roles.find(r => r.id === id);
   const title = label('title', 'Préparer les personnages', 'Prepare characters');
+  const close = () => inline ? inline.toggle(false) : dialog.current.close();
   function open() {
     setRoles(saved);
     setId((cast.find(c => !saved.some(r => r.id === c.id)) || cast[0]).id);
     setFailed(false);
-    dialog.current.showModal();
+    if (inline) inline.toggle(true);
+    else dialog.current.showModal();
   }
   function replace(role) {
     setRoles(prev => [...prev.filter(r => r.id !== role.id), role]);
@@ -59,30 +62,14 @@ export default function ScenoramaFaces({ panel, cast, t, disabled, onSave }) {
   async function save() {
     setSaving(true);
     try {
-      if (await onSave({ source: panel.image_url, scope: 'character', roles })) dialog.current.close();
+      if (await onSave({ source: panel.image_url, scope: 'character', roles })) close();
       else setFailed(true);
     } catch { setFailed(true); }
     finally { setSaving(false); }
   }
-  return <>
-    <button type="button" disabled={disabled} onClick={open} className={button + ' w-full text-[#23c7be]'}>
-      {title} · {saved.length}/{cast.length}
-    </button>
-    {createPortal(<dialog ref={dialog} aria-label={title} onCancel={e => saving && e.preventDefault()}
-      className="m-auto w-[96vw] max-w-6xl rounded-lg bg-[#111418] p-4 text-white backdrop:bg-black/80">
-      <h2 className="font-bold">{title}</h2>
-      <p className="my-2 text-sm text-white/80">{label('help', 'Choisissez un rôle et encadrez toute la partie visible du personnage, même de dos. Glissez un cadre pour le déplacer. Tirez le coin inférieur droit pour le redimensionner.', 'Select a role and frame the entire visible character, even from behind. Drag a box to move it. Drag its bottom right corner to resize.')}</p>
-      <div className="mb-3 flex flex-wrap gap-2">
-        {cast.map((c, i) => {
-          const role = roles.find(r => r.id === c.id);
-          return <button key={c.id} type="button" disabled={saving} aria-pressed={id === c.id} onClick={() => setId(c.id)}
-            className={button + (id === c.id ? ' bg-[#23c7be] text-black hover:!bg-[#23c7be]' : '')}>
-            {i+1} · {c.name} {role?.hidden ? label('hidden', 'Personnage hors champ', 'Character off screen') : role ? '✓' : '…'}
-          </button>;
-        })}
-      </div>
+  const canvas = (
       <div className="flex justify-center bg-black">
-        <div className="relative w-fit max-w-full touch-none select-none cursor-crosshair"
+        <div data-mim-canvas="" className="relative w-fit max-w-full touch-none select-none cursor-crosshair"
           onPointerDown={begin} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}>
           <img className="block max-h-[58dvh] max-w-full" draggable={false} src={panel.image_url} alt={title}
             onLoad={() => setLoaded(true)} onError={() => setLoaded(false)} />
@@ -99,13 +86,50 @@ export default function ScenoramaFaces({ panel, cast, t, disabled, onSave }) {
           })}
         </div>
       </div>
+  );
+  const selector = (
+      <div className="mb-3 flex flex-wrap gap-2">
+        {cast.map((c, i) => {
+          const role = roles.find(r => r.id === c.id);
+          return <button key={c.id} type="button" disabled={saving} aria-pressed={id === c.id} onClick={() => setId(c.id)}
+            className={button + (id === c.id ? ' bg-[#23c7be] text-black hover:!bg-[#23c7be]' : '')}>
+            {i+1} · {c.name} {role?.hidden ? label('hidden', 'Personnage hors champ', 'Character off screen') : role ? '✓' : '…'}
+          </button>;
+        })}
+      </div>
+  );
+  const actions = <>
       {failed && <p role="alert">{label('error', 'Sauvegarde impossible. Réessayez.', 'Save failed. Please retry.')}</p>}
       <fieldset disabled={saving} className="mt-3 flex flex-wrap gap-2">
         <button type="button" className={button} onClick={() => replace({ id, hidden: true })}>{label('hidden', 'Personnage hors champ', 'Character off screen')}</button>
         <button type="button" className={button} disabled={!active} onClick={() => setRoles(roles.filter(r => r.id !== id))}>{label('clear', 'Effacer', 'Clear')}</button>
-        <button type="button" className={button + ' ml-auto'} onClick={() => dialog.current.close()}>{label('cancel', 'Annuler', 'Cancel')}</button>
+        <button type="button" className={button + ' ml-auto'} onClick={close}>{label('cancel', 'Annuler', 'Cancel')}</button>
         <button type="button" className={button + ' bg-[#23c7be] text-black hover:!bg-[#23c7be]'} onClick={save}>{label('save', 'Enregistrer', 'Save')}</button>
       </fieldset>
+  </>;
+  if (inline) {
+    if (!inline.active) return <button type="button" disabled={unavailable || disabled} onClick={open}
+      className={inline.style} title={unavailable ? label('noCast','Aucun personnage à identifier','No characters to mark') : undefined}>
+      {label('mimFaces','Identifier les visages pour le MIM','Identify faces for MIM')} ({saved.length}/{cast.length})
+    </button>;
+    return <>
+      {inline.stage && createPortal(canvas,inline.stage)}
+      <p className="text-xs leading-5 text-white/80">{label('markRole','Choisis un personnage et encadre sa partie visible sur la grande image.','Select a character and mark the visible part on the main image.')}</p>
+      {selector}
+      {actions}
+    </>;
+  }
+  return <>
+    <button type="button" disabled={disabled} onClick={open} className={button + ' w-full text-[#23c7be]'}>
+      {title} · {saved.length}/{cast.length}
+    </button>
+    {createPortal(<dialog ref={dialog} aria-label={title} onCancel={e => saving && e.preventDefault()}
+      className="m-auto w-[96vw] max-w-6xl rounded-lg bg-[#111418] p-4 text-white backdrop:bg-black/80">
+      <h2 className="font-bold">{title}</h2>
+      <p className="my-2 text-sm text-white/80">{label('help', 'Choisissez un rôle et encadrez toute la partie visible du personnage, même de dos. Glissez un cadre pour le déplacer. Tirez le coin inférieur droit pour le redimensionner.', 'Select a role and frame the entire visible character, even from behind. Drag a box to move it. Drag its bottom right corner to resize.')}</p>
+      {selector}
+      {canvas}
+      {actions}
     </dialog>, document.body)}
   </>;
 }
