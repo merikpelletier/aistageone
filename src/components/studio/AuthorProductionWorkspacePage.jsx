@@ -69,7 +69,7 @@ async function singleImageInput(prompt, entries, ratio, t) {
 
 function ToolButton({ tool, active, onClick }) {
   const Icon = tool.icon;
-  return <button type="button" onClick={onClick} title={tool.label} aria-label={tool.label} aria-pressed={active} className={`flex h-9 w-9 shrink-0 items-center justify-center border transition ${active ? 'border-[#23c7be] bg-[#23c7be] text-black' : 'border-white/10 bg-[#16191d] text-white/70 hover:border-white/30 hover:text-white'}`}><Icon size={18} /></button>;
+  return <button type="button" data-tool={tool.key} onClick={onClick} title={tool.label} aria-label={tool.label} aria-pressed={active} className={`flex h-9 w-9 shrink-0 items-center justify-center border transition ${active ? 'border-[#23c7be] bg-[#23c7be] text-black' : 'border-white/10 bg-[#16191d] text-white/70 hover:border-white/30 hover:text-white'}`}><Icon size={18} /></button>;
 }
 
 function ChoiceGrid({ title, icon: Icon, items, selected, onToggle }) {
@@ -273,9 +273,9 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
     }
     setTool(current=>current===key?'':key);
   }
-  function shotTools({edit,source,index,commit}){
-    if(!edit || !source) return <p>{t('scenorama.rail.noShot',{fr:'Sélectionne un passage du scénario pour créer un plan.',en:'Select a script passage to create a shot.'})}</p>;
-    const image={id:edit.id,visual_format:'single',image_url:source.image_url,image_adjustments:source.image_adjustments};
+  function shotTools({edit,source,index,commit,readOnly}){
+    if(!source) return <p>{t('scenorama.rail.noShot',{fr:'Sélectionne un passage du scénario pour créer un plan.',en:'Select a script passage to create a shot.'})}</p>;
+    const image={id:edit?.id??source.id,visual_format:'single',image_url:source.image_url,image_adjustments:source.image_adjustments};
     const ratio=source.master_id?'1:1':'16:9';
     const title=t('scenorama.rail.shot',{fr:'Plan',en:'Shot'})+' '+(index+1);
     const cast=project.characters.filter(c=>(source.character_ids?.length?source.character_ids:segment.character_ids)?.includes(c.id));
@@ -285,12 +285,12 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
       openPlans();
       return true;
     }
-    return <section key={edit.id} className="space-y-3">
+    return <section key={image.id} className="space-y-3">
       <b className="text-teal-200">{title} · {source.title}</b>
       {tool==='panel' ? <>
         <img className="max-h-48 w-full object-contain" src={source.image_url} alt={title}/>
-        <ScenoramaFaces panel={source} cast={cast} t={t} disabled={saving||!!busy}
-          onSave={face_zones=>apply({face_zones})}/>
+         {readOnly ? <p>{t('scenorama.image.pending',{fr:'Valide le cadrage ou enregistre le montage pour modifier les visages.',en:'Confirm framing or save the edit to change faces.'})}</p> : <ScenoramaFaces panel={source} cast={cast} t={t} disabled={saving||!!busy}
+          onSave={face_zones=>apply({face_zones})}/>}
         <StoryImageFileActions url={source.image_url} userEmail={user?.email||''} name={project.title+' - '+title} ratio={ratio}/>
       </> : <StoryImageAdjustment userEmail={user?.email||''} imageName={project.title+' - '+title}
         segment={image} ratio={ratio} panelRatio={ratio} price={pricing.compose_scene} busy={busy} setBusy={setBusy}
@@ -303,12 +303,12 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
     </section>;
   }
   function protectWork(event){
-    if(!editorRef.current || event.target.closest('[data-scenorama-montage]'))return;
+    if(!editorRef.current || event.target.closest('[data-scenorama-montage],[data-webtoon-preview]'))return;
     if(event.target.closest('header button:last-child') && editorRef.current.saveChanges()) {
       event.preventDefault();event.stopPropagation();return;
     }
     if(!event.target.closest('button,select,a'))return;
-    if(editorRef.current.blocked()){
+    if(editorRef.current.blocked(event.target.closest('[data-tool]')?.dataset.tool)){
       event.preventDefault();event.stopPropagation();
     }
   }
@@ -415,7 +415,7 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
       linked || {}, catalogGalleries, unavailable,
       sourceAsset(item, kind === 'character' ? translationSource?.characters : translationSource?.locations),
       linked && translationSource?.chapters?.[act.number - 1]?.segments?.[linked.number - 1])} />;
-  const montage = <FotoPlayWebtoonPanel key={segment.id} montage={{shotTools:visualTool?shotTools:null,closeTool:openPlans,project,prepareInput:singleImageInput,chapter:active,segment,
+  const montage = <FotoPlayWebtoonPanel key={segment.id} montage={{imageTool:tool==='panel',shotTools:visualTool?shotTools:null,closeTool:openPlans,project,prepareInput:singleImageInput,chapter:active,segment,
     onSave:(next,options)=>onSave({...next,chapters:next.chapters.map(a=>a.id!==active.id?a:{...a,segments:a.segments.map(
       s=>s.id!==segment.id?s:{...s,status:'draft'})})},options),saving:saving||!!busy,t,editorRef,
     masterEditor}} />;

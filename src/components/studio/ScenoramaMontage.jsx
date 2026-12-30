@@ -104,7 +104,7 @@ function same(a, b) {
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => same(a[k], b[k]));
 }
-export default function ScenoramaMontage({ project, chapter, segment, onClose, onSave, saving, t, prepareInput, masterEditor, editorRef, shotTools, closeTool }) {
+export default function ScenoramaMontage({ project, chapter, segment, onClose, onSave, saving, t, prepareInput, masterEditor, editorRef, imageTool, shotTools, closeTool }) {
   const L = (key, fr, en) => t('scenorama.montage.' + key, { fr, en });
   const lib = project.production_settings?.scenorama ?? newProduction();
   const [actId, setAct] = useState(chapter.id),
@@ -500,12 +500,24 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
   },saveChanges(){
     if(!dirty || draft || editingScene || creating || saving)return false;
     save();return true;
-  },blocked(){
+  },previewTrack(){
+    stop();
+    if(draft){
+      const point=framing(draft.point);
+      const seconds=clip?.duration || 3;
+      return {sid,duration:seconds,clips:[{start:0,end:seconds,duration:seconds,url:source.image_url,
+        edit:{transition:'cut',timing:{to:1},camera:{start:point,end:point}}}],draft:true};
+    }
+    return clips.length ? {sid,duration,url:voice,clips:clips.map(c=>({...c,url:sources.get(c.edit.source_id)?.image_url}))} : null;
+  },blocked(tool){
     if (editingScene) {window.alert(L('finishScene','Ferme l’image de scène avec Retour.','Close the scene image with Back.'));return true}
     if (creating || saving || lock.current) return true;
+    if (tool==='panel' || tool==='shots') {stop();return false;}
     if (draft || dirty) {
-      say(draft ? L('finishDraft','Valide ou annule le plan en cours.','Confirm or cancel the current shot.') :
-        L('saveChanges','Enregistre les changements du montage.','Save your edit changes.'));
+      const message=draft ? L('finishDraft','Valide ou annule le plan en cours.','Confirm or cancel the current shot.') :
+        L('saveChanges','Enregistre les changements du montage.','Save your edit changes.');
+      say(message);
+      window.alert(message);
       return true;
     }
     stop();
@@ -717,10 +729,11 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                 </div>
               </div>
               <aside className="min-w-0 space-y-3 bg-[#161b20] p-3 text-sm lg:max-h-[62vh] lg:overflow-y-auto">
-                {shotTools && !draft ? <>
+                {shotTools && (!draft || imageTool) && (imageTool || !dirty) ? <>
                   <button type="button" className={button} onClick={closeTool}>{L('closeTool','Fermer','Close')}</button>
-                  {shotTools({edit,source:sources.get(edit?.source_id),index,commit})}
-                </> : draft ? <>
+                   {shotTools({edit,source:source??sources.get(edit?.source_id),index:Math.max(0,index),commit,readOnly:!!draft||dirty})}
+                </> : null}
+                {draft ? <div hidden={imageTool} className="space-y-3">
                   <p className="font-bold text-teal-200">{L('previewFrame','Aperçu du plan','Shot preview')}</p>
                   <div className="mx-auto aspect-video max-w-52 overflow-hidden">
                     <img className="h-full w-full object-cover" alt="" src={source.image_url}
@@ -731,7 +744,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                       {...{project,t,onSave,saving,prepareInput}} chapter={act} segment={part}
                       inline={{scene,master:source,image,crop:frameBox(ratio,draft.point),busy,pending:setPending,usePlate:plate=>frameSource(plate)}}/>
                     : <p>{source.title}</p>}
-                </> : <>
+                </div> : shotTools && (imageTool || !dirty) ? null : <>
                 {!editorRef && scene && !scene.segment_ids.includes(sid) && scene.segment_ids.length>0 &&
                   <button className={button} type="button" onClick={()=>{
                     const linked=act.segments.find(s=>scene.segment_ids.includes(s.id));
