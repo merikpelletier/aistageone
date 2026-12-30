@@ -1,3 +1,5 @@
+import {directionFor,readyForOutput,hasDirectedShots} from './scenoramaPlayback.js';
+import {saveMaster} from './scenoramaMasterModel.js';
 import ScenoramaPlates from './ScenoramaPlates';
 import ScenoramaMaster from './ScenoramaMaster';
 import ScenoramaWriting from './ScenoramaWriting';
@@ -329,19 +331,23 @@ export default function AuthorProductionWorkspacePage(props) {
 
 function ComicPageWorkspace({ user, project, translationSource, setProject, activeChapterId, setActiveChapterId, saving, onBack, onEditSetup, onSave }) {
   const t = useStudioTranslation();
-  const [selectedId, setSelectedId] = useState(''); const [tool, setTool] = useState(() => window.innerWidth < 768 ? '' : 'panel'); const [selectedPanel, setSelectedPanel] = useState(0);
+  const [selectedId, setSelectedId] = useState(''); const [tool, setTool] = useState(() => window.innerWidth < 768 || project.production_settings?.scenorama?.edits?.length ? '' : 'panel'); const [selectedPanel, setSelectedPanel] = useState(0);
   const [webtoonPlayback, setWebtoonPlayback] = useState({ playing: false, index: 0, step: null, settings: null });
   const [busy, setBusy] = useState(''); const [notice, setNotice] = useState(''); const [pricing, setPricing] = useState({}); const [catalogGalleries, setCatalogGalleries] = useState({});
   const [showMasterVault, setShowMasterVault] = useState(false); const [showMasterShop, setShowMasterShop] = useState(false); const masterUploadRef = useRef(null);
-  const [montageOpen,setMontageOpen]=useState(false);
+  const [montageOpen,setMontageOpen]=useState(()=>!!project.production_settings?.scenorama?.edits?.length);
+  const editorRef=useRef(null);
+  const openPlans=()=>{setTool('');setMontageOpen(true)};
   const [platesOpen,setPlatesOpen]=useState(false);
   const [masterOpen, setMasterOpen] = useState(false);
   const [writing, setWriting] = useState(false);
   const [voiceVaultCharacter, setVoiceVaultCharacter] = useState(null);
   const active = useMemo(() => project.chapters.find((chapter) => chapter.id === activeChapterId), [project.chapters, activeChapterId]);
-  const firstOpen = active?.segments.findIndex((segment) => segment.status !== 'approved') ?? 0; const currentIndex = firstOpen < 0 ? 8 : firstOpen;
-  useEffect(() => { if (!active) return; const selected = active.segments.find((item) => item.id === selectedId); if (!selected || selected.number > currentIndex + 1) setSelectedId(active.segments[currentIndex].id); }, [active, currentIndex, selectedId]);
-  const selectedIndex = Math.max(0, active?.segments.findIndex((segment) => segment.id === selectedId) ?? currentIndex); const segment = active?.segments[selectedIndex];
+  const firstOpen = active?.segments.findIndex((segment) => segment.status !== 'approved') ?? 0;
+  const firstEdited = active?.segments.findIndex(part=>project.production_settings?.scenorama?.edits?.some(e=>e.segment_id===part.id));
+  const currentIndex = firstEdited>=0 ? firstEdited : Math.max(0,firstOpen);
+  useEffect(() => { if (!active) return; const selected = active.segments.find((item) => item.id === selectedId); if (!selected) setSelectedId(active.segments[currentIndex].id); }, [active, currentIndex, selectedId]);
+  const selectedIndex = Math.max(0, selectedId && active.segments.some(s=>s.id===selectedId) ? active.segments.findIndex(s=>s.id===selectedId) : currentIndex); const segment = active?.segments[selectedIndex];
   useEffect(() => { setSelectedPanel((value) => Math.min(value, Math.max(0, Number(segment?.comic_panel_count || 3) - 1))); setWebtoonPlayback({ playing: false, index: 0, step: null, settings: null }); }, [segment?.id, segment?.comic_panel_count]);
   useEffect(() => { base44.entities.ToolPricing.filter({ is_active: true }).then((rows) => setPricing(Object.fromEntries(rows.map((row) => [row.tool_id, row.token_cost])))).catch(() => {}); }, []);
   useEffect(() => { const ids = [...new Set([...project.characters, ...project.locations].map((item) => item.image_source_id).filter(Boolean))]; if (!ids.length) return setCatalogGalleries({}); supabase.from('catalog_asset').select('id,featured_image,preview_images').in('id', ids).then(({ data }) => setCatalogGalleries(Object.fromEntries((data || []).map((item) => [item.id, uniqueImages([item.featured_image, ...(item.preview_images || [])])])))); }, [project.characters, project.locations]);
@@ -389,7 +395,9 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
   const toggle = (field, id) => change({ [field]: segment[field].includes(id) ? segment[field].filter((item) => item !== id) : [...segment[field], id] });
   const updatePanel = (index, values) => change({ comic_panels: panels.map((panel, panelIndex) => panelIndex === index ? { ...panel, ...values } : panel), comic_page_source: '' });
   const selected = panels[selectedPanel] || panels[0];
-  const allLeavesReady = panels.every((panel) => flattenLeaves(panel).every((leaf) => leaf?.image_url));
+  const direction = directionFor(project,segment);
+  const directedAct = hasDirectedShots(project,active);
+  const allLeavesReady = direction ? direction.complete : panels.every((panel) => flattenLeaves(panel).every((leaf) => leaf?.image_url));
   const shotTypes = [...IMAGE_TYPES.filter((type) => type !== 'Other'), "Extreme wide shot", "Medium wide shot", "Cowboy shot", "Medium close-up", "Extreme close-up", "Over the shoulder", "Two shot", "Group shot", "Point of view (POV)", "High angle", "Low angle", "Dutch angle", "Top-down shot", "Profile shot", 'Other'];
   const shotLabel = (type) => t('fotoplay.page.' + type.toLowerCase().replace(/ \(pov\)$/, '').replace(/[^a-z0-9]+/g, '_'), type);
   const shotCharacter = (id) => characters.find((character) => character.id === id);
@@ -475,6 +483,11 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
     };
   };
   const syncPage = async () => {
+    if (direction) {
+      if (!direction.complete) throw new Error(t('scenorama.missingCuts',{fr:'Il reste du texte sans plan dans ce segment.',en:'Some text in this segment still has no shot.'}));
+      if (!segment.narration_url || segment.audio_stale) throw new Error(t('scenorama.audio_first',{fr:'Assemblez d’abord l’audio final',en:'Build final audio first'}));
+      return {image_url: segment.image_url || direction.clips[0].url};
+    }
     const page = await composePage();
     if (!boxes.length && (!segment.narration_url || segment.audio_stale || segment.audio_source_text !== segment.narration_text || segment.audio_voice !== segment.narrator_voice)) {
       Object.assign(page, await generateAudio());
@@ -492,6 +505,10 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
     return { narration_url: response.data.file_url, audio_source_text: segment.narration_text, audio_voice: segment.narrator_voice, audio_stale: false };
   };
   const generateCurrent = async () => {
+    if(direction && !direction.complete) {
+      openPlans();
+      return toast.error(t('scenorama.missingCuts',{fr:'Il reste du texte sans plan dans ce segment.',en:'Some text in this segment still has no shot.'}));
+    }
     if (!allLeavesReady) {
       const missing = panels.findIndex(panel => !flattenLeaves(panel).every(leaf => leaf?.image_url));
       setSelectedPanel(Math.max(0, missing));
@@ -511,7 +528,7 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
   };
   const approve = async () => {
     if (boxes.length && (!segment.narration_url || segment.audio_stale)) return toast.error(t('scenorama.audio_first', { en: 'Build final audio first', fr: 'Assemblez d’abord l’audio final' }));
-    if (!boxes.length && !segment.narrator_voice) return toast.error('Choose a voice first');
+    if (!direction && !boxes.length && !segment.narrator_voice) return toast.error('Choose a voice first');
     setBusy('approve');
     try {
       const page = await syncPage();
@@ -541,6 +558,9 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
   const applyAdjustment = async ({ target, url, instruction, reference, restore, fingerprint }) => { const currentFingerprint = adjustmentFingerprint(segment, active.image_aspect_ratio || '16:9'); if (fingerprint !== currentFingerprint) throw new Error('The image changed while the adjustment was prepared'); const original = segment.image_adjustments?.[target.key]?.original; if (restore && !original) throw new Error('No original is available'); const values = { status: 'draft' }; if (target.panelIndex !== null) { const panel = panels[target.panelIndex]; const next = panels.map((item, index) => index === target.panelIndex ? { ...panel, ...(restore ? { image_url: original.image_url, source_prompt: original.source_prompt } : { image_url: url }) } : item); values.comic_panels = next; values.comic_page_source = ''; } else values.image_url = restore ? original.image_url : url; if (!restore) values.image_adjustments = adjustmentRecord(segment, target, url, instruction, reference); await persist(values); };
   const publishProject = async publication => {
     if (!project.id || publishing || saving || busy) return;
+    if(publication.chapter_ids.some(id=>!project.chapters.find(a=>a.id===id)?.segments.every(s=>readyForOutput(project,s)))) {
+      return toast.error(t('scenorama.notReady',{fr:'Termine et approuve chaque segment avant de publier.',en:'Complete and approve each segment before publishing.'}));
+    }
     setPublishing(true);
     try {
       const prepared = prepareScenoramaPublication(project, publication.chapter_ids);
@@ -557,9 +577,33 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
 
   const tools = [{ key: 'story', label: 'Story & narration', icon: Type }, { key: 'cast', label: 'Set & cast', icon: Users }, { key: 'references', label: 'References & looks', icon: UserRound }, { key: 'direction', label: 'Visual direction', icon: SlidersHorizontal }, { key: 'adjust', label: 'Adjust image', icon: Wand2 },
     { key: 'panel', label: 'Selected frame', icon: PanelLeft }, { key: 'text', label: 'Script', icon: MessageSquareText }, { key: 'voice', label: 'Voice & audio', icon: Mic2 }, { key: 'approve', label: 'Generate & approve', icon: Check }, { key: 'webtoon', label: 'Webtoon · Mobile', icon: Film }];
-  const translateTool = (item) => item.key === 'text' ? t('scenorama.script', { en: 'Script', fr: 'Texte' }) : t('fotoplay.page.' + ({story: 'story_narration', cast: 'set_cast', references: 'references_looks', direction: 'visual_direction', adjust: 'adjust_image', panel: 'selected_frame', voice: 'voice_audio', master: 'sequence_master', files: 'files', approve: 'generate_approve', webtoon: 'webtoon'}[item.key] || item.key), item.label);
-  const hasMontage = project.production_settings?.scenorama?.edits?.some(edit=>edit.segment_id===segment.id);
-  const setToolOpen = (key) => key==='webtoon' && hasMontage && !busy && !saving && !publishing ? setMontageOpen(true) : setTool((current) => current === key ? '' : key);
+  const translateTool = (item) => item.key==='webtoon' ? t('scenorama.plans',{fr:'Plans du segment',en:'Segment shots'}) : item.key === 'text' ? t('scenorama.script', { en: 'Script', fr: 'Texte' }) : t('fotoplay.page.' + ({story: 'story_narration', cast: 'set_cast', references: 'references_looks', direction: 'visual_direction', adjust: 'adjust_image', panel: 'selected_frame', voice: 'voice_audio', master: 'sequence_master', files: 'files', approve: 'generate_approve', webtoon: 'webtoon'}[item.key] || item.key), item.label);
+  function setToolOpen(key){
+    if(key==='webtoon') return openPlans();
+    if(['panel','adjust','files','direction','references','cast'].includes(key)) setMontageOpen(false);
+    setTool(current=>current===key?'':key);
+  }
+  async function useImage(){
+    if(!selected?.image_url||saving||busy)return;
+    const lib=project.production_settings?.scenorama;
+    const current=lib?.scenes.find(s=>s.segment_ids.includes(segment.id));
+    const existing=lib?.masters.find(m=>m.image_url===selected.image_url);
+    const title=t('scenorama.segmentImage',{fr:'Image',en:'Image'})+' '+(selectedPanel+1);
+    const result=saveMaster(project,current??{chapter_id:active.id,segment_ids:[segment.id],title:'Segment '+segment.number},
+      existing??{title,image_url:selected.image_url,character_ids:segment.character_ids,location_ids:segment.location_ids,
+        position_x:selected.position_x??50,position_y:selected.position_y??50});
+    if(await onSave(result.next,{silent:true}))openPlans();
+  }
+  function protectWork(event){
+    if(!editorRef.current || event.target.closest('[data-scenorama-montage]'))return;
+    if(event.target.closest('header button:last-child') && editorRef.current.saveChanges()) {
+      event.preventDefault();event.stopPropagation();return;
+    }
+    if(!event.target.closest('button,select,a'))return;
+    if(editorRef.current.blocked()){
+      event.preventDefault();event.stopPropagation();
+    }
+  }
   // The camera reader associates a line with the frame containing its center.
   // Keep that metadata even though the composed image no longer shows text.
   const [rw, rh] = (active.image_aspect_ratio || '16:9').split(':').map(Number);
@@ -636,7 +680,10 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
       </label>
     </>}
     {tool === 'adjust' && <StoryImageAdjustment userEmail={user?.email || ''} imageName={`${project.title} - Segment ${segment.number}`} segment={segment} ratio={active.image_aspect_ratio || '16:9'} panelRatio="1:1" price={pricing.compose_scene} busy={busy} setBusy={setBusy} onApply={applyAdjustment} referenceImages={refs} />}
-    {tool === 'panel' && selected && <><div className="flex items-center justify-between"><p className="font-black text-[#23c7be]">{t('fotoplay.page.frame', 'Frame')} {selectedPanel + 1}</p><button onClick={planPanels} disabled={busy === 'plan'} className={`${action} bg-[#1b1f24]`}>{busy === 'plan' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {t('fotoplay.page.plan_all', 'Plan all')} · {pricing.ai_text ?? '—'}</button></div>
+    {tool === 'panel' && selected && <>
+      {selected.image_url && <button className={action+' w-full bg-[#23c7be] text-black'} disabled={saving||!!busy} onClick={useImage}>
+        {t('scenorama.useImage',{fr:'Utiliser cette image pour un plan',en:'Use this image for a shot'})}
+      </button>}<div className="flex items-center justify-between"><p className="font-black text-[#23c7be]">{t('fotoplay.page.frame', 'Frame')} {selectedPanel + 1}</p><button onClick={planPanels} disabled={busy === 'plan'} className={`${action} bg-[#1b1f24]`}>{busy === 'plan' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {t('fotoplay.page.plan_all', 'Plan all')} · {pricing.ai_text ?? '—'}</button></div>
       <ScenoramaFaces key={JSON.stringify([segment.id, selectedPanel, selected.image_url, segment.character_ids])}
         panel={selected} cast={shotCast(selected, characters, project.characters)} t={t} disabled={!!busy || saving || publishing}
         onSave={async face_zones => {
@@ -676,7 +723,19 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
     </details>}
     {tool === 'files' && <><p className="text-xs font-black uppercase text-white/45">{t('fotoplay.files.selected', 'Selected frame')}</p><StoryImageFileActions url={selected?.image_url} userEmail={user?.email || ''} name={`${project.title} - Segment ${segment.number} - Frame ${selectedPanel + 1}`} ratio="1:1" /><p className="pt-2 text-xs font-black uppercase text-white/45">{t('fotoplay.files.final', 'Final page')}</p><StoryImageFileActions url={segment.image_url} userEmail={user?.email || ''} name={`${project.title} - Segment ${segment.number}`} ratio={active.image_aspect_ratio || '16:9'} /></>}
     {tool === 'webtoon' && <FotoPlayWebtoonPanel key={segment.id} segment={segment} frameCount={panelCount} portrait={Number((active.image_aspect_ratio || '16:9').split(':')[0]) < Number((active.image_aspect_ratio || '16:9').split(':')[1])} playback={webtoonPlayback} onPlaybackChange={setWebtoonPlayback} onPersist={(values) => persist(values)} />}
-    {tool === 'approve' && <>
+    {tool === 'approve' && directedAct && !direction ?
+      <button className={action+' w-full bg-teal-400 text-black'} onClick={openPlans}>{t('scenorama.firstShot',{fr:'Créer le premier plan',en:'Create first shot'})}</button>
+      : tool === 'approve' && direction ? <section className="space-y-3">
+      <strong>{direction.clips.length} {t('scenorama.shots',{fr:'plans',en:'shots'})}</strong>
+      <p>{!direction.complete?t('scenorama.missingCuts',{fr:'Il reste du texte sans plan dans ce segment.',en:'Some text in this segment still has no shot.'}):
+        (!segment.narration_url||segment.audio_stale)?t('scenorama.audio_first',{fr:'Assemblez d’abord l’audio final',en:'Build final audio first'}):
+        t('scenorama.ready',{fr:'Montage et audio prêts',en:'Edit and audio ready'})}</p>
+      <button className={action+' w-full bg-teal-400 text-black'} disabled={saving||!!busy}
+        onClick={!direction.complete?openPlans:(!segment.narration_url||segment.audio_stale)?()=>setTool('voice'):segment.status==='approved'?()=>change({status:'draft'}):approve}>
+        {!direction.complete?t('scenorama.continue',{fr:'Compléter les plans',en:'Complete shots'}):
+        (!segment.narration_url||segment.audio_stale)?t('scenorama.openAudio',{fr:'Ouvrir l’audio',en:'Open audio'}):
+        segment.status==='approved'?t('fotoplay.approve.unlock','Unlock segment'):t('fotoplay.approve.approve','Approve segment')}
+      </button></section> : tool === 'approve' && <>
       <section className="border border-white/10 p-3 text-sm">
         <h3 className="mb-2 font-bold">{t('scenorama.characters.counts', { fr: 'Apparitions encadrées dans l’épisode', en: 'Marked character appearances in this episode' })} · {[...faceCounts.values()].reduce((a,b) => a+b, 0)}</h3>
         {project.characters.map(c => <div key={c.id} className="flex justify-between"><span>{c.name}</span><strong>{faceCounts.get(c.id) || 0}</strong></div>)}
@@ -690,18 +749,19 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
       linked || {}, catalogGalleries, unavailable,
       sourceAsset(item, kind === 'character' ? translationSource?.characters : translationSource?.locations),
       linked && translationSource?.chapters?.[act.number - 1]?.segments?.[linked.number - 1])} />;
-  if (montageOpen) return <FotoPlayWebtoonPanel montage={{project,prepareInput:singleImageInput,chapter:active,segment,onSave,saving,t,
-    onClose:()=>{setMontageOpen(false);setTool('')},
-    masterEditor}} />;
+  const montage = <FotoPlayWebtoonPanel key={segment.id} montage={{project,prepareInput:singleImageInput,chapter:active,segment,
+    onSave:(next,options)=>onSave({...next,chapters:next.chapters.map(a=>a.id!==active.id?a:{...a,segments:a.segments.map(
+      s=>s.id!==segment.id?s:{...s,status:'draft'})})},options),saving,t,editorRef,
+    onClose:()=>{setMontageOpen(false);setTool('')},masterEditor}} />;
   if (platesOpen) return <ScenoramaPlates project={project} chapter={active} segment={segment}
     onSave={onSave} saving={saving} t={t} prepareInput={singleImageInput} onClose={()=>setPlatesOpen(false)}
     openMaster={id=>{setActiveChapterId(id);setSelectedPanel(0);setPlatesOpen(false);setMasterOpen(true)}} />;
   if (masterOpen) return masterEditor(active,segment,()=>setMasterOpen(false));
   if (writing) return <ScenoramaWriting project={project} setProject={setProject} chapter={active}
     onChapter={setActiveChapterId} saving={saving} onSave={onSave} t={t}
-    onClose={() => setWriting(false)} />;
+    onClose={(id) => {setWriting(false);if(id)setSelectedId(id);openPlans()}} />;
 
-  return <div className="mx-auto w-full max-w-[1900px] px-3 pb-6 lg:px-4">
+  return <div onClickCapture={protectWork} className="mx-auto w-full max-w-[1900px] px-3 pb-6 lg:px-4">
     <header className="mb-3 flex items-center gap-3 border-b border-black/10 bg-white px-2 py-2 text-black"><button onClick={onBack} className="flex h-10 w-10 items-center justify-center bg-black text-white"><ArrowLeft size={18} /></button><div className="min-w-0 flex-1"><p className="text-[10px] font-black uppercase tracking-[.16em] text-black/45" >{'SCENORAMA'}</p><h2 className="truncate text-lg font-black">{project.title} · {t('scenorama.act', { en: 'Act', fr: 'Acte' })} {active.number} · Segment {segment.number}</h2></div><button onClick={onEditSetup} className="border border-black/15 px-3 py-2 text-xs font-black" >{t('fotoplay.editor.story_cast', 'Story / cast')}</button><button onClick={onClassic} title={t('fotoplay.editor.project', 'Project')} className="flex items-center gap-2 border border-black/15 px-3 py-2 text-xs font-black"><Settings2 size={15} /> {t('fotoplay.editor.project', 'Project')}</button><button onClick={() => onSave(project)} disabled={saving} className="flex items-center gap-2 bg-black px-3 py-2 text-xs font-black text-white">{saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} {t('fotoplay.editor.save', 'Save')}</button></header>
     <div className="mb-3 flex gap-2 overflow-x-auto bg-black/5 p-2" data-scenorama-acts>
       <button type="button" disabled={Boolean(busy) || saving || publishing}
@@ -709,31 +769,32 @@ function ComicPageWorkspace({ user, project, translationSource, setProject, acti
         className="flex shrink-0 items-center gap-2 bg-[#23c7be] px-4 py-2 text-sm font-black text-black disabled:opacity-50">
         <Type size={16} />{t('scenorama.writing.open', { fr: 'Écriture', en: 'Writing' })}
       </button>
-      <button type="button" disabled={Boolean(busy) || saving || publishing} onClick={()=>setMontageOpen(true)}
+      <button type="button" disabled={Boolean(busy) || saving || publishing} onClick={openPlans} aria-pressed={montageOpen}
         className="flex shrink-0 items-center gap-2 bg-black px-4 py-2 text-sm font-black text-white disabled:opacity-50">
-        <Film size={16} />{t('scenorama.direct.open',{fr:'Réalisation',en:'Directing'})}
+        <Film size={16} />{t('scenorama.plans',{fr:'Plans du segment',en:'Segment shots'})}
       </button>
       <select className="shrink-0 bg-white px-2 text-sm font-bold text-black" value=""
         aria-label={t('scenorama.direct.tools',{fr:'Outils avancés',en:'Advanced tools'})}
         disabled={Boolean(busy) || saving || publishing}
-        onChange={e=>e.target.value==='master'?setMasterOpen(true):setPlatesOpen(true)}>
+        onChange={e=>{if(!editorRef.current?.blocked())e.target.value==='master'?setMasterOpen(true):setPlatesOpen(true)}}>
         <option value="" disabled>{t('scenorama.direct.tools',{fr:'Outils avancés',en:'Advanced tools'})}</option>
-        <option value="master">MASTER</option><option value="plates">PLATES</option>
+        <option value="master">{t('scenorama.sceneImg',{fr:'Images de scène',en:'Scene images'})}</option><option value="plates">{t('scenorama.variants',{fr:'Variantes',en:'Variations'})}</option>
       </select>
       {project.chapters.map(act => <button key={act.id} type="button"
         aria-pressed={act.id === activeChapterId} disabled={Boolean(busy) || saving || publishing}
-        onClick={() => { setActiveChapterId(act.id); setSelectedPanel(0); setNotice(''); }}
+        onClick={() => { setActiveChapterId(act.id); setSelectedId('');setSelectedPanel(0); setNotice(''); }}
         className={`flex shrink-0 items-center gap-2 border px-3 py-2 text-xs font-black disabled:opacity-50 ${act.id === activeChapterId ? 'border-black bg-black text-white' : 'border-black/10 bg-white text-black'}`}>
         {t('scenorama.act', { en: 'Act', fr: 'Acte' })} {act.number}
-        <span className="text-[10px] opacity-75">{act.segments.filter(item => item.status === 'approved').length}/9</span>
+        <span className="text-[10px] opacity-75">{act.segments.filter(item => readyForOutput(project,item)).length}/9</span>
       </button>)}
     </div>
-    <div className="mb-3 grid grid-cols-9 gap-1 bg-[#111418] p-2">{active.segments.map((item, index) => <button key={item.id} disabled={index > currentIndex} onClick={() => setSelectedId(item.id)} className={`h-8 border text-xs font-black ${item.status === 'approved' ? 'border-emerald-400 bg-emerald-400 text-black' : item.id === segment.id ? 'border-[#23c7be] bg-[#23c7be] text-black' : index > currentIndex ? 'border-white/5 text-white/20' : 'border-white/15 text-white/70'}`}><span className="inline-flex items-center justify-center gap-1.5">{item.number ?? index + 1}{item.status === 'approved' && <Check size={13} />}</span></button>)}</div>
+    <div className="mb-3 grid grid-cols-9 gap-1 bg-[#111418] p-2">{active.segments.map((item, index) => <button key={item.id} disabled={saving||!!busy} aria-current={item.id===segment.id?'step':undefined} style={item.id===segment.id?{outline:'2px solid white'}:undefined} onClick={() => {setSelectedId(item.id);if(directedAct||montageOpen)openPlans()}} className={`h-8 border text-xs font-black ${readyForOutput(project,item) ? 'border-emerald-400 bg-emerald-400 text-black' : item.id === segment.id ? 'border-[#23c7be] bg-[#23c7be] text-black' : 'border-white/15 text-white/70'}`}><span className="inline-flex items-center justify-center gap-1.5">{item.number ?? index + 1}{readyForOutput(project,item) && <Check size={13} />}</span></button>)}</div>
     {notice && <div className="mb-3 flex items-center justify-between border border-[#23c7be]/30 bg-[#102826] px-3 py-2 text-xs font-bold text-[#bffaf5]"><span>{notice}</span><button onClick={() => setNotice('')}><X size={14} /></button></div>}
     <div className="relative h-[calc(100vh-230px)] min-h-[520px] overflow-hidden border border-white/10 bg-[#0d1013] text-white">
       <div data-scenorama-stage className="grid h-full grid-cols-[minmax(0,1fr)_44px]">
-        <main className="flex min-w-0 flex-col items-center justify-center overflow-hidden p-4"><div className="mb-3 flex w-full max-w-[1100px] items-center justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-[.18em] text-[#23c7be]">{t('fotoplay.page.working', 'Working page')}</p><p className="text-xs text-white/45">{t('fotoplay.page.instruction', 'Click a frame, then choose a tool. The whole page stays visible while you work.')}</p></div><span className="border border-white/10 bg-[#16191d] px-2 py-1 text-[10px] font-black text-white/50">{active.image_aspect_ratio || '16:9'} · {panelCount} {t('fotoplay.page.frames', 'frames')}</span></div>{tool === 'webtoon' ? <WebtoonPageCamera panels={panels} ratio={active.image_aspect_ratio || '16:9'} selectedPanel={selectedPanel} onSelectPanel={setSelectedPanel} playback={webtoonPlayback} coverUrl={project.cover_image || ""} /> : <PageCanvas key={segment.id} panels={panels} ratio={active.image_aspect_ratio || '16:9'} selectedPanel={selectedPanel} onSelectPanel={(index) => { setSelectedPanel(index); if (!tool) setTool('panel'); }} t={t} />}</main>
-        <aside data-scenorama-tools aria-label={t('scenorama.tools', { en: 'Tools', fr: 'Outils' })} className="z-30 flex min-h-0 flex-col items-center gap-1 overflow-y-auto border-l border-white/10 bg-[#0b0d10] py-1">{tools.map((item) => <ToolButton key={item.key} tool={{ ...item, label: translateTool(item) }} active={tool === item.key} onClick={() => setToolOpen(item.key)} />)}</aside>
+        {montageOpen?<main key="shots" className="min-h-0 min-w-0 overflow-auto">{montage}</main>:
+        <main key="images" className="flex min-w-0 flex-col items-center justify-center overflow-hidden p-4"><div className="mb-3 flex w-full max-w-[1100px] items-center justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-[.18em] text-[#23c7be]">{t('fotoplay.page.working', 'Working page')}</p><p className="text-xs text-white/45">{t('fotoplay.page.instruction', 'Click a frame, then choose a tool. The whole page stays visible while you work.')}</p></div><span className="border border-white/10 bg-[#16191d] px-2 py-1 text-[10px] font-black text-white/50">{active.image_aspect_ratio || '16:9'} · {panelCount} {t('fotoplay.page.frames', 'frames')}</span></div>{tool === 'webtoon' ? <WebtoonPageCamera panels={panels} ratio={active.image_aspect_ratio || '16:9'} selectedPanel={selectedPanel} onSelectPanel={setSelectedPanel} playback={webtoonPlayback} coverUrl={project.cover_image || ""} /> : <PageCanvas key={segment.id} panels={panels} ratio={active.image_aspect_ratio || '16:9'} selectedPanel={selectedPanel} onSelectPanel={(index) => { setSelectedPanel(index); if (!tool) setTool('panel'); }} t={t} />}</main>}
+        <aside data-scenorama-tools aria-label={t('scenorama.tools', { en: 'Tools', fr: 'Outils' })} className="z-30 flex min-h-0 flex-col items-center gap-1 overflow-y-auto border-l border-white/10 bg-[#0b0d10] py-1">{tools.map((item) => <ToolButton key={item.key} tool={{ ...item, label: translateTool(item) }} active={tool === item.key || (montageOpen && item.key==='webtoon')} onClick={() => setToolOpen(item.key)} />)}</aside>
       </div>{drawer}
     </div>
     {showMasterVault && <VaultPickerModal userEmail={user?.email || ''} allowUpload onSelect={(url) => selectMaster(url, 'vault', 'Vault image')} onClose={() => setShowMasterVault(false)} />}

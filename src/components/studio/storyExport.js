@@ -1,3 +1,4 @@
+import { publishedDirection, readyForOutput, drawDirection } from './scenoramaPlayback.js';
 const MP4_TYPES = [
   'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
   'video/mp4;codecs=avc1,mp4a.40.2',
@@ -48,7 +49,7 @@ function download(blob, filename) {
   const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-export const completedExportChapters = (project) => project.chapters.filter((chapter) => chapter.segments.length === 9 && chapter.segments.every((segment) => segment.status === 'approved' && segment.image_url && segment.narration_url));
+export const completedExportChapters = (project) => project.chapters.filter((chapter) => chapter.segments.length === 9 && chapter.segments.every((segment) => readyForOutput(project,segment)));
 export const supportedMp4Type = () => typeof MediaRecorder !== 'undefined' && MP4_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
 
 export async function exportSlideshowZip(project, chapters, onProgress = () => {}) {
@@ -56,6 +57,28 @@ export async function exportSlideshowZip(project, chapters, onProgress = () => {
   const entries = []; const manifest = { title: project.title, exported_at: new Date().toISOString(), chapters: [] };
   for (let index = 0; index < slides.length; index += 1) {
     const { chapter, segment } = slides[index]; const number = String(index + 1).padStart(3, '0'); onProgress(`Preparing slide ${index + 1} of ${slides.length}`, index / slides.length);
+    const direction=publishedDirection(project,segment);
+    if(direction){
+      const audio=await fetchBytes(segment.narration_url,'audio '+number);
+      const audioName='audio/'+number+'.'+extension(audio.type,segment.narration_url,'mp3');
+      entries.push({name:audioName,data:audio.bytes});
+      const shots=[];
+      const canvas=document.createElement('canvas');
+      canvas.width=1920; canvas.height=1080;
+      for(const [i,clip] of direction.clips.entries()){
+        const bitmap=await loadBitmap(clip.url,i);
+        const path='slides/'+number+'-'+String(i+1).padStart(3,'0')+'.jpg';
+        const single={...clip,edit:{...clip.edit,transition:'cut',fade_out:false}};
+        drawDirection(canvas.getContext('2d'),{clips:[single]},new Map([[clip.url,bitmap]]),clip.start);
+        bitmap.close();
+        const jpeg=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.95));
+        entries.push({name:path,data:new Uint8Array(await jpeg.arrayBuffer())});
+        shots.push({image:path,start:clip.start,end:clip.end,...clip.edit});
+      }
+      manifest.chapters.push({chapter_number:chapter.number,chapter_title:chapter.title,segment_number:segment.number,
+        audio:audioName,image:shots[0].image,shots,narration:segment.narration_text||''});
+      continue;
+    }
     const [image, audio] = await Promise.all([fetchBytes(segment.image_url, `slide ${index + 1}`), fetchBytes(segment.narration_url, `audio ${index + 1}`)]);
     const imageName = `slides/${number}-chapter-${chapter.number}-segment-${segment.number}.${extension(image.type, segment.image_url, 'png')}`;
     const audioName = `audio/${number}-chapter-${chapter.number}-segment-${segment.number}.${extension(audio.type, segment.narration_url, 'mp3')}`;
@@ -98,27 +121,32 @@ export async function exportAnimatedVideo(project, chapters, onProgress = () => 
   const scenes = chapters.flatMap((chapter) => chapter.segments.map((segment) => ({ chapter, segment })));
   const AudioContextClass = window.AudioContext || window.webkitAudioContext; if (!AudioContextClass) throw new Error('Web Audio is unavailable in this browser.');
   const audioContext = new AudioContextClass(); await audioContext.resume(); onProgress('Loading images and narrations', 0.02);
-  const [bitmaps, audioBuffers] = await Promise.all([Promise.all(scenes.map(({ segment }, index) => loadBitmap(segment.image_url, index))), Promise.all(scenes.map(({ segment }, index) => decodeAudio(audioContext, segment.narration_url, index)))]);
-  const durations = audioBuffers.map((buffer) => Math.max(2, buffer.duration)); const starts = []; let totalDuration = 0; durations.forEach((duration) => { starts.push(totalDuration); totalDuration += duration; });
-  const { width, height } = canvasSize(chapters[0]?.image_aspect_ratio || '16:9'); const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height; const ctx = canvas.getContext('2d', { alpha: false });
+  const directions=scenes.map(({segment})=>publishedDirection(project,segment));
+  const urls=[...new Set(scenes.flatMap(({segment},i)=>directions[i]?.clips.map(c=>c.url)??[segment.image_url]))];
+  const [loaded, audioBuffers] = await Promise.all([Promise.all(urls.map(loadBitmap)), Promise.all(scenes.map(({ segment }, index) => decodeAudio(audioContext, segment.narration_url, index)))]);
+  const images=new Map(urls.map((url,i)=>[url,loaded[i]]));
+  const bitmaps=scenes.map(({segment})=>images.get(segment.image_url));
+  const durations = audioBuffers.map((buffer,i) => directions[i]?buffer.duration:Math.max(2, buffer.duration)); const starts = []; let totalDuration = 0; durations.forEach((duration) => { starts.push(totalDuration); totalDuration += duration; });
+  const { width, height } = canvasSize(directions.some(Boolean)?'16:9':chapters[0]?.image_aspect_ratio || '16:9'); const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height; const ctx = canvas.getContext('2d', { alpha: false });
   const destination = audioContext.createMediaStreamDestination(); const stream = canvas.captureStream(30); destination.stream.getAudioTracks().forEach((track) => stream.addTrack(track));
   const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 8000000, audioBitsPerSecond: 192000 }); const chunks = [];
   const stopped = new Promise((resolve, reject) => { recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); }; recorder.onerror = () => reject(recorder.error || new Error('Video recording failed')); recorder.onstop = resolve; });
-  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, width, height); drawAnimatedImage(ctx, bitmaps[0], width, height, 0, 0); recorder.start(1000);
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, width, height); if(directions[0]) drawDirection(ctx,directions[0],images,0); else drawAnimatedImage(ctx, bitmaps[0], width, height, 0, 0); recorder.start(1000);
   const lead = 0.15; const audioStart = audioContext.currentTime + lead; const sources = audioBuffers.map((buffer, index) => { const source = audioContext.createBufferSource(); source.buffer = buffer; source.connect(destination); source.start(audioStart + starts[index]); return source; });
   const wallStart = performance.now() + lead * 1000; const transition = 0.65;
   let lastReportedPercent = -1;
   await new Promise((resolve) => {
     const frame = (now) => {
-      const elapsed = Math.max(0, (now - wallStart) / 1000); let sceneIndex = starts.findLastIndex((start) => start <= elapsed); if (sceneIndex < 0) sceneIndex = 0; sceneIndex = Math.min(sceneIndex, scenes.length - 1);
+      const elapsed = Math.max(0, audioContext.currentTime - audioStart); let sceneIndex = starts.findLastIndex((start) => start <= elapsed); if (sceneIndex < 0) sceneIndex = 0; sceneIndex = Math.min(sceneIndex, scenes.length - 1);
       const local = Math.max(0, elapsed - starts[sceneIndex]); const progress = Math.min(1, local / durations[sceneIndex]); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, width, height);
-      if (sceneIndex > 0 && local < transition) { const fade = local / transition; drawAnimatedImage(ctx, bitmaps[sceneIndex - 1], width, height, 1, sceneIndex - 1, 1 - fade); drawAnimatedImage(ctx, bitmaps[sceneIndex], width, height, progress, sceneIndex, fade); }
+      if(directions[sceneIndex]) drawDirection(ctx,directions[sceneIndex],images,local);
+      else if (sceneIndex > 0 && !directions[sceneIndex-1] && local < transition) { const fade = local / transition; drawAnimatedImage(ctx, bitmaps[sceneIndex - 1], width, height, 1, sceneIndex - 1, 1 - fade); drawAnimatedImage(ctx, bitmaps[sceneIndex], width, height, progress, sceneIndex, fade); }
       else drawAnimatedImage(ctx, bitmaps[sceneIndex], width, height, progress, sceneIndex);
       const percent = Math.min(100, Math.round(elapsed / totalDuration * 100)); if (percent !== lastReportedPercent) { lastReportedPercent = percent; onProgress(`Rendering video · ${percent}%`, Math.min(0.99, elapsed / totalDuration)); }
       if (elapsed >= totalDuration) resolve(); else requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
   });
-  recorder.stop(); await stopped; sources.forEach((source) => { try { source.stop(); } catch { /* already ended */ } }); stream.getTracks().forEach((track) => track.stop()); bitmaps.forEach((bitmap) => bitmap.close()); await audioContext.close();
+  recorder.stop(); await stopped; sources.forEach((source) => { try { source.stop(); } catch { /* already ended */ } }); stream.getTracks().forEach((track) => track.stop()); loaded.forEach((bitmap) => bitmap.close()); await audioContext.close();
   download(new Blob(chunks, { type: mimeType }), `${slug(project.title)}-animated.mp4`); onProgress('Animated MP4 downloaded', 1);
 }

@@ -1,3 +1,4 @@
+import {writtenLines} from './scenoramaPlayback.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, PenLine, Save } from 'lucide-react';
 
@@ -34,6 +35,7 @@ function Reading({ text, cast, dialogue }) {
 
 export default function ScenoramaWriting({ project, setProject, chapter, onChapter, onClose, saving, onSave, t }) {
   const label = (key, fr, en) => t('scenorama.writing.' + key, { fr, en });
+  const [target,setTarget]=useState('');
   const [reading, setReading] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -83,6 +85,25 @@ export default function ScenoramaWriting({ project, setProject, chapter, onChapt
     } catch {
       setFeedback(label('failed', 'Échec de l’enregistrement. Réessayez.', 'Save failed. Please retry.'));
     } finally { pending.current = false; }
+  }
+
+  const emptySegments=chapter.segments.filter(s=>!s.text_boxes?.length && !s.narration_text?.trim() && !s.narration_url);
+  const destination=emptySegments.find(s=>s.id===target)??emptySegments[0];
+  async function sendSelection(){
+    if(pending.current||saving||!destination)return;
+    const el=input.current;
+    const lines=writtenLines(el.value.slice(el.selectionStart,el.selectionEnd),cast);
+    if(!lines.length)return setFeedback(label('selectPassage','Sélectionne un passage du scénario.','Select a passage in the script.'));
+    pending.current=true;
+    const next={...project,chapters:project.chapters.map(a=>a.id!==chapter.id?a:{...a,segments:a.segments.map(s=>s.id!==destination.id?s:{
+      ...s,text_boxes:lines,narration_text:lines.map(l=>l.text).join('\n'),status:'draft',audio_stale:true
+    })})};
+    try {
+      const result=await onSave(next,{silent:true});
+      if(!result?.chapters.find(a=>a.id===chapter.id)?.segments.find(s=>s.id===destination.id)?.text_boxes?.some(b=>b.id===lines[0].id))throw Error();
+      setDirty(false);onClose(destination.id);
+    }catch{setFeedback(label('failed','Échec de l’enregistrement. Réessayez.','Save failed. Please retry.'))}
+    finally{pending.current=false}
   }
 
   // Use the browser's editing history so inserted cues can be undone like typed text.
@@ -143,6 +164,14 @@ export default function ScenoramaWriting({ project, setProject, chapter, onChapt
               label('chapter', 'Chapitre', 'Chapter') + ' ' + item.number : item.title}</span>
           </button>)}
         </nav>
+        {!reading && destination && <div className="my-3 space-y-2 border-y border-white/20 py-3">
+          <label className="block text-sm">{label('assign','Sélectionne le texte à ajouter au segment vide.','Select text to add to an empty segment.')}
+            <select className="mt-1 w-full bg-black p-2" value={destination.id} onChange={e=>setTarget(e.target.value)}>
+              {emptySegments.map(s=><option key={s.id} value={s.id}>Segment {s.number}</option>)}
+            </select>
+          </label>
+          <button type="button" className={accent} disabled={saving} onClick={sendSelection}>{label('useSelection','Utiliser la sélection','Use selection')}</button>
+        </div>}
         {!reading && cast.length > 0 && <div>
           <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[#23c7be]">{label('cast', 'Dialogue · Distribution', 'Dialogue · Cast')}</p>
           <div className="flex gap-1 overflow-x-auto lg:flex-col">

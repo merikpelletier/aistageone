@@ -92,7 +92,7 @@ export default function ScenoramaLineShots({ value, styles, act, scene, project,
   const [selected, select] = useState(null);
   const [notice, say] = useState('');
   const lib = project.production_settings?.scenorama;
-  const saved = lib?.scenes.find(s=>s.id===scene?.id);
+  const saved = montage?.direct ? scene : lib?.scenes.find(s=>s.id===scene?.id);
   const rows = useMemo(()=>scriptRows(value,act.segments.filter(s=>saved?.segment_ids.includes(s.id) &&
     (!montage || montage.sid===s.id))),[value, act, saved, montage?.sid]);
   const catalog = [
@@ -121,13 +121,38 @@ export default function ScenoramaLineShots({ value, styles, act, scene, project,
   return <>
     <p className="mb-3 text-sm text-white/75">{linked ?
       L('click','Clique sur une réplique ou sélectionne un passage pour choisir un plan.','Click a line or select a passage to choose a shot.') :
-      !master ? L('needMaster','Enregistre un MASTER pour associer des plans.','Save a master to link shots.') :
+      !master ? L('chooseImage','Choisis une image de scène pour commencer.','Choose a scene image to start.') :
       L('needLines','Aucune réplique ou narration associée à ce texte dans le segment.','No linked dialogue or narration for this text in the segment.')}</p>
     {notice && <p role="status" className={tag}>{notice}</p>}
     {rows.map((row,i)=>{
       if (!row.value.trim()) return <div key={i} className="h-3"/>;
       if (!row.line || !master) return <p key={i} className={'whitespace-pre-wrap break-words '+styles[lineStyle(row.value)]}>{row.value}</p>;
       const linkedShots = editsFor(row).filter(e=>e.timing.line_id===row.line.id);
+      if(montage?.direct){
+        const words=wordsOf(row.value);
+        const ranges=[];
+        let cursor=0;
+        function add(first,last,shot){
+          if(last<=first || !words[first])return;
+          const text=row.value.slice(words[first].start,words[last-1].end);
+          const label=shot?L('shot','Plan','Shot')+' '+(montage.edits.indexOf(shot)+1):L('free','Sans plan','No shot');
+          ranges.push(<div key={first} className={'mb-3 border-l-2 pl-2 '+(shot?'border-teal-300 bg-teal-900/25':'border-white/30')}>
+            <button type="button" className={tag+' text-left underline'} onClick={()=>open(row,[first,last])}>
+              {label} · {shot?L('frame','Recadrer','Reframe'):L('create','Créer le plan','Create shot')}
+            </button>
+            <p className="cursor-text select-text whitespace-pre-wrap break-words" onClick={e=>{
+              const partial=readSelection(e.currentTarget);
+              open(row,partial?partial.map(n=>n+first):[first,last]);
+            }}>{text}</p>
+          </div>);
+        }
+        for(const shot of linkedShots){
+          const start=Math.round(shot.timing.from*words.length),end=Math.round(shot.timing.to*words.length);
+          add(cursor,start);add(start,end,shot);cursor=end;
+        }
+        add(cursor,words.length);
+        return <React.Fragment key={row.line.id}>{ranges}</React.Fragment>;
+      }
       return <div key={row.line.id} className={'mb-2 border-l-2 pl-2 hover:bg-teal-900/25 '+(montage?.lineId===row.line.id?'border-teal-300 bg-teal-900/50':'border-teal-400/50')}>
         <p className="cursor-text select-text whitespace-pre-wrap break-words" onClick={e=>open(row,readSelection(e.currentTarget))}>{row.value}</p>
         <button type="button" className={tag+' block py-1 text-left underline'} onClick={e=>open(row,readSelection(e.currentTarget.previousElementSibling))}>

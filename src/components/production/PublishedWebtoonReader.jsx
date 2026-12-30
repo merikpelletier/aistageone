@@ -1,3 +1,4 @@
+import { DirectedFrame } from '../studio/ScenoramaPlayback.jsx';
 import { webtoonVerticalFrame } from '../../lib/webtoonVerticalFraming.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pause, Play, Maximize2 } from 'lucide-react';
@@ -18,6 +19,7 @@ function FrameImage({ panel, camera = false }) {
 }
 function sequence(block) {
   const info = block.webtoon || {};
+  if(info.direction?.clips?.length) return {frames:[],steps:info.direction.clips.map((c,i)=>({frameIndex:i,caption:''}))};
   const frames = Array.isArray(info.frames) && info.frames.length
     ? info.frames : [{ id: block.id, image_url: info.source_image_url || block.reference_media?.[0] || block.media_url }];
   const boxes = Array.isArray(info.text_boxes) ? info.text_boxes.filter(b => typeof b.text === 'string' && b.text.trim()) : [];
@@ -70,6 +72,21 @@ export default function PublishedWebtoonReader({ blocks = [], coverUrl = '', onC
   const stepIndexRef = useRef(-1);
   const block = sorted[blockIndex];
   const config = block?.webtoon || {};
+  const direction = config.direction?.clips?.length ? config.direction : null;
+  const [clock,setClock]=useState(0);
+  useEffect(()=>{
+    setClock(0);
+  },[blockIndex]);
+  useEffect(()=>{
+    if (!direction || !playing) return;
+    let frame;
+    function tick(){
+      if(audio.current) setClock(audio.current.currentTime);
+      frame=requestAnimationFrame(tick);
+    }
+    tick();
+    return ()=>cancelAnimationFrame(frame);
+  },[direction,playing]);
   const { frames, steps } = useMemo(() => block ? sequence(block) : { frames: [], steps: [] }, [block]);
   const step = stepIndex >= 0 ? steps[stepIndex] : null;
   const stepCamera = config.stepCamera?.[stepIndex] || {};
@@ -83,11 +100,12 @@ export default function PublishedWebtoonReader({ blocks = [], coverUrl = '', onC
   // The saved narration is the master clock. Text-weighted cue positions are estimates
   // (the current production has no individual spoken-word timestamps).
   const audioCues = useMemo(() => {
+    if(direction) return direction.clips.map(c=>c.start/(audioDuration||direction.duration||1));
     const weights = steps.map(item => Math.max(1, item.caption?.trim().length || 1));
     const total = weights.reduce((sum, weight) => sum + weight, 0) || 1;
     let elapsed = 0;
     return weights.map(weight => { const start = elapsed / total; elapsed += weight; return start; });
-  }, [steps]);
+  }, [steps,direction,audioDuration]);
   const seekToStep = (next) => {
     const selected = clamp(next, 0, Math.max(0, steps.length - 1));
     stepIndexRef.current = selected;
@@ -120,6 +138,7 @@ export default function PublishedWebtoonReader({ blocks = [], coverUrl = '', onC
     if (!element || !steps.length || stepIndexRef.current < 0) return;
     const duration = element.duration;
     if (!Number.isFinite(duration) || duration <= 0) return;
+    if(direction) setClock(element.currentTime);
     const progress = Math.min(0.999999, Math.max(0, element.currentTime / duration));
     let next = 0;
     for (let i = 1; i < audioCues.length; i++) {
@@ -172,12 +191,12 @@ export default function PublishedWebtoonReader({ blocks = [], coverUrl = '', onC
       </div>}
       <div className="relative isolate w-[min(92vw,1000px,103dvh)] shrink-0 overflow-hidden bg-black shadow-2xl" style={{ aspectRatio: maskRatio }}>
         <div className="absolute inset-0 overflow-hidden">
-          <div className="absolute inset-0 transition-transform duration-700 ease-in-out" style={{ transform }}>
+          {direction ? <DirectedFrame track={direction} time={stepIndex<0?0:clock}/> : <div className="absolute inset-0 transition-transform duration-700 ease-in-out" style={{ transform }}>
             {step?.supportUrl ? <img src={step.supportUrl} alt="" className="h-full w-full object-contain" />
               : step ? <div className="absolute inset-0 overflow-hidden"><FrameImage camera panel={webtoonVerticalFrame(frames[step.frameIndex || 0], framePosition.y)} /></div> : <div className="absolute inset-0 grid grid-cols-1 gap-[4px] p-[4px]" style={{ gridTemplateColumns: 'repeat(' + count + ',minmax(0,1fr))' }}>
                 {frames.map((item,i) => <div key={item.id || i} className="min-h-0 min-w-0 overflow-hidden"><FrameImage panel={item}/></div>)}
               </div>}
-          </div>
+          </div>}
         </div>
       </div>
     </div>

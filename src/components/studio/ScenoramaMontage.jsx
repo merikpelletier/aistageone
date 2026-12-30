@@ -104,7 +104,7 @@ function same(a, b) {
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => same(a[k], b[k]));
 }
-export default function ScenoramaMontage({ project, chapter, segment, onClose, onSave, saving, t, prepareInput, masterEditor }) {
+export default function ScenoramaMontage({ project, chapter, segment, onClose, onSave, saving, t, prepareInput, masterEditor, editorRef }) {
   const L = (key, fr, en) => t('scenorama.montage.' + key, { fr, en });
   const lib = project.production_settings?.scenorama ?? newProduction();
   const [actId, setAct] = useState(chapter.id),
@@ -125,15 +125,16 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
   }, [measured, sid, segmentSource]);
   const scenes = lib.scenes.filter((s) => s.chapter_id === actId);
   const defaultScene = (id) => lib.scenes.find((s) => s.segment_ids.includes(id))?.id;
-  const [bank, choose] = useState(defaultScene(sid)),
+  const [bank, choose] = useState(()=>segmentEdits(lib,sid)[0]?.scene_id??defaultScene(sid)),
     scene = scenes.find((s) => s.id === bank) ?? scenes[0];
+  const workingScene=editorRef && scene ? {...scene,segment_ids:[sid],script_number:undefined} : scene;
   const [edits, setEdits] = useState(() => segmentEdits(lib, sid)),
     [dirty, change] = useState(false);
   const [time, seek] = useState(0),
     [playing, play] = useState(false),
     [notice, say] = useState('');
   const [solo, setSolo] = useState(null);
-  const [mode, setMode] = useState('append'),
+  const [mode, setMode] = useState(editorRef && orderedLines(segment).length?'select':'append'),
     [edge, setEdge] = useState('start'),
     [audioLength, setLength] = useState(0);
   const timeline = useRef();
@@ -182,13 +183,15 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     say('');
   }
   function direct({line}, range) {
-    if (!master || !canDiscard()) return;
+    if (!master || saving || !canDiscard()) return;
     const words = wordsOf(line.text);
     const [first,last] = range ?? [0,words.length];
     const linked = edits.filter(e => e.timing.line_id === line.id &&
       e.timing.from < last/words.length && e.timing.to > first/words.length);
     const previous = linked[0];
-    const asset = available.find(s => s.id === previous?.source_id) ?? master;
+    const priorScene=scenes.find(s=>s.id===previous?.scene_id);
+    if(priorScene)choose(priorScene.id);
+    const asset = (priorScene && sources.get(previous.source_id)) || master;
     frameSource(asset, {line,first,last, count:linked.length,
       text:line.text.slice(words[first].start,words[last-1].end)},
       asset.id === previous?.source_id ? framing(previous.camera.start) : undefined);
@@ -198,7 +201,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     try {
       const {line,first,last,point,count} = draft;
       if (count > 1 && !window.confirm(L('replaceRange','Remplacer les plans de ce passage ?', 'Replace shots in this passage?'))) return;
-      const {next,id} = assignLineShot({edits,segment:part,line,scene,source,master,first,last});
+      const {next,id} = assignLineShot({edits,segment:part,line,scene:workingScene,source,master,first,last});
       const target = next.find(e=>e.id===id);
       const existing = edits.find(e=>e.timing.line_id===line.id && e.timing.from===target.timing.from &&
         e.timing.to===target.timing.to && e.source_id===source.id && e.scene_id===scene.id);
@@ -466,14 +469,28 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
   const cut = L('cut', 'Coupe franche', 'Cut'),
     endLabel = L('end', 'Fin', 'End'),
     begin = L('start', 'Début', 'Start');
-  if (editingScene) return masterEditor(act,part,()=>{
+  React.useImperativeHandle(editorRef,()=>({saveChanges(){
+    if(!dirty || draft || editingScene || creating || saving)return false;
+    save();return true;
+  },blocked(){
+    if (editingScene) {window.alert(L('finishScene','Ferme l’image de scène avec Retour.','Close the scene image with Back.'));return true}
+    if (creating || saving || lock.current) return true;
+    if (draft || dirty) {
+      say(draft ? L('finishDraft','Valide ou annule le plan en cours.','Confirm or cancel the current shot.') :
+        L('saveChanges','Enregistre les changements du montage.','Save your edit changes.'));
+      return true;
+    }
+    stop();
+    return false;
+  }}));
+  if (editingScene) return <div data-scenorama-montage="">{masterEditor(act,part,()=>{
     choose(defaultScene(sid));
     setEdits(segmentEdits(lib,sid));
     change(false);
     seek(0);
     editScene(false);
-  });
-  const shotName = (id) => labels.get(id) + ' · ' + sources.get(id)?.title;
+  })}</div>;
+  const shotName = (id) => editorRef ? sources.get(id)?.title : labels.get(id) + ' · ' + sources.get(id)?.title;
   return (
     <section data-scenorama-montage="" className="mx-auto max-w-[1900px] bg-[#0d1013] p-3 text-white">
       {voice && (
@@ -496,6 +513,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
       )}
       <fieldset className="min-w-0" disabled={saving || creating}>
         <div className="flex flex-wrap items-center gap-2 border-b border-white/15 pb-2">
+          {editorRef ? <button className={button} type="button" onClick={()=>{if(leave())onClose()}}>{L('images','Images du segment','Segment images')}</button> : <>
           <button className={button} type="button" onClick={() => leave() && onClose()}>
             <ArrowLeft size={16} />
             {L('back', 'Retour', 'Back')}
@@ -533,13 +551,15 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
               </option>
             ))}
           </select>
+          </>}
           {masterEditor && scenes.length>0 && <button className={button} type="button"
             onClick={()=>{if(leave()){setPending(false);setDraft(null);editScene(true)}}}>
             {L('sceneImage','Image de scène','Scene image')}
           </button>}
-          <button className={accent + ' ml-auto'} type="button" disabled={!dirty} onClick={()=>save()}>
+          {editorRef && <strong className="text-sm text-teal-200">{edits.length} {L('shots','plans','shots')}</strong>}
+          <button className={accent + ' ml-auto'} type="button" disabled={!dirty || !!draft} onClick={()=>save()}>
             <Save size={16} />
-            {L('save', 'Enregistrer', 'Save')}
+            {L('saveEdit', 'Enregistrer le montage', 'Save edit')}
           </button>
         </div>
         <div role="status" className="text-xs text-teal-100 py-1">
@@ -557,7 +577,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
         <ScenoramaScript montage={{sid, edits, direct, lineId:draft?.line.id ?? edit?.timing.line_id, apply: (next, id) => {
           const start = track(next, part, takes).find(c => c.edit.id === id)?.start;
           update(next, start ?? 0);
-        }}} act={act} scene={scene?.segment_ids.includes(sid) || bank ? scene : null} segment={part} project={project} t={t}>
+        }}} act={act} scene={editorRef ? workingScene : scene?.segment_ids.includes(sid) || bank ? scene : null} segment={part} project={project} t={t}>
         {!scenes.length && !clip ? (
           <div className="py-16 text-center">
             <p className="mb-4">
@@ -645,6 +665,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                     value={mode}
                     onChange={(e) => setMode(e.target.value)}
                   >
+                    {editorRef && lines.length>0 && <option value="select">{L('fromText','Choisir dans le texte','Select in script')}</option>}
                     <option value="append">{L('append', 'Ajouter à la fin', 'Append')}</option>
                     <option value="split">{L('split', 'Couper au curseur', 'Cut at playhead')}</option>
                     <option value="replace">{L('replace', 'Remplacer le plan', 'Replace shot')}</option>
@@ -659,7 +680,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                       title={shotName(s.id)}
                       aria-pressed={source?.id===s.id}
                       style={source?.id===s.id ? {borderColor:'#23c7be'} : undefined}
-                      onClick={() => {if(!draft) insert(s); else if(source.id!==s.id && canDiscard()) frameSource(s)}}
+                      onClick={() => {if(!draft && mode==='select') say(L('selectText','Sélectionne le passage à gauche, puis choisis son image.','Select a passage on the left, then choose its image.')); else if(!draft) insert(s); else if(source.id!==s.id && canDiscard()) frameSource(s)}}
                     >
                       <img className="aspect-video w-full object-cover" src={s.image_url} loading="lazy" alt="" />
                       <span className="block truncate p-1 text-xs">{shotName(s.id)}</span>
@@ -680,7 +701,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                       inline={{scene,master:source,image,crop:frameBox(ratio,draft.point),busy,pending:setPending,usePlate:plate=>frameSource(plate)}}/>
                     : <p>{source.title}</p>}
                 </> : <>
-                {scene && !scene.segment_ids.includes(sid) && scene.segment_ids.length>0 &&
+                {!editorRef && scene && !scene.segment_ids.includes(sid) && scene.segment_ids.length>0 &&
                   <button className={button} type="button" onClick={()=>{
                     const linked=act.segments.find(s=>scene.segment_ids.includes(s.id));
                     if(linked) select(act,linked,scene.id);
@@ -716,7 +737,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                           onClick={fn}
                           disabled={
                             disabled ||
-                            !!edit.timing.line_id ||
+                            (Icon!==Trash2 && !!edit.timing.line_id) ||
                             (Icon === ChevronLeft && !!clips[index - 1]?.edit.timing.line_id) ||
                             (Icon === ChevronRight && !!clips[index + 1]?.edit.timing.line_id)
                           }
@@ -850,14 +871,14 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                         className="flex min-w-0 shrink-0 items-center gap-1 overflow-hidden border border-white/20 bg-[#263139] text-xs aria-pressed:border-[#23c7be] aria-pressed:bg-[#144341]"
                         style={{ position: 'absolute', left: pct(start / duration), width: pct(d / duration) }}
                       >
-                        <img
-                          className="h-full w-1/3 object-cover"
-                          alt=""
-                          src={sources.get(e.source_id)?.image_url}
-                          loading="lazy"
-                        />
+                        <span className="aspect-video max-h-full w-1/3 overflow-hidden">
+                          <img className="h-full w-full object-cover" src={sources.get(e.source_id)?.image_url} alt=""
+                            style={{objectPosition:framing(e.camera.start).x+'% '+framing(e.camera.start).y+'%',
+                              transformOrigin:framing(e.camera.start).x+'% '+framing(e.camera.start).y+'%',
+                              transform:'scale('+framing(e.camera.start).zoom+')'}}/>
+                        </span>
                         <span className="truncate">
-                          {labels.get(e.source_id)}
+                          {L('shotLabel','Plan','Shot')} {i+1}
                           <br />
                           {timeText(d)}
                         </span>

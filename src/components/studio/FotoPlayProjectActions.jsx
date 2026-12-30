@@ -1,3 +1,5 @@
+import { directionFor, hasDirectedShots } from './scenoramaPlayback.js';
+import { DirectionPreview, DirectedFrame } from './ScenoramaPlayback.jsx';
 import { useStudioTranslation } from '@/lib/useStudioTranslation';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -10,21 +12,23 @@ import { completedExportChapters, exportAnimatedVideo, exportSlideshowZip, suppo
 const input = 'w-full border border-white/15 bg-[#20242a] px-3 py-2.5 text-sm font-semibold text-white placeholder:text-white/35 focus:border-[#23c7be] focus:outline-none';
 const action = 'inline-flex items-center justify-center gap-2 border border-white/10 px-3 py-2.5 text-xs font-black disabled:cursor-not-allowed disabled:opacity-35';
 
-export function FotoPlayPreviewModal({ project, activeChapterId, onClose }) {
+export function FotoPlayPreviewModal({ project, activeChapterId, initialIndex=0, onClose }) {
   const t = useStudioTranslation();
   const chapters = project.chapters || [];
   const initial = chapters.find((chapter) => chapter.id === activeChapterId) || chapters[0];
   const [chapterId, setChapterId] = useState(initial?.id || '');
   const chapter = chapters.find((item) => item.id === chapterId) || initial;
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(initialIndex);
   const segment = chapter?.segments?.[Math.min(index, Math.max(0, (chapter?.segments?.length || 1) - 1))];
+  const direction = segment && directionFor(project,segment);
+  const directed=hasDirectedShots(project,chapter);
   return <div className="fixed inset-0 z-[220] flex items-center justify-center bg-black/90 p-4 text-white">
     <div className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden border border-white/15 bg-[#111418] shadow-2xl">
       <div className="flex items-center gap-3 border-b border-white/10 p-4"><Eye size={18} className="text-[#23c7be]" /><div className="min-w-0 flex-1"><p className="text-[10px] font-black uppercase tracking-[.16em] text-[#23c7be]">{t('scenorama.preview', { en: 'SCENORAMA preview', fr: 'Aperçu SCENORAMA' })}</p><h3 className="truncate text-lg font-black">{project.title}</h3></div><button onClick={onClose} className="p-2 text-white/70"><X /></button></div>
       <div className="flex flex-wrap gap-2 border-b border-white/10 p-3">{chapters.map((item) => <button key={item.id} onClick={() => { setChapterId(item.id); setIndex(0); }} className={`border px-3 py-2 text-xs font-black ${item.id === chapter?.id ? 'border-[#23c7be] bg-[#23c7be] text-black' : 'border-white/10 bg-white/5'}`}>{t('scenorama.act', { en: 'Act', fr: 'Acte' })} {item.number}</button>)}</div>
       <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[1fr_280px]">
-        <div className="flex min-h-[420px] items-center justify-center bg-black p-4">{segment?.image_url ? <img src={segment.image_url} alt="" className="max-h-[72vh] max-w-full object-contain" /> : <div className="text-sm font-bold text-white/35">This segment has no final page yet.</div>}</div>
-        <div className="space-y-3"><div><p className="text-xs font-black text-[#23c7be]">Segment {segment?.number || index + 1}</p><p className="mt-1 text-sm font-semibold text-white/75">{segment?.summary || 'No summary'}</p></div>{segment?.narration_url && <audio controls src={segment.narration_url} className="w-full" />}<div className="grid grid-cols-3 gap-2">{(chapter?.segments || []).map((item, itemIndex) => <button key={item.id} onClick={() => setIndex(itemIndex)} className={`aspect-square overflow-hidden border ${itemIndex === index ? 'border-[#23c7be]' : 'border-white/10'}`}>{item.image_url ? <img src={item.image_url} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center text-xs font-black text-white/30">{item.number}</span>}</button>)}</div></div>
+        <div className="flex min-h-[420px] items-center justify-center bg-black p-4">{direction ? <DirectionPreview key={segment.id} track={direction} url={segment.audio_stale?null:segment.narration_url}/> : !directed && segment?.image_url ? <img src={segment.image_url} alt="" className="max-h-[72vh] max-w-full object-contain" /> : <div className="text-sm font-bold text-white/35">{t('scenorama.noShot',{fr:'Aucun plan dans ce segment',en:'No shot in this segment'})}</div>}</div>
+        <div className="space-y-3"><div><p className="text-xs font-black text-[#23c7be]">Segment {segment?.number || index + 1}</p><p className="mt-1 text-sm font-semibold text-white/75">{segment?.summary || 'No summary'}</p></div>{!direction && segment?.narration_url && <audio controls src={segment.narration_url} className="w-full" />}<div className="grid grid-cols-3 gap-2">{(chapter?.segments || []).map((item, itemIndex) => <button key={item.id} onClick={() => setIndex(itemIndex)} className={`aspect-square overflow-hidden border ${itemIndex === index ? 'border-[#23c7be]' : 'border-white/10'}`}>{directionFor(project,item) ? <DirectedFrame track={directionFor(project,item)} time={0}/> : !directed && item.image_url ? <img src={item.image_url} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center text-xs font-black text-white/30">{item.number}</span>}</button>)}</div></div>
       </div>
     </div>
   </div>;
@@ -66,7 +70,7 @@ export function FotoPlayPublishModal({ user, project, publishing, onClose, onPub
     window.addEventListener('resize', update);
     return () => { observer?.disconnect(); window.removeEventListener('resize', update); };
   }, []);
-  const readyChapters = useMemo(() => (project.chapters || []).filter((chapter) => chapter.segments?.length === 9 && chapter.segments.every((segment) => segment.status === 'approved' && segment.image_url && segment.narration_url)), [project.chapters]);
+  const readyChapters = useMemo(()=>completedExportChapters(project),[project]);
   const [selectedIds, setSelectedIds] = useState(() => readyChapters.map((chapter) => chapter.id));
   const [title, setTitle] = useState(project.title || '');
   const [description, setDescription] = useState(project.story_description || '');

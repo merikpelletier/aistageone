@@ -189,7 +189,7 @@ const fotoPlayPageWorkspace = {
 
     next = next.replace(
       '{showMasterVault && <VaultPickerModal',
-      '{showPreview && <FotoPlayPreviewModal project={project} activeChapterId={activeChapterId} onClose={() => setShowPreview(false)} />}\n    {showExport && <FotoPlayExportModal project={project} activeChapterId={activeChapterId} onClose={() => setShowExport(false)} />}\n    {showPublish && <FotoPlayPublishModal user={user} project={project} publishing={publishing} onClose={() => setShowPublish(false)} onPublish={publishProject} />}\n    {showMasterVault && <VaultPickerModal'
+      '{showPreview && <FotoPlayPreviewModal project={project} activeChapterId={activeChapterId} initialIndex={selectedIndex} onClose={() => setShowPreview(false)} />}\n    {showExport && <FotoPlayExportModal project={project} activeChapterId={activeChapterId} onClose={() => setShowExport(false)} />}\n    {showPublish && <FotoPlayPublishModal user={user} project={project} publishing={publishing} onClose={() => setShowPublish(false)} onPublish={publishProject} />}\n    {showMasterVault && <VaultPickerModal'
     )
 
     return next === code ? null : { code: next, map: null }

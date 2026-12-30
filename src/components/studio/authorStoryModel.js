@@ -1,3 +1,4 @@
+import { publishedDirection, directionFor } from './scenoramaPlayback.js';
 import { newProduction } from './scenoramaProduction.js';
 export { VOICE_NAMES as AUTHOR_VOICES } from '../../lib/voiceCatalog.js';
 
@@ -163,10 +164,12 @@ export function prepareScenoramaPublication(project, chapterIds) {
     ...project,
     chapters: project.chapters.map(act => !selected.has(act.id) ? act : {
       ...act,
-      segments: act.segments.map(segment => ({
-        ...segment,
-        webtoon: { ...segment.webtoon, format: 'scenorama' },
-      })),
+      segments: act.segments.map(segment => {
+        const { direction: previous, ...settings } = segment.webtoon || {};
+        const direction = publishedDirection(project,segment);
+        if (!direction && directionFor(project,segment)) throw new Error('Incomplete montage');
+        return { ...segment, webtoon: { ...settings, format:'scenorama', ...(direction ? {direction} : {}) } };
+      }),
     }),
   };
 }
