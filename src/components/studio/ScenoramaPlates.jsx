@@ -194,9 +194,8 @@ export default function ScenoramaPlates({
   }
   const edit = (change) => {
     setDraft(prev=>({...prev,...change}));
-    if(inline && ('expression' in change || 'character_ids' in change)){
-      const {character_ids:ids,expression:text}={...draft,...change};
-      inline.frame({direction:{ids,text:text||''}});
+    if(inline && 'character_ids' in change && !draft.expression){
+      inline.frame({direction:{ids:change.character_ids,text:''}});
     }
   };
   function selectShot(shot){
@@ -417,25 +416,21 @@ export default function ScenoramaPlates({
                       </button>
                     ))}
                   </div>
-                  {['title', 'expression', 'action_text'].map((key, i) => (
+                  {[
+                    ['title', L('name', 'Nom du plan', 'Shot name')],
+                    ['action_text', L('actionText', 'Action ou indication de jeu', 'Action or direction')],
+                  ].map(([key, label]) => (
                     <label key={key} className="block text-xs text-teal-200">
-                      {
-                        [
-                          L('name', 'Nom du plan', 'Shot name'),
-                          'Expression',
-                          L('actionText', 'Action ou indication de jeu', 'Action or direction'),
-                        ][i]
-                      }
+                      {label}
                       <input
                         className={field}
-                        maxLength={i === 2 ? 2000 : 250}
+                        maxLength={key === 'action_text' ? 2000 : 250}
                         value={draft[key] ?? ''}
                         onChange={(e) => edit({ [key]: e.target.value })}
                       />
                     </label>
                   ))}
                   <div className="flex flex-wrap gap-1">
-                    {inline && draft.expression && <p className="text-xs text-teal-100">{L('compareFace','Valide le plan puis ouvre Expressions pour comparer.','Confirm the shot, then open Expressions to compare.')}</p>}
                     {available.map((r) => (
                       <button
                         key={r.url}
