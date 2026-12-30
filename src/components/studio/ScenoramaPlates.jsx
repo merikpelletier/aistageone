@@ -1,3 +1,5 @@
+import ScenoramaAngle from './ScenoramaAngle.jsx';
+import {linkKey,sameView} from './scenoramaSetViews.js';
 import { centeredZoom, frameBox, shotZoom } from './scenoramaFrame.js';
 import { createPortal } from 'react-dom';
 import ScenoramaScript from './ScenoramaScript.jsx';
@@ -254,14 +256,14 @@ export default function ScenoramaPlates({
       lock.current = false;
     }
   }
-  async function produce(ai) {
-    const canvas = cropCanvas(image.current, draft.crop, !ai);
+  async function produce(ai, request=input) {
+    const canvas = request.fields.set_view ? null : cropCanvas(image.current, draft.crop, !ai);
     let result;
     if (ai) {
-      const refs = input.references.map((r) =>
+      const refs = request.references.map((r) =>
         r.url === 'selection' ? { ...r, url: canvas.toDataURL('image/jpeg', 0.93) } : r,
       );
-      result = await base44.integrations.Core.GenerateImage(await prepareInput(input.prompt, refs, '1:1', t));
+      result = await base44.integrations.Core.GenerateImage(await prepareInput(request.prompt, refs, '1:1', t));
     } else {
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error(L('badCrop', 'Découpe impossible', 'Crop failed'));
@@ -273,9 +275,9 @@ export default function ScenoramaPlates({
     if (!result?.file_url) throw new Error(L('missing', 'Image manquante', 'Missing image'));
     inline?.pending(true);
     show({
-      ...input.fields,
+      ...request.fields,
       source: ai ? 'generated' : 'crop',
-      source_prompt: ai ? input.prompt : '',
+      source_prompt: ai ? request.prompt : '',
       image_url: result.file_url,
     });
     unmask(false);
@@ -286,7 +288,9 @@ export default function ScenoramaPlates({
     const saved = (await onSave(result.next, { silent: true }))?.production_settings?.scenorama;
     if (
       !saved?.scenes.some((s) => s.id === scene.id && s.plate_ids.includes(result.plate.id)) ||
-      !saved.plates.some((p) => p.id === result.plate.id && p.image_url === view.image_url)
+      !saved.plates.some((p) => p.id === result.plate.id && p.image_url === view.image_url &&
+        (!view.set_view || sameView(p.set_view,view.set_view))) ||
+      (inline && view.set_view && !saved.scenes.some(s=>s.id===scene.id && s.set_links?.[linkKey(master)]===view.set_view.id))
     )
       throw new Error(failed);
     if (inline) return inline.usePlate(result.plate);
@@ -303,6 +307,14 @@ export default function ScenoramaPlates({
   ));
   const editor = (
             <aside className="min-w-0 space-y-3 bg-[#14181c] p-3 lg:max-h-[72vh] lg:overflow-y-auto">
+              {inline && !view && <button type="button" className={btn+' w-full'} aria-pressed={!!inline.choosingAngle}
+                onClick={()=>{say('');inline.frame({choosingAngle:!inline.choosingAngle})}}>
+                {inline.choosingAngle ? L('returnCrop','Retour au cadrage','Back to framing') :
+                  L('switchAngle','Changer d’angle · Contrechamp','Change angle · Reverse')}
+              </button>}
+              {inline?.choosingAngle && <div hidden={!!view}>
+                <ScenoramaAngle {...{project,master,inline,L,t,Price,produce,task,field}}/>
+              </div>}
               {view ? (
                 <>
                   {inline && <>
@@ -312,7 +324,7 @@ export default function ScenoramaPlates({
                     <button type="button" className={btn} onClick={()=>{if(leave()){inline.pending(false);show(null);loaded(null)}}}>{L('discardDraft','Abandonner la variante','Discard variation')}</button>
                   </>}
                   <b className="block text-teal-200">
-                    {shotName(view.shot)} · M{lib.masters.findIndex((m) => m.id === view.master_id) + 1}
+                    {view.set_view && view.title+' · '}{shotName(view.shot)} · M{lib.masters.findIndex((m) => m.id === view.master_id) + 1}
                   </b>
                   <p className="text-sm">
                     {[
@@ -393,7 +405,7 @@ export default function ScenoramaPlates({
                     </button>
                   )}
                 </>
-              ) : (
+              ) : inline?.choosingAngle ? null : (
                 <>
                   <label className="block text-xs text-teal-200">
                     {L('shot', 'Type de plan', 'Shot type')}

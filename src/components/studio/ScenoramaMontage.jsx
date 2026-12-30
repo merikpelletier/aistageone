@@ -110,7 +110,7 @@ function same(a, b) {
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => same(a[k], b[k]));
 }
-export default function ScenoramaMontage({ project, chapter, segment, onClose, onSave, saving, t, prepareInput, masterEditor, editorRef, tool, proposals, setProposals, library, write, imageTool, shotTools, closeTool }) {
+export default function ScenoramaMontage({ ownerId, project, chapter, segment, onClose, onSave, saving, t, prepareInput, masterEditor, editorRef, tool, proposals, setProposals, library, write, imageTool, shotTools, closeTool }) {
   const L = (key, fr, en) => t('scenorama.montage.' + key, { fr, en });
   const lib = project.production_settings?.scenorama ?? newProduction();
   const [actId, setAct] = useState(chapter.id),
@@ -192,7 +192,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
     stop();
     if (source?.id !== asset.id) loaded(0);
     setPending(false);
-    setDraft({...selection, source:asset, point:point ?? framing({x:asset.position_x,y:asset.position_y})});
+    setDraft({...selection, choosingAngle:false, source:asset, point:point ?? framing({x:asset.position_x,y:asset.position_y})});
     say('');
   }
   function direct({line}, range) {
@@ -211,14 +211,14 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
       asset.id === previous?.source_id ? framing(previous.camera.start) : undefined);
   }
   async function validate() {
-    if (!draft || pending || creating || lock.current) return;
+    if (!draft || draft.choosingAngle || pending || creating || lock.current) return;
     try {
       const {line,first,last,point,count} = draft;
       const details = {shot_type:draft.shot,expression_direction:draft.direction};
       const still=e=>e.movement==='static'||same(framing(e.camera.start),framing(e.camera.end,framing(e.camera.start)));
       if(draft.editId){
         const next=edits.map(e=>e.id!==draft.editId?e:{...e,source_id:source.id,scene_id:scene.id,
-          ...details,camera:{...e.camera,start:point,end:still(e)?{...point}:e.camera.end}});
+          ...details,camera:{...e.camera,start:point,end:draft.newAngle || still(e)?{...point}:e.camera.end}});
         if(await save(next)){ setEdits(next); setDraft(null); seek(clip.start); }
         return;
       }
@@ -227,7 +227,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
       const target = next.find(e=>e.id===id);
       const existing = edits.find(e=>e.timing.line_id===line.id && e.timing.from===target.timing.from &&
         e.timing.to===target.timing.to && e.source_id===source.id && e.scene_id===scene.id);
-      if (existing) {
+      if (existing && !draft.newAngle) {
         Object.assign(target,existing);
         if (!same(point,framing(existing.camera.start))) {
           target.camera = {...existing.camera,start:point};
@@ -647,7 +647,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
           </select>
           </>}
           {draft && <>
-            <button type="button" className={accent} disabled={ratio<=0 || pending} onClick={validate}>
+            <button type="button" className={accent} disabled={ratio<=0 || pending || creating || draft.choosingAngle} onClick={validate}>
               {L('validate','Valider le plan','Confirm shot')}
             </button>
             <button type="button" className={button} onClick={cancel}>{L('cancel','Annuler','Cancel')}</button>
@@ -703,7 +703,7 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                   <div ref={setStage} data-variant-stage="" />
                   <div hidden={pending}>
                   <ScenoramaFrame key={source.id} {...{source,image,ratio,loaded,L}} point={draft.point}
-                    disabled={pending || creating || saving} change={point=>setDraft({...draft,point,shot:point.zoom===draft.point.zoom?draft.shot:undefined})}/>
+                    disabled={pending || creating || saving || draft.choosingAngle} change={point=>setDraft({...draft,point,shot:point.zoom===draft.point.zoom?draft.shot:undefined})}/>
                   </div>
                 </> : <>
                 {!clip && master ? <div data-webtoon-fixed-mask="true" className="mx-auto aspect-video max-w-[min(135vh,100%)] overflow-hidden bg-black">
@@ -810,9 +810,11 @@ export default function ScenoramaMontage({ project, chapter, segment, onClose, o
                   {ratio>0 && scene.master_ids.includes(source.master_id ?? source.id) ?
                     <ScenoramaPlates key={JSON.stringify([source.id,draft.line?.id,draft.first,draft.last])}
                       {...{project,t,onSave,saving,prepareInput}} chapter={act} segment={part}
-                      inline={{scene,stage,shot:draft.shot,direction:draft.direction,
+                      inline={{scene,stage,ownerId,choosingAngle:draft.choosingAngle,shot:draft.shot,direction:draft.direction,
                         frame:fields=>setDraft(prev=>({...prev,...fields})),
-                        master:sources.get(source.master_id ?? source.id),source,image,crop:frameBox(ratio,draft.point),busy,pending:setPending,usePlate:plate=>frameSource(plate)}}/>
+                        master:sources.get(source.master_id ?? source.id),source,image,crop:frameBox(ratio,draft.point),busy,pending:setPending,usePlate:plate=>frameSource(plate,plate.set_view ? {
+                          ...draft,shot:plate.shot,direction:{ids:plate.character_ids,text:''},newAngle:true
+                        } : draft)}}/>
                     : <p>{source.title}</p>}
                 </div> : shotTools && (imageTool || !dirty) ? null : <>
                 {!editorRef && scene && !scene.segment_ids.includes(sid) && scene.segment_ids.length>0 &&

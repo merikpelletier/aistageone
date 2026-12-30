@@ -440,7 +440,7 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
       linked || {}, catalogGalleries, unavailable,
       sourceAsset(item, kind === 'character' ? translationSource?.characters : translationSource?.locations),
       linked && translationSource?.chapters?.[act.number - 1]?.segments?.[linked.number - 1])} />;
-  const montage = <FotoPlayWebtoonPanel key={segment.id} montage={{tool,proposals,setProposals,library:()=>setPlatesOpen(true),write:()=>{if(!editorRef.current?.blocked()){openPlans();setWriting(true)}},imageTool:tool==='panel',shotTools:visualTool?shotTools:null,closeTool:openPlans,project,prepareInput:singleImageInput,chapter:active,segment,
+  const montage = <FotoPlayWebtoonPanel key={segment.id} montage={{ownerId:user?.id,tool,proposals,setProposals,library:()=>setPlatesOpen(true),write:()=>{if(!editorRef.current?.blocked()){openPlans();setWriting(true)}},imageTool:tool==='panel',shotTools:visualTool?shotTools:null,closeTool:openPlans,project,prepareInput:singleImageInput,chapter:active,segment,
     onSave:(next,options)=>onSave({...next,chapters:next.chapters.map(a=>a.id!==active.id?a:{...a,segments:a.segments.map(
       s=>s.id!==segment.id?s:{...s,status:'draft'})})},options),saving:saving||!!busy,t,editorRef,
     masterEditor}} />;
