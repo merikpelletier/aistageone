@@ -3,7 +3,7 @@ import {Scissors, Trash2} from 'lucide-react';
 import {sceneRows,passages,boundary,qualify,reviseLine} from './scenoramaBreakdown.js';
 import {selectedWords} from './scenoramaLineShots.js';
 import {scriptSelection,narrationOnly} from './scenoramaSceneImport.js';
-import {importTarget,prepareSceneImport} from './scenoramaSceneImport.js';
+import {importTarget,prepareSceneImport,readScene} from './scenoramaSceneImport.js';
 import {scriptSections} from './scenoramaScript.js';
 
 const button='rounded border border-white/20 px-2 py-1.5 text-xs font-semibold hover:border-teal-300 disabled:opacity-40';
@@ -11,6 +11,8 @@ const area='block w-full resize-y rounded border border-white/20 bg-[#0e1216] p-
 export default function ScenoramaBreakdown({segment,boxes,act,project,t,change,choose,dialogue,saving}) {
   const L=(k,fr,en)=>t('scenorama.breakdown.'+k,{fr,en});
   const input=useRef(), script=useRef();
+  const [previewRow,inspect]=useState(-1);
+  const [expanded,expand]=useState(false);
   const [legacy]=useState(()=>({id:crypto.randomUUID(),type:'narration',text:segment.narration_text||''}));
   const [message,say]=useState(''),[position,focus]=useState(0),[importing,show]=useState(false),[section,pick]=useState('');
   const lines=boxes.length?boxes.map((b,i)=>({...b,order:b.order??i+1})).sort((a,b)=>a.order-b.order):[legacy];
@@ -31,6 +33,7 @@ export default function ScenoramaBreakdown({segment,boxes,act,project,t,change,c
     change({text_boxes:next.map((b,i)=>({...b,order:i+1})),narration_text:narrationOnly(next),audio_stale:true});
   }
   function select(start,end=start){
+    expand(true);
     focus(start);
     requestAnimationFrame(()=>{
       const el=input.current;
@@ -89,6 +92,21 @@ export default function ScenoramaBreakdown({segment,boxes,act,project,t,change,c
     write(next.length?next:[{id:crypto.randomUUID(),type:'narration',text:''}]);focus(0);
   }
   const target=importTarget(act,segment,project.production_settings?.scenorama?.scenes);
+  const scene=importing&&sections[section]||target;
+  const preview=React.useMemo(()=>scene?readScene(scene.text,project.characters):null,[scene?.text,project.characters]);
+  const blank=!boxes.length&&!legacy.text.trim();
+  const previewing=blank&&!expanded&&!!preview?.lines.length&&!preview.unknown.length;
+  const display=previewing?preview.lines:lines.filter(b=>b.text.trim());
+  const count=display.filter(b=>b.type==='narration').length;
+  const stats=count+' '+L('narrCount','narration','narration')+' · '+(display.length-count)+' '+L('speechCount','dialogues','dialogue lines');
+  const summary=(box,index,full=false)=><>
+    <span className="flex min-w-0 gap-1 items-center">
+      <span className="text-white/60 tabular-nums">{index+1}</span>
+      <strong className={'truncate '+(box.type==='dialogue'?'text-teal-200':'text-sky-200')}>{role(box)}</strong>
+    </span>
+    <span className={full?"min-w-0 whitespace-pre-wrap break-words":"min-w-0 truncate"}>{box.text||L('blankLine','Bloc vide','Empty block')}</span>
+  </>;
+  const compact='grid w-full grid-cols-[7rem_minmax(0,1fr)] gap-2 text-left text-sm leading-5 py-1.5 px-1';
   function importScene(scene){
     const result=prepareSceneImport(scene,project.characters,segment,edits);
     if(result.reason==='choose'){
@@ -102,9 +120,9 @@ export default function ScenoramaBreakdown({segment,boxes,act,project,t,change,c
     if(result.reason==='duplicate')return say(L('alreadyImported','Scène déjà en place. Aucun doublon ajouté.','Scene already imported. No duplicates added.'));
     if(result.reason==='protected')return say(L('preserved','Le texte ou les prises existantes ne correspondent pas exactement. Rien n’a été modifié.','Existing text or takes do not match exactly. No changes made.'));
     write(result.lines);
-    show(false);pick('');focus(0);
+    show(false);pick('');focus(0);expand(false);
     if(input.current){input.current.scrollTop=0;input.current.setSelectionRange(0,0);}
-    say(result.lines.filter(b=>b.type==='narration').length+' '+L('narrationCount','narration(s)','narration(s)')+' · '+result.lines.filter(b=>b.type==='dialogue').length+' '+L('dialogueCount','réplique(s)','dialogue line(s)')+' · '+L('saveImport','À enregistrer','Save changes'));
+    say(L('readyToSave','Import terminé · À enregistrer','Imported · Save changes'));
   }
   function importText(){
     const el=script.current;
@@ -122,14 +140,14 @@ export default function ScenoramaBreakdown({segment,boxes,act,project,t,change,c
   }
   return <fieldset data-breakdown="" disabled={saving} className="min-w-0 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="text-sm font-bold text-teal-200">{L('title','Texte de la scène','Scene text')}</span>
-      <button type="button" className={button+' bg-teal-300 text-black'} onClick={()=>importScene(importing&&section!==''?sections[section]:target)}>
+      <span className="text-xs font-bold text-teal-200">{display.length?stats:L('title','Texte de la scène','Scene text')}</span>
+      <button type="button" className={button+' bg-teal-300 text-black'} onClick={()=>importScene(scene)}>
         {L('importScene','Importer la scène','Import scene')}
       </button>
     </div>
     {message&&<p role="status" className="text-sm text-teal-200">{message}</p>}
     <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-white/75">
-      <span>{(importing&&sections[section]||target)&&L('sceneNumber','Scène','Scene')+' '+(importing&&sections[section]||target).number}</span>
+      <span>{previewing&&L('beforeImport','Aperçu · ','Preview · ')}{scene&&L('sceneNumber','Scène','Scene')+' '+scene.number}</span>
       {source&&<button type="button" className={button} onClick={()=>{show(!importing);say('')}}>{importing?L('close','Fermer','Close'):L('manualImport','Autre scène ou extrait','Other scene or excerpt')}</button>}
     </div>
     {importing&&<div className="space-y-2">
@@ -141,21 +159,23 @@ export default function ScenoramaBreakdown({segment,boxes,act,project,t,change,c
       <button type="button" className={button} onClick={importText}>{L('insert','Importer la sélection ou la scène','Import selection or scene')}</button>
     </div>}
 
-    <div className="space-y-2">
+    {previewing?<div className="divide-y divide-white/15">
+      {preview.lines.map((box,i)=><button type="button" key={i} className={compact} title={box.text} onClick={()=>inspect(previewRow===i?-1:i)}>{summary(box,i,previewRow===i)}</button>)}
+      <button type="button" className={button} onClick={()=>select(0)}>{L('manualText','Écrire manuellement','Write manually')}</button>
+    </div>:<div className="divide-y divide-white/15">
       {rows.map(row=>{
         const {box,index,start}=row;
-        const selected=index===active.index;
+        const selected=(expanded||!display.length)&&index===active.index;
         const label=role(box);
         const segments=parts.filter(p=>p.row===row);
-        return <div key={box.id} className={'rounded border p-2 '+(selected?'border-teal-300 bg-white/5':'border-white/15')}>
-          <button type="button" className="block w-full text-left" aria-expanded={selected}
-            onClick={()=>select(start,row.end)}>
-            <span className={'text-xs font-bold '+(box.type==='dialogue'?'text-teal-200':'text-sky-200')}>{index+1} · {label}</span>
-            {!selected&&<span className="mt-1 block whitespace-pre-wrap text-sm leading-5">{box.text}</span>}
+        return <div key={box.id} className={selected?'border-l-2 border-teal-300 bg-white/5 px-2 pb-2':''}>
+          <button type="button" className={compact+' hover:bg-white/10'} aria-expanded={selected}
+            title={box.text} onClick={()=>selected?expand(false):select(start)}>
+            {summary(box,index)}
           </button>
           {selected&&<div className="mt-2 space-y-2">
             <textarea id="scene-text" aria-label={label} ref={input} data-origin={start}
-              rows={Math.max(2,Math.min(9,Math.ceil(box.text.length/40)+1))}
+              rows={Math.max(2,Math.min(5,Math.ceil(box.text.length/40)+1))}
               className={area} value={box.text} onChange={edit}
               onSelect={e=>focus(start+e.currentTarget.selectionStart)}
               placeholder={L('scenePlaceholder','Importe la scène ou écris ici…','Import the scene or write here…')}/>
@@ -169,7 +189,7 @@ export default function ScenoramaBreakdown({segment,boxes,act,project,t,change,c
             {box.type==='dialogue'&&dialogue(box)}
             <p className="text-xs text-white/70">{L('lineHint','Sélectionne des mots pour changer leur rôle. Sans sélection, ajoute un bloc.','Select words to change their role. With no selection, add a block.')}</p>
           </div>}
-          {segments.map(part=><div key={part.first} className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+          {selected&&segments.map(part=><div key={part.first} className="mt-2 flex flex-wrap items-center gap-2 text-xs">
             {segments.length>1&&<button type="button" className="w-full text-left text-teal-100" onClick={()=>select(part.start,part.end)}>{part.text}</button>}
             <button type="button" className={button} onClick={()=>{if(!choose(box,part.first,part.last))say(L('missing','Prépare une image de scène avant de cadrer ce passage.','Prepare a scene image before framing this passage.'))}}>
               {part.edit?L('assigned','Plan attribué · Modifier','Assigned shot · Edit'):L('choose','Choisir le plan','Choose shot')}
@@ -178,6 +198,6 @@ export default function ScenoramaBreakdown({segment,boxes,act,project,t,change,c
           </div>)}
         </div>;
       })}
-    </div>
+    </div>}
   </fieldset>;
 }

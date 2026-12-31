@@ -139,11 +139,11 @@ export function prepareSceneImport(section, cast, segment, edits = []) {
     (segment.narration_url || segment.audio_versions?.length || segment.narration_versions?.length)
   )
     return { reason: 'protected' };
-  if (
-    !prior.length &&
-    segment.narration_text?.trim() &&
-    key(segment.narration_text) !== key(lines.map((b) => b.text).join(' '))
-  )
+  // Older segments can contain only the narration field. Recognize it
+  // without discarding any unrelated manual work.
+  const flat = key(lines.map((line) => line.text).join(' '));
+  const legacy = key(segment.narration_text);
+  if (!prior.length && legacy && ![flat, key(section.text), key(narrationOnly(lines))].includes(legacy))
     return { reason: 'protected' };
   // Recover a pasted script or a flattened transcript only if the text
   // matches and no take, edit or manual cut depends on these boundaries.
@@ -159,7 +159,6 @@ export function prepareSceneImport(section, cast, segment, edits = []) {
     !segment.narration_versions?.length &&
     !segment.audio_versions?.length &&
     !edits.some((e) => e.timing?.line_id === b.id);
-  const flat = key(lines.map((line) => line.text).join(' '));
   if (
     prior.length &&
     prior.length < lines.length &&
@@ -177,9 +176,28 @@ export function prepareSceneImport(section, cast, segment, edits = []) {
   let i = 0,
     added = 0,
     corrected = 0;
-  for (const line of lines) {
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
     const target = key(line.text);
     const prev = prior[i];
+    // Recover consecutive cues accidentally joined in a single editable
+    // block. Match whole words, never infer a boundary inside a take.
+    if (prev && canCorrect(prev) && key(prev.text).startsWith(target + ' ')) {
+      let end = index + 1;
+      let phrase = target;
+      while (end < lines.length && phrase.length < key(prev.text).length) {
+        phrase += ' ' + key(lines[end++].text);
+      }
+      if (phrase === key(prev.text)) {
+        out.push({ ...prev, ...line, speaker_id: line.speaker_id || '' });
+        for (const cue of lines.slice(index + 1, end)) out.push({ ...cue, id: crypto.randomUUID() });
+        added += end - index - 1;
+        corrected++;
+        i++;
+        index = end - 1;
+        continue;
+      }
+    }
     if (
       prev &&
       key(prev.text) === target &&

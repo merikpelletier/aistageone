@@ -142,3 +142,23 @@ test('Repair incorrect unrecorded speaker labels and pasted text, never change a
     'protected',
   );
 });
+
+test('Legacy narration and adjacent dialogue can be separated without touching another recorded block', () => {
+  const lines = prepareSceneImport(section, cast, segment).lines;
+  const legacy = prepareSceneImport(section, cast, { narration_text: lines[0].text });
+  assert.equal(legacy.lines.length, 4);
+  const joined = { ...lines[0], text: lines[0].text + '\n' + lines[1].text };
+  const saved = { ...lines[2], audio_url: 'original' };
+  const prev = { text_boxes: [joined, saved, lines[3]] };
+  const result = prepareSceneImport(section, cast, prev);
+  assert.deepEqual(
+    result.lines.map((b) => b.text),
+    lines.map((b) => b.text),
+  );
+  assert.equal(result.lines[1].speaker_id, 'a');
+  assert.deepEqual(result.lines[2], saved);
+  assert.equal(
+    prepareSceneImport(section, cast, prev, [{ timing: { line_id: joined.id } }]).reason,
+    'protected',
+  );
+});
