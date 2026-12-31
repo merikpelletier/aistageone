@@ -262,6 +262,7 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
   function cancel() {
     if (!canDiscard()) return false;
     setPending(false);
+    if (draft?.reusedImage) reused.current.delete(draft.reusedImage);
     setDraft(null);
     return true;
   }
@@ -312,12 +313,18 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
         return;
       }
       if (count > 1 && !window.confirm(L('replaceRange','Remplacer les plans de ce passage ?', 'Replace shots in this passage?'))) return;
-      const {next,id} = assignLineShot({edits,segment:part,line,scene:workingScene,source,master,first,last});
+      const usingImage = draft.reusedImage === source.id;
+      let destination = workingScene;
+      if (usingImage) {
+        const key = source.master_id ? 'plate_ids' : 'master_ids';
+        destination = {...workingScene, [key]: [...workingScene[key], source.id]};
+      }
+      const {next,id} = assignLineShot({edits,segment:part,line,scene:destination,source,master,first,last});
       const target = next.find(e=>e.id===id);
       const existing = edits.find(e=>e.timing.line_id===line.id && e.timing.from===target.timing.from &&
-        e.timing.to===target.timing.to && e.source_id===source.id && e.scene_id===scene.id);
+        e.timing.to===target.timing.to && (usingImage || e.source_id===source.id) && e.scene_id===scene.id);
       if (existing && !draft.newAngle) {
-        Object.assign(target,existing);
+        Object.assign(target,existing,{source_id:source.id});
         if (!same(point,framing(existing.camera.start))) {
           target.camera = {...existing.camera,start:point};
           if (still(existing)) target.camera.end={...point};
@@ -852,6 +859,23 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
                 </>}
                 <div hidden={!!editorRef && (!side || imageTool || adjusting)}>
                 <div className="mb-2 flex flex-wrap gap-1">
+                  {draft && <>
+                    <button type="button" className={button} disabled={saving || creating || lock.current}
+                      onClick={() => { stop(); setPickingImage(true); }}>
+                      {L('reuseImage','Réutiliser une image','Reuse an image')}
+                    </button>
+                    {pickingImage && <ShotImagePicker {...{project,sid,edits,sources,L}}
+                      target={{id:draft.editId}} close={() => setPickingImage(false)}
+                      apply={shot => {
+                        if (saving || lock.current || !canDiscard()) return;
+                        const asset = sources.get(shot.source_id);
+                        if (!asset?.image_url) return;
+                        setPickingImage(false);
+                        if (draft.reusedImage) reused.current.delete(draft.reusedImage);
+                        reused.current.add(asset.id);
+                        frameSource(asset, {...draft, reusedImage:asset.id, newAngle:false}, pose(shot,0));
+                      }}/>}
+                  </>}
                   <select
                     aria-label={L('scene', 'Scène', 'Scene')}
                     value={scene?.id}
