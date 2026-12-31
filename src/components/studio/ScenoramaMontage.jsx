@@ -31,6 +31,74 @@ const field = 'min-w-0 border border-white/20 bg-[#191e23] px-2 py-2 text-sm tex
 const accent = button + ' bg-[#23c7be] text-black';
 const pct = (n) => n * 100 + '%';
 const timeText = (n) => n.toFixed(2) + ' s';
+// Register only the reused images still present when the montage is saved.
+// The media and original shots stay untouched, even across acts.
+function linkReusedImages(project, edits, reused) {
+  if (!reused.size) return project;
+  const settings = project.production_settings;
+  const lib = settings.scenorama;
+  const scenes = lib.scenes.map(scene => {
+    let next = scene;
+    for (const edit of edits) {
+      const id = edit.source_id;
+      if (edit.scene_id !== scene.id || !reused.has(id)) continue;
+      const key = lib.plates.some(p => p.id === id) ? 'plate_ids' : 'master_ids';
+      if (!next[key].includes(id)) next = { ...next, [key]: [...next[key], id] };
+    }
+    return next;
+  });
+  return { ...project, production_settings: { ...settings, scenorama: { ...lib, scenes } } };
+}
+
+function ShotImagePicker({ project, sid, edits, sources, target, L, close, apply }) {
+  const dialog = useRef(null);
+  useEffect(() => {
+    const node = dialog.current;
+    node.showModal();
+    return () => node.close();
+  }, []);
+  const groups = [];
+  const saved = project.production_settings.scenorama.edits;
+  project.chapters.forEach((act, a) => act.segments.forEach((part, s) => {
+    const shots = (part.id === sid ? edits : saved.filter(e => e.segment_id === part.id))
+      .map((shot, i) => ({ shot, number: i + 1, image: sources.get(shot.source_id) }))
+      .filter(({ shot, image }) => shot.id !== target.id && image?.image_url);
+    if (shots.length) groups.push({ id: part.id, act: a + 1, segment: s + 1, shots });
+  }));
+  return (
+    <dialog ref={dialog} onCancel={close} aria-labelledby="reuse-title"
+      className="m-auto max-h-[85dvh] w-[min(92vw,880px)] overflow-y-auto border border-white/20 bg-[#111418] p-0 text-white backdrop:bg-black/75">
+      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/15 bg-[#111418] px-4 py-2">
+        <strong id="reuse-title">{L('reuseImage','Réutiliser une image','Reuse an image')}</strong>
+        <button type="button" className={button} onClick={close} aria-label={L('closeTool','Fermer','Close')}><X size={16}/></button>
+      </div>
+      {!groups.length && <p className="p-4">{L('emptyReuse','Aucun autre plan avec une image dans ce projet.','No other shot with an image in this project.')}</p>}
+      {groups.map(group => (
+        <section key={group.id} className="px-4 py-3">
+          <h3 className="mb-2 text-sm font-bold text-teal-200">
+            {L('reuseAct','Acte','Act')} {group.act} · {L('reuseSegment','Segment','Segment')} {group.segment}
+          </h3>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            {group.shots.map(({shot, number, image}) => {
+              const { x, y, zoom } = pose(shot, 0);
+              const position = x + '% ' + y + '%';
+              return <button type="button" key={shot.id} onClick={() => apply(shot)}
+                className="min-w-0 border border-white/15 bg-black/30 text-left hover:border-teal-300 focus-visible:outline-teal-300">
+                <span className="block aspect-video overflow-hidden">
+                  <img src={image.image_url} alt="" loading="lazy" className="h-full w-full object-cover"
+                    style={{ objectPosition: position, transformOrigin: position, transform: 'scale('+zoom+')' }}
+                    onError={event => { event.currentTarget.closest('button').disabled = true; }}/>
+                </span>
+                <span className="block truncate p-1.5 text-xs">{L('reuseShot','Plan','Shot')} {number}{image.title ? ' · '+image.title : ''}</span>
+              </button>;
+            })}
+          </div>
+        </section>
+      ))}
+    </dialog>
+  );
+}
+
 function Mask({ clips, time, sources, empty, error, solo, review }) {
   const current=clips[atTime(clips,time)];
   const comparing=review?.candidate;
@@ -140,6 +208,8 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
   const workingScene=editorRef && scene ? {...scene,segment_ids:[sid],script_number:undefined} : scene;
   const [edits, setEdits] = useState(() => segmentEdits(lib, sid)),
     [dirty, change] = useState(false);
+  const [pickingImage, setPickingImage] = useState(false);
+  const reused = useRef(new Set());
   const [tab,setTab]=useState('image');
   const [pendingMix,setMix]=useState(null);
   const soundtrack=pendingMix??lib.soundtrack;
@@ -325,6 +395,7 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
     setDraft(null);
     setPending(false);
     setMix(null);
+    reused.current.clear();
     setTab('image');
     setAct(a.id);
     setSegment(s.id);
@@ -456,7 +527,7 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
     lock.current = true;
     try {
       const audioOnly=!!pendingMix && !prepared && same(segmentEdits(lib,sid),current);
-      let next = audioOnly ? project : prepared || saveMontage(project, actId, sid, current);
+      let next = audioOnly ? project : prepared || saveMontage(linkReusedImages(project,current,reused.current), actId, sid, current);
       if(pendingMix){
         const settings=next.production_settings;
         next={...next,production_settings:{...settings,scenorama:{...settings.scenorama,soundtrack:pendingMix}}};
@@ -465,6 +536,7 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
       if(plate && !saved?.plates.some(p=>p.id===plate.id && p.image_url===plate.image_url)) throw new Error();
       if (!saved || !same(segmentEdits(saved, sid), JSON.parse(JSON.stringify(current)))) throw new Error();
       if(pendingMix && !same(saved.soundtrack,pendingMix))throw new Error();
+      reused.current.clear();
       setMix(null);
       change(false);
       say(L('saved', 'Montage enregistré', 'Edit saved'));
@@ -882,6 +954,24 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
                 {tab!=='image'?<ScenoramaSoundPanel key={tab} kind={tab} items={soundtrack??[]} edits={lib.edits} {...{act,sid,clip,user,L,stop,go,time,duration,cues}}
                   change={items=>{stop();say('');change(true);setMix(items)}}/>:edit && (
                   <>
+                    <button type="button" className={button+' w-full'} disabled={saving || creating}
+                      onClick={() => { stop(); setPickingImage(true); }}>
+                      {L('reuseImage','Réutiliser une image','Reuse an image')}
+                    </button>
+                    {pickingImage && <ShotImagePicker {...{project,sid,edits,sources,L}} target={edit}
+                      close={() => setPickingImage(false)}
+                      apply={shot => {
+                        if (saving || lock.current) return;
+                        reused.current.add(shot.source_id);
+                        setPickingImage(false);
+                        setEdge('start');
+                        const start = pose(shot, 0);
+                        const fixed = edit.movement === 'static' || same(startPose, endPose);
+                        patch({ source_id: shot.source_id,
+                          ...(fixed ? { camera: { ...edit.camera, start, end: { ...start } } } : {})
+                        }, clip.start);
+                        setSolo('start');
+                      }}/>}
                     <div className="flex gap-1">
                       {[
                         [ChevronLeft, L('left', 'Reculer', 'Move left'), () => shift(-1), !index],
