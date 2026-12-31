@@ -3,6 +3,7 @@ import {Scissors, Trash2} from 'lucide-react';
 import {sceneRows,passages,boundary,qualify,reviseLine} from './scenoramaBreakdown.js';
 import {selectedWords} from './scenoramaLineShots.js';
 import {writtenLines} from './scenoramaPlayback.js';
+import {importTarget,prepareSceneImport} from './scenoramaSceneImport.js';
 import {scriptSections} from './scenoramaScript.js';
 
 const button='rounded border border-white/20 px-2 py-1.5 text-xs font-semibold hover:border-teal-300 disabled:opacity-40';
@@ -95,11 +96,30 @@ export default function ScenoramaBreakdown({segment,boxes,act,project,t,change,c
     const next=lines.filter((_,i)=>i!==active.index);
     write(next.length?next:[{id:crypto.randomUUID(),type:'narration',text:''}]);focus(0);
   }
+  const target=importTarget(act,segment,project.production_settings?.scenorama?.scenes);
+  function importScene(scene){
+    const result=prepareSceneImport(scene,project.characters,segment,edits);
+    if(result.reason==='choose'){
+      show(true);
+      return say(source.trim()
+        ? L('chooseScene','Choisis la scène dans la liste du scénario.','Choose a scene from the script list.')
+        : L('noScript','Aucun scénario enregistré pour cet acte.','No script saved for this act.'));
+    }
+    if(result.reason==='unknown')return say(L('unknownCue','Personnage à vérifier dans le scénario','Check this character in the script')+' · '+result.unknown.join(', '));
+    if(result.reason==='empty')return say(L('noLines','Aucune narration ou réplique identifiée dans cette scène.','No narration or dialogue identified in this scene.'));
+    if(result.reason==='duplicate')return say(L('alreadyImported','Scène déjà en place. Aucun doublon ajouté.','Scene already imported. No duplicates added.'));
+    if(result.reason==='protected')return say(L('preserved','Le texte ou les prises existantes ne correspondent pas exactement. Rien n’a été modifié.','Existing text or takes do not match exactly. No changes made.'));
+    write(result.lines);
+    show(false);pick('');focus(0);
+    if(input.current){input.current.scrollTop=0;input.current.setSelectionRange(0,0);}
+    say(L('addedLines','Blocs ajoutés','Blocks added')+' · '+result.added+'  —  '+L('keptLines','Blocs conservés','Blocks preserved')+' · '+result.kept);
+  }
   function importText(){
     const el=script.current;
     const selected=el.value.slice(el.selectionStart,el.selectionEnd).trim();
     if(!selected&&section==='')return say(L('pick','Sélectionne un passage ou choisis une scène.','Select a passage or choose a scene.'));
-    const added=writtenLines(selected||el.value,project.characters);
+    if(!selected)return importScene(sections[section]);
+    const added=writtenLines(selected,project.characters);
     if(!added.length)return say(L('empty','Aucune réplique ou narration trouvée.','No dialogue or narration found.'));
     const current=lines.filter(b=>b.text.trim()||b.audio_url);
     if(current.some((_,i)=>added.every((b,j)=>current[i+j]?.text.trim()===b.text.trim())))
@@ -110,7 +130,14 @@ export default function ScenoramaBreakdown({segment,boxes,act,project,t,change,c
   return <fieldset data-breakdown="" disabled={saving} className="min-w-0 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <label htmlFor="scene-text" className="text-sm font-bold text-teal-200">{L('title','Texte de la scène','Scene text')}</label>
-      {source&&<button type="button" className={button} onClick={()=>{show(!importing);say('')}}>{importing?L('close','Fermer','Close'):L('import','Importer du scénario','Import from script')}</button>}
+      <button type="button" className={button+' bg-teal-300 text-black'} onClick={()=>importScene(importing&&section!==''?sections[section]:target)}>
+        {L('importScene','Importer la scène','Import scene')}
+      </button>
+    </div>
+    {message&&<p role="status" className="text-sm text-teal-200">{message}</p>}
+    <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-white/75">
+      <span>{(importing&&sections[section]||target)&&L('sceneNumber','Scène','Scene')+' '+(importing&&sections[section]||target).number}</span>
+      {source&&<button type="button" className={button} onClick={()=>{show(!importing);say('')}}>{importing?L('close','Fermer','Close'):L('manualImport','Autre scène ou extrait','Other scene or excerpt')}</button>}
     </div>
     {importing&&<div className="space-y-2">
       {sections.length>0&&<select className={area} value={section} onChange={e=>pick(e.target.value)}>
@@ -121,7 +148,7 @@ export default function ScenoramaBreakdown({segment,boxes,act,project,t,change,c
       <button type="button" className={button} onClick={importText}>{L('insert','Importer la sélection ou la scène','Import selection or scene')}</button>
     </div>}
     <textarea id="scene-text" ref={input} rows={9} className={area} value={value} onChange={edit}
-      onSelect={e=>focus(e.currentTarget.selectionStart)} placeholder={L('paste','Écris ou colle le texte de la scène…','Write or paste the scene text…')}/>
+      onSelect={e=>focus(e.currentTarget.selectionStart)} placeholder={L('scenePlaceholder','Importe la scène ou écris ici…','Import the scene or write here…')}/>
     <div className="flex flex-wrap gap-1">
       <button type="button" className={button+' bg-teal-300 text-black'} onClick={split}><Scissors className="mr-1 inline" size={14}/>{L('divide','Diviser','Split')}</button>
       <button type="button" className={button} onClick={()=>classify('narration')}>{narration}</button>
@@ -133,7 +160,6 @@ export default function ScenoramaBreakdown({segment,boxes,act,project,t,change,c
       <span>{L('cuts','Découpage','Breakdown')} · {parts.length} {parts.length===1?L('shot','Plan','Shot'):L('plans','plans','shots')}</span>
     </div>
     <p className="text-xs leading-5 text-white/70">{L('hint','Divise entre deux mots sans couper la prise. Sélectionne un passage pour le qualifier ou ajoute un bloc sans sélection.','Split between words without cutting the take. Select text to change the speaker. Without a selection, Narration and Dialogue add a block.')}</p>
-    {message&&<p role="status" className="text-sm text-teal-200">{message}</p>}
     {active.box.type==='dialogue'&&dialogue(active.box)}
     <div className="divide-y divide-white/15">
       {parts.map((part,i)=><div key={part.row.box.id+':'+part.first} className={i===current?"space-y-2 border-l-2 border-teal-300 bg-white/5 px-2 py-3":"space-y-2 px-2 py-3"}>
