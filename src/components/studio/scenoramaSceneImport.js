@@ -36,7 +36,7 @@ export function importTarget(act, segment, scenes = []) {
   return candidates.length === 1 ? candidates[0] : null;
 }
 
-export function readScene(text, cast) {
+export function readScene(text, cast, from = 0, to = text.length) {
   const names = new Map();
   for (const c of cast) {
     const name = key(c.name);
@@ -51,7 +51,13 @@ export function readScene(text, cast) {
     if (current?.text) lines.push(current);
     current = null;
   };
-  for (const raw of text.split(/\r?\n/)) {
+  let offset = 0,
+    hasCues = false;
+  for (const raw of text.split('\n')) {
+    const start = offset;
+    offset += raw.length + 1;
+    if (start >= to) break;
+    const selected = raw.slice(Math.max(0, from - start), to - start);
     let value = clean(raw);
     if (directionEnd) {
       const end = value.indexOf(directionEnd);
@@ -61,7 +67,7 @@ export function readScene(text, cast) {
       if (!value) continue;
     }
     if (!value) {
-      if (current?.text) flush();
+      if (current?.text || offset <= from) flush();
       continue;
     }
     if (/^(?:INT\b|EXT\b|SC[ÈE]NE\s+\d|ACTE?\s+\d|FIN DE L.ACTE|NOIR\.|FADE OUT|CUT TO:)/i.test(value)) {
@@ -82,21 +88,32 @@ export function readScene(text, cast) {
     const cue = key(colon < 0 ? value : value.slice(0, colon));
     if (narrator.test(cue) || names.has(cue)) {
       flush();
+      hasCues = true;
       if (narrator.test(cue)) current = { type: 'narration', text: '' };
       else if (names.get(cue)) current = { type: 'dialogue', speaker_id: names.get(cue), text: '' };
-      else unknown.add(cue);
-      if (current && colon >= 0) current.text = value.slice(colon + 1).trim();
+      else if (offset > from) unknown.add(cue);
+      if (current && colon >= 0 && selected) {
+        const content = raw.slice(Math.max(raw.indexOf(':') + 1, from - start), to - start);
+        current.text = clean(content)
+          .replace(/\([^()]*\)|\[[^\]]*\]/g, ' ')
+          .trim();
+      }
       continue;
     }
+    if (!selected.trim()) continue;
     if (!current) {
       if (/^[\p{Lu}][\p{Lu}\d .’'_-]{0,60}$/u.test((colon < 0 ? value : value.slice(0, colon)).trim()))
         unknown.add(cue);
       continue;
     }
+    if (selected !== raw)
+      value = clean(selected)
+        .replace(/\([^()]*\)|\[[^\]]*\]/g, ' ')
+        .trim();
     current.text = [current.text, value].filter(Boolean).join(' ');
   }
   flush();
-  return { lines, unknown: [...unknown] };
+  return { lines, unknown: [...unknown], hasCues };
 }
 
 // Reuse the original objects' IDs and all take/shot metadata. An uncertain
@@ -128,11 +145,53 @@ export function prepareSceneImport(section, cast, segment, edits = []) {
     key(segment.narration_text) !== key(lines.map((b) => b.text).join(' '))
   )
     return { reason: 'protected' };
+  // Recover a pasted script or a flattened transcript only if the text
+  // matches and no take, edit or manual cut depends on these boundaries.
+  const canCorrect = (b) =>
+    !b.audio_url &&
+    !b.audio_versions?.length &&
+    !b.shot_breaks?.length &&
+    !b.has_audio &&
+    !b.audio_duration &&
+    !b.voice &&
+    !segment.narration_url &&
+    !segment.audio_sequence?.length &&
+    !segment.narration_versions?.length &&
+    !segment.audio_versions?.length &&
+    !edits.some((e) => e.timing?.line_id === b.id);
+  const flat = key(lines.map((line) => line.text).join(' '));
+  if (
+    prior.length &&
+    prior.length < lines.length &&
+    prior.every(canCorrect) &&
+    [flat, key(section.text)].includes(key(prior.map((b) => b.text).join(' '))) &&
+    !prior.some((b) => lines.some((line) => key(line.text) === key(b.text)))
+  ) {
+    return {
+      added: lines.length,
+      kept: 0,
+      lines: lines.map((line) => ({ ...line, id: crypto.randomUUID() })),
+    };
+  }
   const out = [];
   let i = 0,
-    added = 0;
+    added = 0,
+    corrected = 0;
   for (const line of lines) {
     const target = key(line.text);
+    const prev = prior[i];
+    if (
+      prev &&
+      key(prev.text) === target &&
+      canCorrect(prev) &&
+      (prev.type !== line.type || (line.type === 'dialogue' && prev.speaker_id !== line.speaker_id)) &&
+      lines.filter((candidate) => key(candidate.text) === target).length === 1
+    ) {
+      out.push({ ...prev, type: line.type, speaker_id: line.speaker_id || '' });
+      i++;
+      corrected++;
+      continue;
+    }
     let joined = '',
       j = i;
     while (j < prior.length) {
@@ -157,6 +216,31 @@ export function prepareSceneImport(section, cast, segment, edits = []) {
     }
   }
   if (i !== prior.length) return { reason: 'protected' };
-  if (!added) return { reason: 'duplicate' };
-  return { added, kept: prior.length, lines: out };
+  if (!added && !corrected) return { reason: 'duplicate' };
+  return { added, corrected, kept: prior.length - corrected, lines: out };
+}
+
+// A selection may start after a cue. Parse its context before clipping the words.
+export function scriptSelection(text, cast, start, end) {
+  if (end <= start) return { lines: [], unknown: [] };
+  const result = readScene(text, cast, start, end);
+  if (!result.hasCues && !result.unknown.length) {
+    result.lines = text
+      .slice(start, end)
+      .split(/\r?\n/)
+      .map(clean)
+      .filter((s) => s && !/^(?:INT\b|EXT\b|SC[ÈE]NE\s+\d|ACTE?\s+\d|[(\[])/i.test(s))
+      .map((value) => ({ type: 'narration', text: value }));
+  }
+  return {
+    ...result,
+    lines: result.lines.map((line, i) => ({ ...line, id: crypto.randomUUID(), order: i + 1 })),
+  };
+}
+
+export function narrationOnly(lines) {
+  return lines
+    .filter((line) => line.type === 'narration')
+    .map((line) => line.text)
+    .join('\n');
 }

@@ -101,3 +101,44 @@ test('Keep narration split between recorded takes and retain repeated dialogue',
   assert.deepEqual(result.lines.slice(0, 2), prev);
   assert.equal(result.lines.filter((l) => l.text === 'Merci.').length, 2);
 });
+
+import { scriptSelection, narrationOnly } from '../src/components/studio/scenoramaSceneImport.js';
+test('Selecting only spoken words preserves the speaker and excludes stage business', () => {
+  const script = 'NARRATION\nDawn.\n\nALEX\n(Quietly.)\nCome here now.\n\nA door opens.\n\nLÉA\nNO!';
+  const take = scriptSelection(script, cast, script.indexOf('here'), script.length);
+  assert.deepEqual(
+    take.lines.map((l) => [l.speaker_id, l.text]),
+    [
+      ['b', 'here now.'],
+      ['a', 'NO!'],
+    ],
+  );
+  const all = scriptSelection(script, cast, 0, script.length);
+  assert.equal(narrationOnly(all.lines), 'Dawn.');
+  assert.deepEqual(
+    all.lines.map((l) => l.order),
+    [1, 2, 3],
+  );
+});
+test('Repair incorrect unrecorded speaker labels and pasted text, never change a linked take', () => {
+  const lines = prepareSceneImport(section, cast, segment).lines;
+  const incorrect = lines.map((b) => ({ ...b, type: 'narration', speaker_id: '' }));
+  const fixed = prepareSceneImport(section, cast, { text_boxes: incorrect });
+  assert.equal(fixed.corrected, 3);
+  assert.equal(fixed.lines[1].speaker_id, 'a');
+  assert.deepEqual(
+    fixed.lines.map((b) => b.id),
+    lines.map((b) => b.id),
+  );
+  assert.equal(
+    prepareSceneImport(section, cast, { text_boxes: incorrect }, [{ timing: { line_id: incorrect[1].id } }])
+      .reason,
+    'protected',
+  );
+  const paste = { id: 'single', type: 'narration', text: lines.map((l) => l.text).join('\n') };
+  assert.equal(prepareSceneImport(section, cast, { text_boxes: [paste] }).lines.length, 4);
+  assert.equal(
+    prepareSceneImport(section, cast, { text_boxes: [{ ...paste, audio_url: 'take' }] }).reason,
+    'protected',
+  );
+});

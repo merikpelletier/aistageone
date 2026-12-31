@@ -1,4 +1,4 @@
-import {writtenLines} from './scenoramaPlayback.js';
+import {scriptSelection,narrationOnly} from './scenoramaSceneImport.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, PenLine, Save } from 'lucide-react';
 
@@ -92,11 +92,12 @@ export default function ScenoramaWriting({ project, setProject, chapter, onChapt
   async function sendSelection(){
     if(pending.current||saving||!destination)return;
     const el=input.current;
-    const lines=writtenLines(el.value.slice(el.selectionStart,el.selectionEnd),cast);
+    const {lines,unknown}=scriptSelection(el.value,cast,el.selectionStart,el.selectionEnd);
+    if(unknown.length)return setFeedback(label('unknownRole','Personnage à vérifier','Check character')+' · '+unknown.join(', '));
     if(!lines.length)return setFeedback(label('selectPassage','Sélectionne un passage du scénario.','Select a passage in the script.'));
     pending.current=true;
     const next={...project,chapters:project.chapters.map(a=>a.id!==chapter.id?a:{...a,segments:a.segments.map(s=>s.id!==destination.id?s:{
-      ...s,text_boxes:lines,narration_text:lines.map(l=>l.text).join('\n'),status:'draft',audio_stale:true
+      ...s,text_boxes:lines,narration_text:narrationOnly(lines),status:'draft',audio_stale:true
     })})};
     try {
       const result=await onSave(next,{silent:true});
