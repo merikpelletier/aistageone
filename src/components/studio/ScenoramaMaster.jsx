@@ -113,6 +113,27 @@ export default function ScenoramaMaster({
     setDirty(true);
     setMessage('');
   }
+  function restartMaster() {
+    if (lock.current || !draft.image_url) return;
+    if (pendingImage && !window.confirm(label('restartConfirm',
+      'Écarter cette image non enregistrée ? Les consignes et les références seront conservées.',
+      'Discard this unsaved image? Your instructions and references will be kept.'))) return;
+    setDraft({
+      title: draft.title,
+      direction: draft.direction,
+      character_ids: cast,
+      location_ids: locations,
+      references: current.references,
+      parent_id: draft.id ?? draft.parent_id,
+    });
+    setPendingImage(false);
+    setBroken('');
+    setFull(false);
+    setDirty(true);
+    setMessage(label('restartReady',
+      'Consignes et références conservées. Modifiez la mise en scène avant de générer.',
+      'Instructions and references kept. Edit the stage direction before generating.'));
+  }
   function choose(master) {
     if (dirty && draft.image_url && (!draft.id || library.masters.find(m=>m.id===draft.id)!==draft) && !window.confirm(discard)) return;
     setPendingImage(false);
@@ -326,6 +347,11 @@ export default function ScenoramaMaster({
               <button type="button" className={btn} aria-pressed={full} onClick={() => setFull(true)}>
                 {label('full', 'Image entière', 'Full image')}
               </button>
+              {draft.image_url && (
+                <button type="button" className={btn} onClick={restartMaster}>
+                  {label('restart', 'Recommencer', 'Start over')}
+                </button>
+              )}
               {draft.image_url &&
                 !full &&
                 ['x', 'y'].map((axis) => (
