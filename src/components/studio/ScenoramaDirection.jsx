@@ -67,6 +67,6 @@ export function DirectionPanel({L,box,selected,apply,update,button,close}){
       </div>
       <button type="button" className={button} onClick={()=>update({tts_settings:{}})}>{L('resetTts','Réinitialiser les réglages','Reset settings')}</button>
     </details>
-    <p className="text-white/75">{L('scope','Voix TTS uniquement. Le clonage conserve le texte sans indications.','TTS voices only. Cloning uses the script without cues.')}</p>
+    <p className="text-white/75">{L('cloneCues','Clonage en essai · La voix peut ignorer ou lire les balises à voix haute. Les curseurs restent réservés aux voix TTS prédéfinies.','Experimental cloning · The voice may ignore or read cues aloud. Sliders apply only to preset TTS voices.')}</p>
   </section>;
 }

@@ -1,3 +1,4 @@
+import {directionInput, directionStamp} from './scenoramaDirection.js';
 import { planFaces } from './scenoramaFaceZones.js';
 import ScenoramaBreakdown from './ScenoramaBreakdown.jsx';
 import {directionFor,readyForOutput} from './scenoramaPlayback.js';
@@ -373,13 +374,13 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
     if (!isPilot && !referenceText.trim()) return toast.error(t('fotoplay.voice.reference_text_required', 'Enter the exact text spoken in the voice sample first.'));
     setBusy(`dialogue-${box.id}`);
     try {
-      const payload = { text: box.text.trim(), language_code: language, model_key: 'qwen/qwen3-tts' };
+      const payload = { text: (directionInput(box,true).text ?? box.text).trim(), language_code: language, model_key: 'qwen/qwen3-tts' };
       if (isPilot) payload.character_id = character.source_id || character.pilot_character_data.id;
       else { payload.voice_mode = 'voice_clone'; payload.reference_audio = referenceAudio; payload.reference_text = referenceText.trim(); }
       const response = await base44.functions.invoke('generateSpeech', payload);
       const audioUrl = response?.data?.file_url;
       if (!audioUrl) throw new Error(response?.data?.error || t('fotoplay.voice.no_audio', 'No dialogue audio was returned.'));
-      const nextBoxes = boxes.map((item) => item.id === box.id ? { ...item, audio_url: audioUrl, audio_source_text: item.text, audio_voice_sample_url: referenceAudio, audio_reference_text: referenceText.trim(), audio_language: language, audio_model_key: response.data.model_key || 'qwen/qwen3-tts', audio_stale: false } : item);
+      const nextBoxes = boxes.map((item) => item.id === box.id ? { ...item, audio_url: audioUrl, audio_source_text: item.text, audio_direction: directionStamp(item,true), audio_voice_sample_url: referenceAudio, audio_reference_text: referenceText.trim(), audio_language: language, audio_model_key: response.data.model_key || 'qwen/qwen3-tts', audio_stale: false } : item);
       await persist({ text_boxes: nextBoxes, status: 'draft' });
       toast.success(t('fotoplay.voice.dialogue_generated', 'Character dialogue generated with Qwen.'));
     } catch (error) { toast.error(error.message || t('fotoplay.voice.dialogue_failed', 'Dialogue voice generation failed.')); }

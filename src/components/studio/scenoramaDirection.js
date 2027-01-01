@@ -19,9 +19,8 @@ function marks(box){
     c.at>=0 && c.at<=box.text.length).sort((a,b)=>a.at-b.at);
 }
 export function directionInput(box,custom){
-  if(custom)return {};
   const values={};
-  for(const [key,[,,min,max]] of Object.entries(controls)){
+  if(!custom)for(const [key,[,,min,max]] of Object.entries(controls)){
     const n=box.tts_settings?.[key];
     if(Number.isFinite(n))values[key]=Math.max(min,Math.min(max,n));
   }
