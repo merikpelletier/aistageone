@@ -1409,3 +1409,66 @@ test('Inventory preparation reads Studio pricing and explicit approval gates vis
   assert.equal(review.items[0].name,'door');
   assert.equal(calls,1);
 });
+
+function replicateFixture(){
+ const key='vendor/model', route_key='generate-image|original';
+ const route={route_key,service:'generate-image',model_key:'vendor/original',kind:'image',revision:3,enabled:true};
+ const state={models:[],assignments:[route],route_options:[],audit:['not returned'],calls:['not returned']};
+ const calls=[];
+ const ctx={user:modelOwner,db:{functions:{async invoke(endpoint,{body}){
+   assert.equal(endpoint,'admin-models');
+   calls.push(body.action);
+   switch(body.action){
+    case 'overview':return {data:structuredClone(state)};
+    case 'import_model':return {data:{model_key:key,name:'model',version_id:'v1',schema:{components:{schemas:{Input:{properties:{resolution:{type:'string',enum:['1K','2K']}}}}}}}};
+    case 'save_model':state.models=[{...body.model,revision:body.model.revision+1}];break;
+    case 'save_route_option':state.route_options=[body.option];break;
+    case 'save_assignment':Object.assign(route,body.assignment,{revision:route.revision+1});break;
+    default:assert.fail(body.action);
+   }
+   return {data:{ok:true}};
+ }}}};
+ const run=(name,args={})=>callTool(name,{model_key:key,...args},ctx);
+ const save={confirmed:true,expected_revision:0,kind:'image',enabled:true,
+   price:{billing_type:'prediction',rules:[{label:'2K',unit_price_usd:0.0504,conditions:[{parameter:'resolution',operator:'eq',value:'2K'}]}]}};
+ return {ctx,run,save,calls,route_key,state};
+}
+test('Replicate administration requires the owner, confirmation and a fresh provider preview',async()=>{
+ const {ctx,run,save,calls}=replicateFixture();
+ for(const user of [{id:modelOwner.id},{id:'other',app_metadata:{role:'admin'}}]){
+  await assert.rejects(callTool('list_replicate_models',{},{...ctx,user}),/owner/);
+ }
+ await assert.rejects(run('save_replicate_model',{...save,confirmed:false}));
+ await assert.rejects(run('save_replicate_model',{...save,schema:{}}));
+ assert.deepEqual(calls,[]);
+ await assert.rejects(run('save_replicate_model',{...save,import_hash:'stale'}),/preview/);
+ const list=await callTool('list_replicate_models',{},ctx);
+ assert.equal(list.route_count,1);
+ assert.ok(!JSON.stringify(list).includes('not returned'));
+ assert.ok(!calls.some(c=>c.startsWith('save')));
+});
+test('Replicate preview, conditional rates, option and assignment remain separate and checked',async()=>{
+ const {run,save,route_key,calls,state,ctx}=replicateFixture();
+ const {preview}=await run('inspect_replicate_model',{preview_import:true});
+ assert.deepEqual(calls,['overview','import_model']);
+ const model=await run('save_replicate_model',{...save,import_hash:preview.import_hash});
+ assert.equal(model.pricing.rules[0].unit_price_usd,0.0504);
+ assert.equal(model.revision,1);
+ const {routes:[route]}=await callTool('list_replicate_models',{route_key},ctx);
+ const params={route_key,expected_revision:3,expected_model_revision:1,expected_options_hash:route.options_hash,confirmed:true};
+ await assert.rejects(run('assign_replicate_model',params),/Enable/);
+ await assert.rejects(run('set_replicate_option',{...params,enabled:true,defaults:{resolution:'bad'}}),/default/);
+ const opt=await run('set_replicate_option',{...params,enabled:true,defaults:{resolution:'2K'}});
+ assert.equal(state.assignments[0].model_key,'vendor/original');
+ await assert.rejects(run('assign_replicate_model',params),/changed/);
+ params.expected_options_hash=opt.options_hash;
+ const saved=await run('assign_replicate_model',params);
+ assert.equal(saved.revision,4);
+ assert.deepEqual(state.assignments[0].defaults,{resolution:'2K'});
+ await assert.rejects(run('assign_replicate_model',params),/changed/);
+ await assert.rejects(run('save_replicate_model',{expected_revision:1,enabled:false,confirmed:true}),/Reassign/);
+ const fixed=await run('save_replicate_model',{expected_revision:1,confirmed:true,price:{billing_type:'prediction',unit_price_usd:0.02}});
+ assert.equal(fixed.pricing.mode,'fixed');
+ assert.equal(fixed.unit_price_usd,0.02);
+ await assert.rejects(run('save_replicate_model',{expected_revision:1,confirmed:true,enabled:true}),/changed/);
+});
