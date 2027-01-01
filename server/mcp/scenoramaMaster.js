@@ -183,6 +183,22 @@ export async function scenoramaMaster(ctx, a, helpers) {
         .map((edit) => ({ edit })),
       ...items.map(({ item, kind }) => ({ gallery: gallery(item, kind, segment, media, original, act) })),
     ];
+    // Append saved actor cutouts after the original entries to preserve existing offsets.
+    const actor_shot_offset = records.length;
+    for (const actor of people) {
+      for (const shot of list(actor.actor_shots)) {
+        if (!shot?.id) continue;
+        const item = {
+          role_id: actor.id, name: actor.name, id: shot.id,
+          image_url: media(shot.image_url), transparent_background: shot.transparent_background === true,
+        };
+        for (const key of ['shot','angle','pose','gaze','expression','costume','lighting','action',
+          'resolution','aspect_ratio','created_at','model_key']) {
+          if (typeof shot[key] === 'string') item[key] = shot[key].slice(0, 300);
+        }
+        records.push({actor_shot:item});
+      }
+    }
     const start = Math.floor(a.content_offset ?? 0),
       limit = Math.min(200, Math.floor(a.content_length ?? 100));
     const entries = [];
@@ -196,6 +212,8 @@ export async function scenoramaMaster(ctx, a, helpers) {
     requireValue(entries.length || start >= records.length, 'MASTER entry too large');
     return {
       ...summary,
+      actor_shot_offset,
+      actor_shot_count: records.length - actor_shot_offset,
       entries,
       next_offset: start + entries.length < records.length ? start + entries.length : null,
     };
