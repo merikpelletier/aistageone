@@ -7,6 +7,10 @@ import {linkedSet,setViews,sameView} from './scenoramaSetViews.js';
 import {formats,angles} from './scenoramaActorShots.js';
 import {defaultPlacement,drawComposition,frameWidth,frameHeight,moveLayer} from './scenoramaComposition.js';
 
+const pageSize=4;
+const emptyFilters={format:'',angle:'',search:''};
+const fold=value=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+
 async function loadPixels(url){
   const image=new Image();
   image.crossOrigin='anonymous';
@@ -35,6 +39,9 @@ export default function ShotComposition({project,scene,master,source,stage,owner
   const shots=actor?.actor_shots.filter(s=>s.transparent_background && s.image_url)||[];
   const [shotId,selectShot]=useState(saved?.actorShotId);
   const shot=shotId ? shots.find(s=>s.id===shotId) : shots[0];
+  // Browsing the gallery must not change the active composition.
+  const [filters,setFilters]=useState(emptyFilters);
+  const [requestedPage,setPage]=useState(()=>Math.max(0,Math.floor(shots.indexOf(shot)/pageSize)));
   const [sets,list]=useState(null),[setId,selectSet]=useState(''),[url,selectUrl]=useState('');
   const [failed,fail]=useState(false),[attempt,retry]=useState(0);
   const [placement,place]=useState(saved?.placement||defaultPlacement);
@@ -45,10 +52,27 @@ export default function ShotComposition({project,scene,master,source,stage,owner
   const set=sets?.find(s=>s.id===setId);
   const view=url ? set?.views.find(v=>v.url===url) : set?.views[0];
   const label=(options,k)=>{const row=options.find(f=>f[0]===k);return row?t('scenorama.actorShots.'+k,{fr:row[1],en:row[2]}):k;};
+  const shotName=s=>[label(formats,s.shot),label(angles,s.angle),s.expression].filter(Boolean).join(' · ');
+  const query=fold(filters.search);
+  const filtered=filters.format || filters.angle || query;
+  const matches=filtered ? shots.filter(s=>
+    (!filters.format || filters.format===s.shot) && (!filters.angle || filters.angle===s.angle) &&
+    (!query || fold([shotName(s),s.pose,s.gaze,s.costume,s.lighting,s.action].join(' ')).includes(query))
+  ) : shots;
+  const pageCount=Math.ceil(matches.length/pageSize);
+  const page=Math.max(0,Math.min(requestedPage,pageCount-1));
+  const visible=matches.slice(page*pageSize,(page+1)*pageSize);
+  function filterBy(key,value){
+    setFilters(current=>({...current,[key]:value}));
+    setPage(0);
+  }
+  function resetGallery(){
+    setFilters(emptyFilters);
+    setPage(Math.max(0,Math.floor(shots.indexOf(shot)/pageSize)));
+  }
   const viewName=v=>v.angle==='reference'?L('referenceView','Référence','Reference')+' '+v.index:
     (v.angle==='Wide'?L('wideView','Vue large','Wide view'):wallName(v.angle,t))+' · '+
     (v.time==='day'?L('day','Jour','Day'):L('night','Nuit','Night'));
-  const shotName=s=>[label(formats,s.shot),label(angles,s.angle),s.expression].filter(Boolean).join(' · ');
   useEffect(()=>{
     let live=true;
     async function fetchSets(){
@@ -164,19 +188,56 @@ export default function ShotComposition({project,scene,master,source,stage,owner
       </button>
     </> : <>
       <label className="block">{L('actor','Personnage','Character')}
-        <select className={control} value={actorId} onChange={e=>{selectActor(e.target.value);selectShot('');resetLayer('actor')}}>
+        <select className={control} value={actorId} onChange={e=>{selectActor(e.target.value);selectShot('');setFilters(emptyFilters);setPage(0);resetLayer('actor')}}>
           {actors.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </label>
-      <div className="flex gap-1 overflow-x-auto pb-1">{shots.map(s=>
-        <button type="button" key={s.id} aria-pressed={s.id===shot?.id} title={shotName(s)}
-          className="w-24 shrink-0 border border-white/20 bg-[#303940] text-xs aria-pressed:border-[#23c7be] aria-pressed:bg-[#154543]"
-          onClick={()=>{selectShot(s.id);focus('actor')}}>
-          <img alt={shotName(s)} src={s.image_url} className="h-20 w-full object-contain"/>
-          <span className="block p-1">{label(formats,s.shot)}<br/>{label(angles,s.angle)}</span>
-        </button>)}</div>
+      {shots.length>pageSize && <div className="space-y-1.5">
+        <div className="grid grid-cols-2 gap-1.5">
+          {[[formats,'format',L('allFramings','Cadrages','Framing')],[angles,'angle',L('allAngles','Angles','Angles')]].map(([options,key,title])=>
+            <select key={key} aria-label={title} className={field+' w-full min-w-0 text-xs'} value={filters[key]}
+              onChange={e=>filterBy(key,e.target.value)}>
+              <option value="">{title}</option>
+              {options.filter(([v])=>shots.some(s=>s[key==='format'?'shot':'angle']===v)).map(([v])=>
+                <option key={v} value={v}>{label(options,v)}</option>)}
+            </select>)}
+        </div>
+        <input type="search" className={field+' block w-full min-w-0 text-xs'} value={filters.search}
+          aria-label={L('findActorShot','Chercher un plan','Find a shot')}
+          placeholder={L('shotSearchHint','Expression, costume, action…','Expression, wardrobe, action…')}
+          onChange={e=>filterBy('search',e.target.value)}/>
+        <div className="flex items-center justify-between gap-1 text-xs">
+          <span aria-live="polite">{matches.length} / {shots.length} {L('shotCount','plans','shots')}</span>
+          {filtered && <button type="button" className="text-teal-200 underline" onClick={resetGallery}>
+            {L('clearShotFilters','Tout voir','Show all')}
+          </button>}
+        </div>
+      </div>}
+      {!matches.length && <p className="text-xs text-white/75">{L('noShotMatches','Aucun plan ne correspond.','No matching shots.')}</p>}
+      <div className="grid min-w-0 grid-cols-2 gap-1.5">
+        {visible.map(s=>
+          <button type="button" key={s.id} aria-pressed={s.id===shot?.id} title={shotName(s)}
+            className="flex min-w-0 flex-col items-center border border-white/20 bg-[#303940] p-1 text-xs leading-tight aria-pressed:border-[#23c7be] aria-pressed:bg-[#154543]"
+            onClick={()=>{selectShot(s.id);focus('actor')}}>
+            <img alt="" src={s.image_url} className="h-20 w-full min-w-0 object-contain"/>
+            <span className="w-full whitespace-normal break-words pt-1"><strong>{label(formats,s.shot)}</strong><br/>{label(angles,s.angle)}</span>
+          </button>)}
+      </div>
+      {pageCount>1 && <div className="flex items-center justify-between gap-1">
+        <button type="button" className={button} disabled={!page} onClick={()=>setPage(page-1)}
+          aria-label={L('prevShots','Plans précédents','Previous shots')}>←</button>
+        <select className={field+' min-w-0 text-xs'} value={page} onChange={e=>setPage(Number(e.target.value))}
+          aria-label={L('shotsPage','Page de plans','Shot page')}>
+          {Array.from({length:pageCount},(_,n)=><option key={n} value={n}>{n+1} / {pageCount}</option>)}
+        </select>
+        <button type="button" className={button} disabled={page===pageCount-1} onClick={()=>setPage(page+1)}
+          aria-label={L('nextShots','Plans suivants','Next shots')}>→</button>
+      </div>}
+      {shot && !visible.includes(shot) && <button type="button" className="w-full break-words text-left text-xs text-teal-200 underline" onClick={resetGallery}>
+        {L('selectedShot','Revoir le plan actif','Show active shot')} · {label(formats,shot.shot)} · {label(angles,shot.angle)}
+      </button>}
       {!shot && <p role="alert">{L('missingActorShot','Choisis un plan disponible.','Choose an available shot.')}</p>}
-      {shot?.expression && <p className="text-xs text-teal-100">{shot.expression}</p>}
+      {visible.includes(shot) && shot?.expression && <p className="break-words text-xs text-teal-100">{shot.expression}</p>}
       {failed && <button type="button" className={button} onClick={()=>{fail(false);retry(v=>v+1)}}>{L('retrySets','Recharger les décors','Reload sets')}</button>}
       <label className="block">{L('set','Décor','Set')}
         <select className={control} value={setId} onChange={e=>{selectSet(e.target.value);selectUrl('');resetLayer('background')}}>
