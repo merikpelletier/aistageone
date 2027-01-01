@@ -101,8 +101,8 @@ export default function ScenoramaActorShots({actor,projectId,save,saving,availab
       <button type="button" className={button} disabled={busy||saving}
         onClick={()=>begin(active,'copy')}>{L('duplicateShot','Dupliquer ce plan','Duplicate this shot')}</button>
     </div>}
-    {!editing && !pending && <ActorShotGallery key={shots.length} {...{shots,label,L,button,field}}
-      shot={preview} shotName={name} checkerboard={backgrounds.grid} onSelect={setView}/>}
+    {shots.length > 0 && <ActorShotGallery key={shots.length} {...{shots,label,L,button,field}}
+      shot={active} shotName={name} checkerboard={backgrounds.grid} onSelect={setView}/>}
     {preview && <figure className="space-y-2">
       <img className="w-full h-72 object-contain" style={backgrounds[background]} src={preview.image_url} alt={name(preview)}/>
       <figcaption className="break-words">{name(preview)}
