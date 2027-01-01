@@ -1,7 +1,8 @@
 import ScenoramaMix from './ScenoramaMix.jsx';
 import ScenoramaSoundPanel from './ScenoramaSoundPanel.jsx';
 import {resolveMix} from './scenoramaMix.js';
-import {acceptHD} from './scenoramaHD.js';
+import ShotComposition from './ShotComposition.jsx';
+import {acceptHD,acceptComposition} from './scenoramaHD.js';
 import ScenoramaFrame from './ScenoramaFrame.jsx';
 import ScenoramaPlates from './ScenoramaPlates.jsx';
 import { frameBox, MAX_ZOOM } from './scenoramaFrame.js';
@@ -270,7 +271,7 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
     stop();
     if (source?.id !== asset.id) loaded(0);
     setPending(false);
-    setDraft({...selection, choosingAngle:false, source:asset, point:point ?? framing({x:asset.position_x,y:asset.position_y})});
+    setDraft({...selection, composing:false, choosingAngle:false, source:asset, point:point ?? framing({x:asset.position_x,y:asset.position_y})});
     say('');
   }
   function direct({line}, range) {
@@ -289,9 +290,10 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
       asset.id === previous?.source_id ? framing(previous.camera.start) : undefined);
   }
   async function useHD(view) {
-    if(!draft || !pending || lock.current) return false;
+    if(!draft || (!pending && !draft.composing) || lock.current) return false;
     if(draft.count>1 && !window.confirm(L('replaceRange','Remplacer les plans de ce passage ?', 'Replace shots in this passage?')))return false;
-    const result=acceptHD({project,scene,segment:part,edits,draft,view});
+    const apply=draft.composing ? acceptComposition : acceptHD;
+    const result=apply({project,scene,segment:part,edits,draft,view});
     const pos=track(result.updated,part,takes).find(c=>c.edit.id===result.id)?.start;
     if(pos==null || !await save(result.updated,result.next,result.plate)) return false;
     setEdits(result.updated);
@@ -301,7 +303,7 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
     return true;
   }
   async function validate() {
-    if (!draft || draft.choosingAngle || pending || creating || lock.current) return;
+    if (!draft || draft.composing || draft.choosingAngle || pending || creating || lock.current) return;
     try {
       const {line,first,last,point,count} = draft;
       const details = {shot_type:draft.shot,expression_direction:draft.direction};
@@ -540,7 +542,7 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
         next={...next,production_settings:{...settings,scenorama:{...settings.scenorama,soundtrack:pendingMix}}};
       }
       const saved = (await onSave(next, { silent: true, expectedRevision:project.updated_date, audioOnly }))?.production_settings?.scenorama;
-      if(plate && !saved?.plates.some(p=>p.id===plate.id && p.image_url===plate.image_url)) throw new Error();
+      if(plate && !saved?.plates.some(p=>p.id===plate.id && p.image_url===plate.image_url && (!plate.composition || same(p.composition,plate.composition)))) throw new Error();
       if (!saved || !same(segmentEdits(saved, sid), JSON.parse(JSON.stringify(current)))) throw new Error();
       if(pendingMix && !same(saved.soundtrack,pendingMix))throw new Error();
       reused.current.clear();
@@ -633,6 +635,7 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
     save();return true;
   },previewTrack(){
     stop();
+    if(draft?.composing)return null;
     if(draft){
       const point=framing(draft.point);
       const seconds=clip?.duration || 3;
@@ -644,7 +647,7 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
     if (editingScene) {window.alert(L('finishScene','Ferme l’image de scène avec Retour.','Close the scene image with Back.'));return true}
     if (creating || saving || lock.current) return true;
     if (marking && !window.confirm(L('leaveMarks','Quitter le repérage sans enregistrer ?','Leave without saving the marks?'))) return true;
-    if (tool==='panel' || tool==='shots') {stop();return false;}
+    if (!draft?.composing && (tool==='panel' || tool==='shots')) {stop();return false;}
     if (draft || dirty) {
       const message=draft ? L('finishDraft','Valide ou annule le plan en cours.','Confirm or cancel the current shot.') :
         L('saveChanges','Enregistre les changements du montage.','Save your edit changes.');
@@ -757,9 +760,13 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
           </select>
           </>}
           {draft && !pending && <>
-            <button type="button" className={accent} disabled={ratio<=0 || pending || creating || draft.choosingAngle} onClick={validate}>
+            {master && !imageTool && <button type="button" className={button} aria-pressed={!!draft.composing}
+              onClick={()=>{stop();setDraft({...draft,composing:!draft.composing,choosingAngle:false})}}>
+              {draft.composing?L('backToFrame','Retour au cadrage','Back to framing'):L('compose','Composer un plan','Compose a shot')}
+            </button>}
+            {!draft.composing && <button type="button" className={accent} disabled={ratio<=0 || pending || creating || draft.choosingAngle} onClick={validate}>
               {L('saveFrameOnly','Garder le cadrage · 0 crédit','Keep framing · 0 credits')}
-            </button>
+            </button>}
             <button type="button" className={button} onClick={cancel}>{L('cancel','Annuler','Cancel')}</button>
           </>}
           {!draft && !marking && masterEditor && scenes.length>0 && <button className={button} type="button"
@@ -811,7 +818,7 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
                 </div> : draft ? <>
                   <p className="mb-2 line-clamp-2 text-sm text-teal-100" title={draft.text}>« {draft.text} »</p>
                   <div ref={setStage} data-variant-stage="" />
-                  <div hidden={pending}>
+                  <div hidden={pending || draft.composing}>
                   <ScenoramaFrame key={source.id} {...{source,image,ratio,loaded,L}} point={draft.point}
                     disabled={pending || creating || saving || draft.choosingAngle} change={point=>setDraft({...draft,point,shot:point.zoom===draft.point.zoom?draft.shot:undefined})}/>
                   </div>
@@ -857,7 +864,7 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
                   </span>
                 </div>}
                 </>}
-                <div hidden={!!editorRef && (!side || imageTool || adjusting)}>
+                <div hidden={draft?.composing || (!!editorRef && (!side || imageTool || adjusting))}>
                 <div className="mb-2 flex flex-wrap gap-1">
                   {draft && <>
                     <button type="button" className={button} disabled={saving || creating || lock.current}
@@ -936,7 +943,8 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
               </div>
               <aside hidden={!side} className="min-w-0 space-y-3 bg-[#161b20] p-3 text-sm lg:max-h-[62vh] lg:overflow-y-auto">
                 {tool==='shots' && !draft && <button type="button" className={button} onClick={closeTool}>{L('closeTool','Fermer','Close')}</button>}
-                {shotTools && (!draft || imageTool) && (imageTool || !dirty) ? <>
+                {draft?.composing ? <ShotComposition key={source.id} {...{project,scene,master,source,stage,ownerId,button,field,L,t,busy}}
+                  speaker={draft.line?.speaker_id} accept={useHD}/> : shotTools && (!draft || imageTool) && (imageTool || !dirty) ? <>
                   <div className="flex justify-end">
                     <button type="button" className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white"
                       aria-label={L('closeTool','Fermer','Close')} onClick={()=>{if(!marking || window.confirm(L('leaveMarks','Quitter le repérage sans enregistrer ?','Leave without saving the marks?'))) closeTool()}}>
@@ -1142,7 +1150,7 @@ export default function ScenoramaMontage({ user, ownerId, project, chapter, segm
                 )}
               </>}
               </aside>
-              <div ref={timeline} hidden={!!editorRef && (!side || imageTool || adjusting)} className="min-w-0 lg:col-span-2 overflow-x-auto border-t border-white/10 pt-2">
+              <div ref={timeline} hidden={draft?.composing || (!!editorRef && (!side || imageTool || adjusting))} className="min-w-0 lg:col-span-2 overflow-x-auto border-t border-white/10 pt-2">
                 <div style={{ minWidth: Math.min(60000, Math.max(320, clips.length * 90, duration * 40)) }}>
                   <div className="relative flex h-14 bg-black/50">
                     {clips.map(({ edit: e, duration: d, start }, i) => (

@@ -58,6 +58,27 @@ export function acceptHD({project,scene,segment,edits,draft,view}){
     ...(roles.length && {face_zones:{source:view.image_url,scope:'character',roles}}),
     ...(box && {expression_edit:{...expression,box}})
   });
+  return stagePlate({project,scene,segment,edits,draft,plate});
+}
+
+export function acceptComposition({project,scene,segment,edits,draft,view}){
+  const {actorShotId,actorUrl,placement}=view.composition;
+  const actor=project.characters.find(c=>c.id===view.character_ids[0]);
+  const shot=actor?.actor_shots?.find(s=>s.id===actorShotId && s.image_url===actorUrl && s.transparent_background);
+  if(!shot || !view.image_url || !view.set_view?.url || !placement?.actor || !placement.background ||
+    !scene.master_ids.includes(view.master_id)) throw Error('Stale composition');
+  // The scene association supports existing plate tools. Neither layer uses MASTER pixels.
+  const plate=newPlate(view.master_id,{
+    ...view,source:'composition',aspect_ratio:'16:9',shot:shot.shot==='full'?'wide':shot.shot,
+    references:{[actor.id]:shot.reference_image_urls||[]},
+    expression:shot.expression||'',action_text:shot.action||''
+  });
+  return stagePlate({project,scene,segment,edits,plate,draft:{...draft,shot:plate.shot,
+    direction:{ids:[actor.id],text:shot.expression||''}}});
+}
+
+function stagePlate({project,scene,segment,edits,draft,plate}){
+  const lib=project.production_settings.scenorama;
   const linked={...scene,plate_ids:[...scene.plate_ids,plate.id]};
   const staged=withProduction(project,{...lib,plates:[...lib.plates,plate],
     scenes:lib.scenes.map(s=>s.id===scene.id?linked:s)});
@@ -71,7 +92,7 @@ export function acceptHD({project,scene,segment,edits,draft,view}){
   });
   const point={x:50,y:50,zoom:1};
   const updated=selection.next.map(e=>e.id!==selection.id?e:{...e,scene_id:scene.id,source_id:plate.id,
-    shot_type:draft.shot||view.shot,expression_direction:draft.direction||{ids:view.character_ids,text:''},
+    shot_type:draft.shot||plate.shot,expression_direction:draft.direction||{ids:plate.character_ids,text:''},
     movement:'static',camera:{start:point,end:{...point}}});
   return {next:saveMontage(staged,scene.chapter_id,segment.id,updated),updated,id:selection.id,plate};
 }
