@@ -16,14 +16,23 @@ const directions=[
   ['costume','Costume','Wardrobe'],['lighting','Éclairage','Lighting'],['action','Action','Action'],
 ];
 
+function shotDirection(source){
+  const values={
+    shot:formats.some(([k])=>k===source?.shot)?source.shot:'dialogue',
+    angle:angles.some(([k])=>k===source?.angle)?source.angle:'front',
+  };
+  for(const [key] of directions)values[key]=typeof source?.[key]==='string'?source[key]:'';
+  return values;
+}
+
 export default function ScenoramaActorShots({actor,projectId,save,saving,available,setGenerating}) {
   const t=useStudioTranslation();
   const L=(key,fr,en)=>t('scenorama.actorShots.'+key,{fr,en});
   const refs=actorRefs(actor);
-  const [mode,setMode]=useState(actor.actor_shots?.length ? 'gallery' : 'new');
+  const [mode,setMode]=useState(!actor.actor_shot_draft && actor.actor_shots?.length ? 'gallery' : 'new');
   const [selected,setSelected]=useState('');
   const look=selected ? refs.find(url=>url===selected) : refs[0];
-  const [direction,setDirection]=useState({shot:'dialogue',angle:'front'});
+  const [direction,setDirection]=useState(()=>shotDirection(actor.actor_shot_draft));
   const [background,setBackground]=useState('grid');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -40,9 +49,7 @@ export default function ScenoramaActorShots({actor,projectId,save,saving,availab
   const preview=pending || (!editing && active);
   function begin(source, nextMode){
     if(lock.current || saving)return;
-    const values={shot:source?.shot || 'dialogue',angle:source?.angle || 'front'};
-    for(const [key] of directions) values[key]=source?.[key] || '';
-    setDirection(values);
+    setDirection(shotDirection(source || actor.actor_shot_draft));
     setSelected((source || active)?.reference_image_urls?.at(-1) || look || refs[0] || '');
     setMode(nextMode);
     setError('');
