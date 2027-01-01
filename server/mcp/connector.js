@@ -1,3 +1,4 @@
+import {actorShotOperation} from './actorShotOperation.js';
 import {transitions,movements} from '../../src/components/studio/scenoramaMontageModel.js';
 import {plateSchema} from './scenoramaPlates.js';
 import {masterSchema,scenoramaMaster} from './scenoramaMaster.js';
@@ -101,6 +102,8 @@ const shopColumns='id,title,description,description_fr,description_en,original_l
 const vaultImageColumns='id,updated_date,name,url,media_type,asset_category,actor_name,aspect_ratio,author_name,folder_id,tags,style_tags,color_palette,is_magazine_ready';
 const generation = { prompt: str(12000), model_key: str(200) };
 // SCENORAMA source text only. Never accept a replacement chapter or media fields.
+const actorShot = obj({action:en('quote','generate'),role_id:id,look_index:num(0,199),
+  ...paid,quote_id:str(64),max_credits:num(0,10000000)},['action','role_id']);
 const shotFields = ['pose','gaze','expression','costume','lighting','action'];
 const actorShotDraft = obj({
   role_id:id, shot:{type:'string',enum:['dialogue','reaction','close','medium','full']},
@@ -264,7 +267,7 @@ export const TOOLS = [
   tool('attach_ai_pilot_character_reference','Append an authorized Vault or Assets Shop image to a draft AI Pilot character. Preserve existing references; read the character revision first. No purchase or generation.',obj({character_id:id,source:en('vault','shop'),asset_id:id,image_index:num(0,199),expected_revision:str(100)},['character_id','source','asset_id','expected_revision']),false),
   tool('get_creative_record','Read one creative record, including its revision timestamp. For SCENORAMA MASTER, PLATES and MONTAGE use content_offset=0, see get_creative_schema. For FotoPlay, use chapter_id and optionally segment_id to read text and saved character zones. A single segment can include verified master image links for marked shots. Large projects return a compact index. For large Dossier page content, request bounded content chunks using content_offset and content_length.',obj({type:types,id,chapter_id:id,segment_id:id,content_offset:num(0,100000000),content_length:num(1,8000)},['type','id'])),
   tool('create_creative_record','Create an aistage one draft or Vault record. Call get_creative_schema first. Never set ownership, publication, payment or access-control fields.',obj({type:types,fields:json},['type','fields']),false),
-  tool('update_creative_record','SCENORAMA fields.actor_shot_draft alone prefills a new transparent actor shot without generating. fields.montage edits the visual track. Fields.plate or fields.master support preview, save, reuse, quote and generate with explicit cost approval only. See get_creative_schema. For author_story_project use fields.chapter_text alone (see get_creative_schema) to edit the source chapter and edit or append dialogue/narration by segment, even after publication. Never republishes. For owned SCENORAMA dossiers including published editions, fields.lodge_text edits only existing role introductions, display names and look descriptions, names and keywords, with project_id and current revision. For owned novels use only fields.narration_batch. Quote with action=quote, model_key, voice, language_code, Vault folder_id and optional chapter_id/pages. Use status with batch_id. Only after explicit batch cost approval use run with batch_id, confirmed, max_credits, max_provider_usd and applicable publication confirmations. One run queues the whole approved batch. Never loop run. Use status with batch_id and job_id. simulate tests the queue without generating or attaching audio. For an owned published MIM only, preview fields.mim_music_append {vault_asset_id} then pass its rights_scope, confirm_rights:true and confirm_review:true only after explicit rights and manual review approval. Read the record first and pass its current revision exactly to avoid overwriting concurrent edits.',obj({type:types,id,expected_revision:str(100),fields:json},['type','id','expected_revision','fields']),false,true),
+  tool('update_creative_record','SCENORAMA fields.actor_shot_draft saves directions only. fields.actor_shot alone: quote, then generate and append to the actor gallery with explicit credit approval, confirmed=true, quote_id, max_credits and new UUID request_id. Never auto-retry. fields.montage edits the visual track. Fields.plate or fields.master support preview, save, reuse, quote and generate with explicit cost approval only. See get_creative_schema. For author_story_project use fields.chapter_text alone (see get_creative_schema) to edit the source chapter and edit or append dialogue/narration by segment, even after publication. Never republishes. For owned SCENORAMA dossiers including published editions, fields.lodge_text edits only existing role introductions, display names and look descriptions, names and keywords, with project_id and current revision. For owned novels use only fields.narration_batch. Quote with action=quote, model_key, voice, language_code, Vault folder_id and optional chapter_id/pages. Use status with batch_id. Only after explicit batch cost approval use run with batch_id, confirmed, max_credits, max_provider_usd and applicable publication confirmations. One run queues the whole approved batch. Never loop run. Use status with batch_id and job_id. simulate tests the queue without generating or attaching audio. For an owned published MIM only, preview fields.mim_music_append {vault_asset_id} then pass its rights_scope, confirm_rights:true and confirm_review:true only after explicit rights and manual review approval. Read the record first and pass its current revision exactly to avoid overwriting concurrent edits.',obj({type:types,id,expected_revision:str(100),fields:json},['type','id','expected_revision','fields']),false,true),
   tool('fotoplay_add_chapter','Add a chapter with nine draft segments using the existing FotoPlay model. Does not generate paid media.',obj({project_id:id,expected_revision:str(100),title:str(300),brief:str()},['project_id','expected_revision','title']),false),
   tool('fotoplay_update_segment','Patch text, camera, narration and continuity instructions on one existing FotoPlay segment, retaining all other chapters and fields.',obj({project_id:id,chapter_id:id,segment_id:id,expected_revision:str(100),fields:obj(segmentFields)},['project_id','chapter_id','segment_id','expected_revision','fields']),false),
   tool('fotoplay_attach_image','Attach an owned Vault image or authorized Assets Shop image to a draft FotoPlay segment; preserve the image version history.',obj({project_id:id,chapter_id:id,segment_id:id,asset_id:id,source:en('vault','shop'),image_index:num(0,199),expected_revision:str(100)},['project_id','chapter_id','segment_id','asset_id','expected_revision']),false),
@@ -1120,7 +1123,7 @@ export async function callTool(name,args,ctx){
       const row=checked(await q.update(fields).eq('created_by_id',user.id).eq('id',a.id).eq('updated_date',a.expected_revision).select(meetingColumns).maybeSingle());
       if(!row)bad('Meeting changed or permission denied. Read again before editing.');return row;
     }
-    case 'get_creative_schema': {const s=spec(a.type);return {type:a.type,fields:s.fields,...(a.type==='author_story_project'?{montage:montageHelp,master:masterHelp,plate:{...plateHelp,generation:masterHelp.generation},source_only_patch:{actor_shot_draft:actorShotDraft,chapter_text:chapterText,cast_name:castName}}:{}),...(a.type==='dossier'?{published_mim_patch:{mim_music_append:musicAppend},narration_batch:narrationBatch}:{}),required_on_create:s.required,revision_field:s.stamp,admin_catalog:!!s.catalog};}
+    case 'get_creative_schema': {const s=spec(a.type);return {type:a.type,fields:s.fields,...(a.type==='author_story_project'?{montage:montageHelp,master:masterHelp,plate:{...plateHelp,generation:masterHelp.generation},source_only_patch:{actor_shot:actorShot,actor_shot_draft:actorShotDraft,chapter_text:chapterText,cast_name:castName}}:{}),...(a.type==='dossier'?{published_mim_patch:{mim_music_append:musicAppend},narration_batch:narrationBatch}:{}),required_on_create:s.required,revision_field:s.stamp,admin_catalog:!!s.catalog};}
     case 'list_assets_shop_categories': {
       const fields='id,key,label_en,label_fr,display_order';
       const rows=checked(await db.from('asset_category').select(fields).eq('is_active',true).order('display_order').order('id'));
@@ -1198,6 +1201,11 @@ export async function callTool(name,args,ctx){
     }
     case 'create_creative_record':return createRow(db,user,a.type,a.fields);
     case 'update_creative_record': {
+      if(a.type==='author_story_project'&&Object.hasOwn(a.fields,'actor_shot')){
+        validate(obj({actor_shot:actorShot},['actor_shot']),a.fields);
+        return actorShotOperation(ctx,a,{checked,validateDraft:d=>validate(actorShotDraft,d),
+          invoke:(...params)=>invoke(db,...params),media:url=>shopReferenceUrl(url,projectUrl)});
+      }
       if(a.type==='author_story_project'&&Object.hasOwn(a.fields,'montage')){
         validate(obj({montage},['montage']),a.fields);
         return runMaster();
@@ -1377,7 +1385,9 @@ export async function dispatch(message,{authenticate,challenge}){
     if(process.env.MIM_REGISTRY_KEY && data && !Array.isArray(data) && typeof data==='object'){
       const tool=message.params.name,args=message.params.arguments||{};
       let event;
-      if(tool==='update_creative_record'&&args.type==='author_story_project'&&(args.fields.master||args.fields.plate||args.fields.montage)){
+      if(tool==='update_creative_record'&&args.type==='author_story_project'&&args.fields.actor_shot){
+        if(data.file_url)event={kind:'media',id:'generate_image',url:data.file_url,model:data.model_key};
+      }else if(tool==='update_creative_record'&&args.type==='author_story_project'&&(args.fields.master||args.fields.plate||args.fields.montage)){
         if(data.file_url)event={kind:'media',id:'generate_image',url:data.file_url,model:'google/nano-banana-2'};
         else if(data.saved)event={kind:'revision',table:args.type,id:args.id};
       }else if(['generate_image','generate_speech','generate_video','get_audio_job'].includes(tool)){
