@@ -159,7 +159,8 @@ if (authorProduction.includes('COMIC PANEL ${')) failures.push('Story Blocks Aut
 if (authorProduction.includes('const framePrompt = (panel, index) => `${segment.image_instruction}')) failures.push('Story Blocks Author frame direction: shared direction must not override the author prompt for an individual frame');
 forbidMarker('Story Blocks Author image generator', authorProduction, "method: 'compose_scene'");
 const storyImageEndpoint = read('supabase/functions/generate-image/index.ts');
-for (const marker of ["models/google/nano-banana-2/predictions", 'image_input: referenceImages', 'reference_image_urls', 'referenceUrls.map(toDataUri)']) {
+forbidMarker('Story Blocks Author image endpoint', storyImageEndpoint, 'google/nano-banana-2');
+for (const marker of ['quoteAiService(', "input, requestedModel, 'image'", 'models/${imageQuote.model_key}/predictions', 'explicitCost: imageQuote.credits', 'image_input: referenceImages', 'reference_image_urls', 'referenceUrls.map(toDataUri)']) {
   requireMarker('Story Blocks Author image endpoint', storyImageEndpoint, marker);
 }
 const authorModel = read('src/components/studio/authorStoryModel.js');
