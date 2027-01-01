@@ -1,3 +1,4 @@
+import { checkActorPng } from './transparentPng.js';
 import { installModelControl } from '../_shared/modelControlRuntime.ts';
 installModelControl('generate-image');
 import { serveWithCors } from './_legacy/cors.ts';
@@ -33,11 +34,18 @@ serveWithCors(async (request) => {
     : [];
   // Use the same approved option for the price and the existing model controller.
   const requestedModel = body.model_key || body.ai_model_key || body.model_keys?.image || null;
-  const input = { prompt: String(body.prompt || ''), resolution: '2K', aspect_ratio: body.aspect_ratio || '1:1' };
+  const transparent = body.transparent_background === true;
+  const input = {
+    ...(transparent ? { transparent_background: true, output_format: 'png' } : {}),
+    prompt: String(body.prompt || ''), resolution: '2K', aspect_ratio: body.aspect_ratio || '1:1' };
   const imageQuote = await quoteAiService(
     billing.service, 'generate-image',
     input, requestedModel, 'image',
   );
+  if (transparent && (imageQuote.model_key !== 'google/nano-banana-3' || !referenceUrls.length ||
+      !Number.isFinite(body.max_credits) || requestedModel !== imageQuote.model_key)) {
+    throw new Error('Vérifiez le devis et la référence / Check the quote and reference');
+  }
   if (body.max_credits != null && !(Number(body.max_credits) >= imageQuote.credits)) {
     throw new Error('Prix modifié. Actualisez le devis. / Price changed. Refresh the quote.');
   }
@@ -52,7 +60,7 @@ serveWithCors(async (request) => {
     const response = await fetch(`${REPLICATE_API}/models/${imageQuote.model_key}/predictions`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Prefer: 'wait=60' },
-      body: JSON.stringify({ input: { ...input, image_input: referenceImages, output_format: 'jpg' } }),
+      body: JSON.stringify({ input: { ...input, image_input: referenceImages, output_format: transparent ? 'png' : 'jpg' } }),
     });
     const prediction = await response.json();
     if (!response.ok) throw new Error(prediction.detail || 'Replicate generation failed');
@@ -78,9 +86,10 @@ serveWithCors(async (request) => {
     const mediaResponse = await fetch(outputUrl);
     if (!mediaResponse.ok) throw new Error(`Unable to download generated image (${mediaResponse.status})`);
     const blob = await mediaResponse.blob();
-    const objectPath = `${billing.user.id}/${crypto.randomUUID()}.jpg`;
+    if (transparent) await checkActorPng(blob);
+    const objectPath = `${billing.user.id}/${crypto.randomUUID()}.${transparent ? 'png' : 'jpg'}`;
     const { error: uploadError } = await billing.service.storage.from('media').upload(objectPath, blob, {
-      contentType: blob.type || 'image/jpeg',
+      contentType: transparent ? 'image/png' : blob.type || 'image/jpeg',
       upsert: false,
     });
     if (uploadError) throw new Error(`Unable to save generated image: ${uploadError.message}`);
@@ -96,6 +105,7 @@ serveWithCors(async (request) => {
   }
 
   return Response.json({
+    ...(transparent ? { transparent_background: true } : {}),
     url: output,
     file_url: output,
     credit_cost: charge.cost,
