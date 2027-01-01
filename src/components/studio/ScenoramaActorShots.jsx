@@ -1,3 +1,4 @@
+import ActorShotGallery from './ActorShotGallery.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { base44 } from '@/api/base44Client';
 import { useAiPriceQuote } from '@/hooks/useAiPriceQuote';
@@ -81,15 +82,11 @@ export default function ScenoramaActorShots({actor,projectId,save,saving,availab
   const change=k=>e=>setDirection({...direction,[k]:e.target.value});
   return <section className="mt-2 min-w-0 space-y-3 border-l-2 border-[#23c7be] bg-[#171d22] p-3 text-sm text-white">
     <h5 className="font-bold">{actor.name} · {L('title','Plans sur fond transparent','Transparent shots')}</h5>
-    {!!shots.length && <div className="flex gap-2 overflow-x-auto pb-1">{shots.map(s=>
-      <button type="button" key={s.id} disabled={!!pending} className="w-24 shrink-0 border border-white/20 aria-pressed:border-[#23c7be]" aria-pressed={preview?.id===s.id}
-        title={name(s)} onClick={()=>setView(s.id)}>
-        <img className="h-24 w-full object-contain" style={backgrounds.grid} src={s.image_url} alt={name(s)}/>
-        <span className="block truncate px-1 text-xs">{name(s)}</span>
-      </button>)}</div>}
+    {!!shots.length && !pending && <ActorShotGallery key={shots.length} {...{shots,label,L,button,field}}
+      shot={preview} shotName={name} checkerboard={backgrounds.grid} onSelect={setView}/>}
     {preview && <figure className="space-y-2">
       <img className="w-full h-72 object-contain" style={backgrounds[background]} src={preview.image_url} alt={name(preview)}/>
-      <figcaption>{name(preview)}
+      <figcaption className="break-words">{name(preview)}
         <span className="block break-words text-xs text-white/75">{[preview.pose,preview.gaze,preview.costume,preview.lighting].filter(Boolean).join(' · ')}</span>
       </figcaption>
       <div className="flex flex-wrap gap-1">{[['grid','Damier','Grid'],['light','Clair','Light'],['dark','Sombre','Dark']].map(([k,fr,en])=>
