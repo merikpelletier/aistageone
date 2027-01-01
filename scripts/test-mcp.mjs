@@ -917,7 +917,7 @@ function masterFixture() {
     ],
   };
   const log = [],
-    state = { cost: 16 };
+    state = { cost: 8, model: 'google/nano-banana-3' };
   const db = {
     from(name) {
       assert.equal(name, 'author_story_project');
@@ -953,9 +953,9 @@ function masterFixture() {
     functions: {
       async invoke(name, params) {
         log.push({ name, ...params });
-        if (name === 'ai-price-quote') return { data: { credits: state.cost } };
+        if (name === 'ai-price-quote') return { data: { credits: state.cost, model_key: state.model } };
         assert.equal(name, 'generate-image');
-        return { data: { file_url: path + 'generated.jpg', credit_cost: 16 } };
+        return { data: { file_url: path + 'generated.jpg', credit_cost: state.cost } };
       },
     },
   };
@@ -1051,13 +1051,19 @@ test('MASTER uses approved exact quote, Replicate service and idempotency key, w
   state.cost = 17;
   await assert.rejects(patch(run));
   assert.equal(log.filter((e) => e.name === 'generate-image').length, 0);
-  state.cost = 16;
+  state.cost = 8;
+  state.model = 'other/model';
+  await assert.rejects(patch(run));
+  state.model = 'google/nano-banana-3';
   const saved = await patch(run);
   assert.equal(saved.master.source, 'generated');
   assert.equal(saved.master.source_prompt, q.prompt);
   assert.equal(log.at(-1).headers['x-idempotency-key'], run.request_id);
   assert.deepEqual(log.at(-1).body, {
     prompt: q.prompt,
+    model_key: 'google/nano-banana-3',
+    resolution: '2K',
+    max_credits: 8,
     aspect_ratio: '16:9',
     reference_image_urls: [path + 'room.jpg', path + 'rose.jpg'],
   });
@@ -1171,6 +1177,9 @@ test('PLATES reject foreign sources, invalid selections, stale changes and alter
   assert.equal(saved.plate.source, 'generated');
   assert.equal(saved.plate.image_url, path + 'generated.jpg');
   assert.equal(log.at(-1).body.aspect_ratio, '1:1');
+  assert.equal(log.at(-1).body.model_key, 'google/nano-banana-3');
+  assert.equal(log.at(-1).body.resolution, '2K');
+  assert.equal(log.at(-1).body.max_credits, q.credits);
   assert.equal(log.filter((r) => r.name === 'generate-image').length, 1);
 });
 

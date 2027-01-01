@@ -38,7 +38,7 @@ const normalizedTextBoxes = (boxes) => (Array.isArray(boxes) ? boxes : []).map((
 }));
 
 
-async function singleImageInput(prompt, entries, ratio, t) {
+async function singleImageInput(prompt, entries, ratio, t, quote) {
   const urls = entries.map(entry => String(entry.url || '').trim());
   const checks = await Promise.all(urls.map(async url => {
     if (!/^(https?:\/\/|data:image\/)/i.test(url)) return false;
@@ -65,7 +65,7 @@ async function singleImageInput(prompt, entries, ratio, t) {
       en: 'Unreadable reference. Check this image before generating again',
     }) + ' (' + (invalid + 1) + ') ' + label);
   }
-  return { prompt, reference_image_urls: urls, aspect_ratio: IMAGE_RATIOS.includes(ratio) ? ratio : '16:9' };
+  return { prompt, model_key: quote.model_key, max_credits: Number(quote.credits), resolution: '2K', reference_image_urls: urls, aspect_ratio: IMAGE_RATIOS.includes(ratio) ? ratio : '16:9' };
 }
 
 
@@ -315,7 +315,7 @@ function SegmentWorkspace({ user, project, translationSource, setProject, active
         {readOnly && <p className="text-xs text-white/70">{t('scenorama.shot.pending',{fr:'Valide le cadrage ou enregistre le montage avant de modifier le plan.',en:'Confirm framing or save the edit before changing the shot.'})}</p>}
       </> : <><b className="text-teal-200">{title} · {source.title}</b>
         <StoryImageAdjustment key={JSON.stringify([tool,edit?.id,source.id])} expressions={expressions} review={review} userEmail={user?.email||''} imageName={project.title+' - '+title}
-        segment={image} ratio={ratio} panelRatio={ratio} price={pricing.compose_scene} busy={busy} setBusy={setBusy}
+        segment={image} ratio={ratio} panelRatio={ratio} shotPricing busy={busy} setBusy={setBusy}
         referenceImages={refs} onApply={async ({target,url,instruction,reference,restore,fingerprint,face})=>{
           if(fingerprint!==adjustmentFingerprint(image,ratio)) throw Error(t('scenorama.changed',{fr:'Le plan a changé.',en:'The shot changed.'}));
           const image_url=restore?image.image_adjustments.single.original.source_url:url;

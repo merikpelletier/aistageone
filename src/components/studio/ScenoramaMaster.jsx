@@ -19,13 +19,12 @@ function Generate({ input, run, label }) {
   const { quote, loading } = useAiPriceQuote({
     service: 'generate-image',
     kind: 'image',
-    modelKey: 'google/nano-banana-2',
     input: { prompt: input.prompt, resolution: '2K', aspect_ratio: '16:9' },
   });
   const price = Number(quote?.credits);
-  const ready = !loading && Number.isFinite(price) && price > 0;
+  const ready = !loading && !!quote?.model_key && Number.isFinite(price) && price > 0;
   return (
-    <button type="button" className={primary + ' w-full'} disabled={!ready} onClick={run}>
+    <button type="button" className={primary + ' w-full'} disabled={!ready} onClick={() => run(quote)}>
       {ready
         ? label('generate', 'Générer', 'Generate') + ' · ' + price + ' ' + label('credits', 'crédits', 'credits')
         : loading
@@ -230,8 +229,8 @@ export default function ScenoramaMaster({
     setGallery('scene');
     setMessage(label('saved', 'Master enregistré', 'Master saved'));
   }
-  async function generate() {
-    const payload = await prepareInput(input.prompt, input.references, '16:9', t);
+  async function generate(quote) {
+    const payload = await prepareInput(input.prompt, input.references, '16:9', t, quote);
     const result = await base44.integrations.Core.GenerateImage(payload);
     if (!result?.file_url) throw new Error(label('missing', 'Image manquante', 'Missing image'));
     revise({
@@ -560,7 +559,7 @@ export default function ScenoramaMaster({
               <Generate
                 key={JSON.stringify(input)}
                 input={input}
-                run={() => task(label('generating', 'Génération…', 'Generating…'), generate)}
+                run={quote => task(label('generating', 'Génération…', 'Generating…'), () => generate(quote))}
                 label={label}
               />
             ) : (

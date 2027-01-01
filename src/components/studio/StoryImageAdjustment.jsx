@@ -1,3 +1,4 @@
+import { useAiPriceQuote } from '@/hooks/useAiPriceQuote';
 import ShotExpression,{renderExpression} from './ShotExpression.jsx';
 import { createPortal } from 'react-dom';
 import React, { useEffect, useRef, useState } from 'react';
@@ -9,7 +10,7 @@ import { useStudioTranslation } from '@/lib/useStudioTranslation';
 
 const button = 'border border-white/10 px-3 py-2.5 text-xs font-black transition-colors disabled:opacity-40';
 
-export default function StoryImageAdjustment({ expressions, review, userEmail, imageName = 'FotoPlay', segment, ratio, panelRatio, price, busy, setBusy, onApply, referenceImages = [] }) {
+export default function StoryImageAdjustment({ expressions, review, userEmail, imageName = 'FotoPlay', segment, ratio, panelRatio, price: fallbackPrice, shotPricing = false, busy, setBusy, onApply, referenceImages = [] }) {
   const t = useStudioTranslation();
   const [targetIndex, setTargetIndex] = useState(review ? null : undefined);
   const actors=expressions?.actors||[];
@@ -32,6 +33,14 @@ export default function StoryImageAdjustment({ expressions, review, userEmail, i
   latest.current = { segment, ratio, onApply };
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const target = targetIndex === undefined ? null : adjustmentTarget(segment, targetIndex);
+  const { quote, loading } = useAiPriceQuote({
+    service: 'generate-image', kind: 'image', enabled: shotPricing && !!target,
+    input: { prompt: instruction.trim(), resolution: '2K', aspect_ratio: expressions ? '1:1' : ratio },
+  });
+  const price = shotPricing
+    ? (!loading && quote?.model_key && Number(quote.credits) > 0 ? Number(quote.credits) : null)
+    : fallbackPrice;
+  const unavailable = shotPricing && price == null;
   const original = target && segment.image_adjustments?.[target.key]?.original;
   const open = (index) => { setTargetIndex(index); setInstruction(''); setReference(''); setCandidate(null); setError(''); };
   const close = () => { if (!pending.current) setTargetIndex(undefined); };
@@ -43,13 +52,14 @@ export default function StoryImageAdjustment({ expressions, review, userEmail, i
   }, [targetIndex]);
 
   const generate = async () => {
-    if (pending.current || busy || !target || !instruction.trim()) return;
+    if (unavailable || pending.current || busy || !target || !instruction.trim()) return;
     pending.current = true; setError(''); setBusy(`${segment.id}-adjust`);
     const fingerprint = adjustmentFingerprint(segment, ratio);
     try {
       const face=expressions ? {...actor,box} : null;
-      const response = face ? await renderExpression(target.url,face,instruction.trim(),expressions.prepare,t) :
+      const response = face ? await renderExpression(target.url,face,instruction.trim(),expressions.prepare,t,quote) :
         await base44.integrations.Core.GenerateImage({
+        ...(shotPricing && {model_key: quote.model_key, max_credits: price, resolution: '2K'}),
         prompt: adjustmentPrompt(instruction, Boolean(reference)),
         reference_image_urls: [target.url, ...(reference && reference !== target.url ? [reference] : [])],
         aspect_ratio: targetIndex === null ? ratio : panelRatio,
@@ -115,7 +125,7 @@ export default function StoryImageAdjustment({ expressions, review, userEmail, i
       <details><summary className="cursor-pointer text-xs text-teal-200">{L('new','Autre correction','Another adjustment')}</summary>
         <textarea className="my-2 w-full bg-black/40 p-2 text-sm" rows={4} value={instruction} maxLength={4000}
           onChange={e=>setInstruction(e.target.value)} aria-label={L('instruction','Consigne','Instruction')}/>
-        <button type="button" className={button} disabled={!!busy||!instruction.trim()} onClick={generate}>
+        <button type="button" className={button} disabled={unavailable||!!busy||!instruction.trim()} onClick={generate}>
           {L('generate','Générer une autre proposition','Generate another proposal')} · {price??'—'} {L('credits','crédits','credits')}
         </button>
       </details>
@@ -151,7 +161,7 @@ export default function StoryImageAdjustment({ expressions, review, userEmail, i
 
       <p className="text-[11px] leading-relaxed text-white/45">{t('fotoplay.adjust.price_intro', {fr:'Chaque proposition coûte',en:'Each generated candidate uses'})} {price ?? t('fotoplay.adjust.price_fallback', {fr:'le tarif de génération configuré',en:'the configured image-generation price'})}{price != null ? ' ' + t('fotoplay.adjust.credits', {fr:'crédits',en:'credits'}) : ''}. {t('fotoplay.adjust.price_outro', {fr:'Accepter ou restaurer ne coûte aucun crédit.',en:'Accepting or restoring does not generate another image.'})}</p>
       {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
-      <div className="grid gap-2"><button type="button" disabled={Boolean(busy) || !instruction.trim()} onClick={generate} className={`${button} w-full border-[#23c7be] bg-[#23c7be] text-black hover:bg-[#39d7ce]`}>{busy === `${segment.id}-adjust` ? t('fotoplay.adjust.generating', {fr:'Génération…',en:'Generating adjustment…'}) : t('fotoplay.adjust.generate', {fr:'Générer la correction',en:'Generate adjustment'})}</button>{candidate && <><button type="button" disabled={Boolean(busy)} onClick={() => apply()} className={`${button} w-full border-white/15 bg-white text-black hover:bg-white/90`}>{t('fotoplay.adjust.accept', 'Accept this image')}</button><button type="button" disabled={Boolean(busy)} onClick={() => setCandidate(null)} className={`${button} w-full bg-[#1c2025] text-white hover:border-[#23c7be]`}>{t('fotoplay.adjust.discard', 'Discard candidate')}</button></>}{original && <button type="button" disabled={Boolean(busy)} onClick={() => apply(true)} className={`${button} w-full bg-[#1c2025] text-white hover:border-[#23c7be]`}>{t('fotoplay.adjust.restore', 'Restore original')}</button>}</div>
+      <div className="grid gap-2"><button type="button" disabled={unavailable || Boolean(busy) || !instruction.trim()} onClick={generate} className={`${button} w-full border-[#23c7be] bg-[#23c7be] text-black hover:bg-[#39d7ce]`}>{busy === `${segment.id}-adjust` ? t('fotoplay.adjust.generating', {fr:'Génération…',en:'Generating adjustment…'}) : t('fotoplay.adjust.generate', {fr:'Générer la correction',en:'Generate adjustment'})}</button>{candidate && <><button type="button" disabled={Boolean(busy)} onClick={() => apply()} className={`${button} w-full border-white/15 bg-white text-black hover:bg-white/90`}>{t('fotoplay.adjust.accept', 'Accept this image')}</button><button type="button" disabled={Boolean(busy)} onClick={() => setCandidate(null)} className={`${button} w-full bg-[#1c2025] text-white hover:border-[#23c7be]`}>{t('fotoplay.adjust.discard', 'Discard candidate')}</button></>}{original && <button type="button" disabled={Boolean(busy)} onClick={() => apply(true)} className={`${button} w-full bg-[#1c2025] text-white hover:border-[#23c7be]`}>{t('fotoplay.adjust.restore', 'Restore original')}</button>}</div>
     </div>
   </section>;
 

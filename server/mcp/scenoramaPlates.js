@@ -72,19 +72,18 @@ export async function preparePlate(row, p, user, { invoke, media }) {
   const cost = await invoke('ai-price-quote', {
     service: 'generate-image',
     kind: 'image',
-    model_key: 'google/nano-banana-2',
     input: { ...request, resolution: '2K' },
   });
   const credits = Number(cost?.credits);
   check(Number.isFinite(credits) && credits > 0);
   const quote_id = createHash('sha256')
-    .update(JSON.stringify([user.id, preview, credits]))
+    .update(JSON.stringify([user.id, preview, cost.model_key, credits]))
     .digest('hex');
   if (!generate) return { response: { ...preview, credits, quote_id } };
   check(p.confirmed && p.request_id && p.quote_id === quote_id && p.max_credits === credits);
   const generated = await invoke(
     'generate-image',
-    { ...request, reference_image_urls: input.references.map((r) => r.url) },
+    { ...request, model_key: cost.model_key, max_credits: credits, resolution: '2K', reference_image_urls: input.references.map((r) => r.url) },
     p.request_id,
   );
   check(media(generated?.file_url));

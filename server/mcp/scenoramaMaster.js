@@ -389,13 +389,12 @@ export async function scenoramaMaster(ctx, a, helpers) {
       const price = await invoke('ai-price-quote', {
         service: 'generate-image',
         kind: 'image',
-        model_key: 'google/nano-banana-2',
         input: { prompt: input.prompt, resolution: '2K', aspect_ratio: '16:9' },
       });
       const credits = Number(price?.credits);
       requireValue(Number.isFinite(credits) && credits > 0, 'No MASTER price available');
       const quote_id = createHash('sha256')
-        .update(JSON.stringify([user.id, row.id, row.updated_date, scene, draft, input, credits]))
+        .update(JSON.stringify([user.id, row.id, row.updated_date, scene, draft, input, price.model_key, credits]))
         .digest('hex');
       if (m.action === 'quote') return { ...summary, scene, draft, ...input, credits, quote_id };
       requireValue(
@@ -404,7 +403,7 @@ export async function scenoramaMaster(ctx, a, helpers) {
       );
       generated = await invoke(
         'generate-image',
-        { prompt: input.prompt, aspect_ratio: '16:9', reference_image_urls: input.references.map((r) => r.url) },
+        { prompt: input.prompt, aspect_ratio: '16:9', model_key: price.model_key, max_credits: credits, resolution: '2K', reference_image_urls: input.references.map((r) => r.url) },
         m.request_id,
       );
       requireValue(media(generated?.file_url), 'Check generation in the studio before retrying');

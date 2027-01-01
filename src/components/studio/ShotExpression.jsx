@@ -13,7 +13,7 @@ async function readImage(url){
 }
 
 // Only the marked region can receive pixels from the provider, even on a shared MASTER.
-export async function renderExpression(url,{name,box,reference},instruction,prepare,t){
+export async function renderExpression(url,{name,box,reference},instruction,prepare,t,quote){
   const source=await readImage(url);
   const w=source.naturalWidth,h=source.naturalHeight;
   const x=box.x*w,y=box.y*h,bw=box.w*w,bh=box.h*h;
@@ -30,7 +30,7 @@ export async function renderExpression(url,{name,box,reference},instruction,prep
   const prompt='Edit image 1 in place. Change only the facial expression and eyeline of '+name+
     ' inside the central face area. Keep the exact identity, age, head size, pose, hair, clothing, accessories, lighting and composition. Do not add glasses or props. No text or borders. '+
     (entries.length>1?'Image 2 is only an identity reference. ':'')+'Expression: '+instruction;
-  const response=await base44.integrations.Core.GenerateImage(await prepare(prompt,entries,'1:1',t));
+  const response=await base44.integrations.Core.GenerateImage(await prepare(prompt,entries,'1:1',t,quote));
   if(!response?.file_url) throw Error(t('fotoplay.adjust.error_no_image','No adjusted image was returned.'));
   const replacement=await readImage(response.file_url);
   // Feather the edge inward to avoid a visible rectangular seam.

@@ -54,14 +54,14 @@ export default function ScenoramaAngle({project,master,inline,L,t,Price,produce,
     master_id:master.id,set_view:view,character_ids:[actor],shot,crop:{x:0,y:0,w:1,h:1},
     title:[actorInfo.name,label(angle),period(time),L(shot,...shots[shot])].join(' · '),action_text:action
   });
-  async function generate(){
+  async function generate(quote){
     let latest;
     try { latest=await readSet(ownerId,id); } catch {throw Error(error)}
     if(!setViews(latest).some(v=>sameView(v,view))){
       load(latest);preview('');
       throw Error(L('changedSet','Vue modifiée. Vérifie la nouvelle image avant de générer.','View changed. Review the updated image before generating.'));
     }
-    await produce(true,input);
+    await produce(true,input,quote);
   }
   return <div className="space-y-2 text-xs text-teal-100">
     <label className="block">{L('set','Décor','Set')}
@@ -104,7 +104,7 @@ export default function ScenoramaAngle({project,master,inline,L,t,Price,produce,
         <textarea className={field} rows={2} maxLength={2000} value={action} onChange={e=>direct(e.target.value)}/>
       </label>
       {input && (input.fields.references[actor]?.length ?
-        <Price key={input.prompt} input={input} L={L} run={()=>task(generate)}/> :
+        <Price key={input.prompt} input={input} L={L} run={quote=>task(()=>generate(quote))}/> :
         <p role="alert">{L('noActorRef','Ajoute une référence au personnage avant de générer.','Add a character reference before generating.')}</p>)}
     </>}
   </div>;

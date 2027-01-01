@@ -32,16 +32,16 @@ export async function masterDetail(ctx,row,base,m,{media,invoke}){
   if(!generate)check(!m.confirmed && !m.request_id && !m.quote_id && m.max_credits===undefined);
   if(!replacement){
     check(prompt && (generate || m.action==='quote'));
-    const cost=await invoke('ai-price-quote',{service:'generate-image',kind:'image',model_key:'google/nano-banana-2',input:{...request,resolution:'2K'}});
+    const cost=await invoke('ai-price-quote',{service:'generate-image',kind:'image',input:{...request,resolution:'2K'}});
     const credits=Number(cost.credits);
     check(Number.isFinite(credits) && credits>0);
-    const quote_id=createHash('sha256').update(JSON.stringify([user.id,row.id,row.updated_date,base.id,base.image_url,x,y,size,polygon.map(p=>[p.x,p.y]),request,credits])).digest('hex');
+    const quote_id=createHash('sha256').update(JSON.stringify([user.id,row.id,row.updated_date,base.id,base.image_url,x,y,size,polygon.map(p=>[p.x,p.y]),request, cost.model_key, credits])).digest('hex');
     if(!generate)return {quote_id,credits,updated_date:row.updated_date};
     check(m.confirmed && m.request_id && m.max_credits===credits && m.quote_id===quote_id);
     const patch=surface(size,size);
     patch.drawImage(original,x,y,size,size,0,0,size,size);
     const ref=await upload(patch);
-    const result=await invoke('generate-image',{...request,reference_image_urls:[ref]},m.request_id);
+    const result=await invoke('generate-image',{...request,model_key: cost.model_key, max_credits: credits, resolution: '2K', reference_image_urls:[ref]},m.request_id);
     return {file_url:verified(result.file_url),credit_cost:result.credit_cost,balance_after:result.balance_after,updated_date:row.updated_date};
   }
   check(m.action==='preview' && new URL(verified(replacement)).pathname.startsWith(prefix+user.id+'/'));

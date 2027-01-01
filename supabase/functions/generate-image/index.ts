@@ -31,11 +31,16 @@ serveWithCors(async (request) => {
   const referenceUrls = Array.isArray(body.reference_image_urls)
     ? body.reference_image_urls.filter(Boolean).slice(0, 14)
     : [];
+  // Use the same approved option for the price and the existing model controller.
+  const requestedModel = body.model_key || body.ai_model_key || body.model_keys?.image || null;
+  const input = { prompt: String(body.prompt || ''), resolution: '2K', aspect_ratio: body.aspect_ratio || '1:1' };
   const imageQuote = await quoteAiService(
     billing.service, 'generate-image',
-    { prompt: String(body.prompt || ''), resolution: '2K', aspect_ratio: body.aspect_ratio || '1:1' },
-    'google/nano-banana-2', 'image',
+    input, requestedModel, 'image',
   );
+  if (body.max_credits != null && !(Number(body.max_credits) >= imageQuote.credits)) {
+    throw new Error('Prix modifié. Actualisez le devis. / Price changed. Refresh the quote.');
+  }
   const { result: output, charge } = await withCreditCharge({
     ...billing,
     toolId: 'compose_scene',
@@ -44,10 +49,10 @@ serveWithCors(async (request) => {
     explicitCost: imageQuote.credits,
   }, async () => {
     const referenceImages = await Promise.all(referenceUrls.map(toDataUri));
-    const response = await fetch(`${REPLICATE_API}/models/google/nano-banana-2/predictions`, {
+    const response = await fetch(`${REPLICATE_API}/models/${imageQuote.model_key}/predictions`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Prefer: 'wait=60' },
-      body: JSON.stringify({ input: { prompt: body.prompt, image_input: referenceImages, aspect_ratio: body.aspect_ratio || '1:1', resolution: '2K', output_format: 'jpg' } }),
+      body: JSON.stringify({ input: { ...input, image_input: referenceImages, output_format: 'jpg' } }),
     });
     const prediction = await response.json();
     if (!response.ok) throw new Error(prediction.detail || 'Replicate generation failed');

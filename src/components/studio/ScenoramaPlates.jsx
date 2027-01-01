@@ -131,13 +131,12 @@ function Price({ input, L, run }) {
   const { quote, loading } = useAiPriceQuote({
     service: 'generate-image',
     kind: 'image',
-    modelKey: 'google/nano-banana-2',
     input: { prompt: input.prompt, resolution: '2K', aspect_ratio: input.fields.aspect_ratio || '1:1' },
   });
   const cost = Number(quote?.credits);
-  const ok = !loading && Number.isFinite(cost) && cost > 0;
+  const ok = !loading && !!quote?.model_key && Number.isFinite(cost) && cost > 0;
   return (
-    <button type="button" className={main + ' w-full'} disabled={!ok} onClick={run}>
+    <button type="button" className={main + ' w-full'} disabled={!ok} onClick={() => run(quote)}>
       {ok
         ? (input.fields.framed_from ? L('makeHD','Recréer ce cadrage en 2K','Regenerate this frame in 2K') : L('generate', 'Générer', 'Generate')) + ' · ' + cost + ' ' + L('credits', 'crédits', 'credits')
         : loading
@@ -216,7 +215,12 @@ export default function ScenoramaPlates({
   const input = master && scene && !view ? plateInput(project, scene.id, draft, 'selection') : null;
   // On a variant of a plate the pixel selection and its full reference share a source.
   if (input && inline?.source?.master_id) {
-    input.references[0] = {...input.references[0], url:inline.source.image_url};
+    const original = input.references[0];
+    input.references[0] = {...original, url:inline.source.image_url};
+    if (original.url !== inline.source.image_url && !input.references.some(r=>r.url===original.url)) {
+      input.references.push(original);
+      input.prompt += '\nReference '+input.references.length+': Original scene master for identity, wardrobe, lighting and set continuity only. Keep the selected composition.';
+    }
   }
   const hd=inline && input && !inline.choosingAngle ? hdInput(input,inline.source) : null;
   const available = input
@@ -258,7 +262,7 @@ export default function ScenoramaPlates({
       lock.current = false;
     }
   }
-  async function produce(ai, request=input) {
+  async function produce(ai, request=input, quote) {
     const canvas = request.fields.framed_from ? drawGuide(image.current,request.fields.crop,document.createElement('canvas')) :
       request.fields.set_view ? null : cropCanvas(image.current, draft.crop, !ai);
     let result;
@@ -266,7 +270,7 @@ export default function ScenoramaPlates({
       const refs = request.references.map((r) =>
         r.url === 'selection' ? { ...r, url: canvas.toDataURL('image/jpeg', 0.93) } : r,
       );
-      result = await base44.integrations.Core.GenerateImage(await prepareInput(request.prompt, refs, request.fields.aspect_ratio || '1:1', t));
+      result = await base44.integrations.Core.GenerateImage(await prepareInput(request.prompt, refs, request.fields.aspect_ratio || '1:1', t, quote));
     } else {
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error(L('badCrop', 'Découpe impossible', 'Crop failed'));
@@ -416,7 +420,7 @@ export default function ScenoramaPlates({
                 <>
                   {hd && (hd.references.length>14 ?
                     <p>{L('limit','Maximum de 14 images, sélection comprise.','Maximum 14 images including selection.')}</p> :
-                    <Price key={hd.prompt} L={L} input={hd} run={()=>task(()=>produce(true,hd))}/>)}
+                    <Price key={hd.prompt} L={L} input={hd} run={quote=>task(()=>produce(true,hd,quote))}/>)}
                   <label className="block text-xs text-teal-200">
                     {L('shot', 'Type de plan', 'Shot type')}
                     <select className={field} disabled={inline ? !image.current?.naturalWidth : ready!==master.id}
@@ -493,7 +497,7 @@ export default function ScenoramaPlates({
                         )}
                       </p>
                     ) : (
-                      <Price key={input.prompt} L={L} input={input} run={() => task(() => produce(true))} />
+                      <Price key={input.prompt} L={L} input={input} run={quote => task(() => produce(true,input,quote))} />
                     ))}
                   <button
                     type="button"
