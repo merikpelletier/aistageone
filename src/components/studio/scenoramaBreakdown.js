@@ -61,7 +61,11 @@ export function qualify(row,first,last,type) {
   return ranges.map(([a,b],i)=>{
     const kind=a===first ? type : box.type;
     const same=box.type===kind;
+    const start=words[a].start,end=words[b-1].end;
+    const cues=(box.tts_cues??[]).filter(c=>(!a||c.at>words[a-1].end)&&(b===words.length||c.at<=end))
+      .map(c=>({...c,at:Math.max(0,Math.min(end-start,c.at-start))}));
     return {...(i===0?box:{id:crypto.randomUUID()}),type:kind,
+      ...(box.tts_cues?{tts_cues:cues}:{}),...(box.tts_settings?{tts_settings:box.tts_settings}:{}),
       speaker_id:same?box.speaker_id:'',voice:same?box.voice:'',
       text:box.text.slice(words[a].start,words[b-1].end),audio_stale:true,
       shot_breaks:(box.shot_breaks??[]).filter(k=>k>a&&k<b).map(k=>k-a)};

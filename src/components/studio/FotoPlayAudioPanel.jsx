@@ -1,3 +1,4 @@
+import {directionInput,directionStamp} from './scenoramaDirection.js';
 import {decodeMono,wavFile} from './scenoramaVoice.js';
 import React, { useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Loader2, Play, RotateCcw, Volume2 } from 'lucide-react';
@@ -115,7 +116,8 @@ export default function FotoPlayAudioPanel({ boxes, characters = [], segment, pr
 
   const resolveLanguage = (box) => box.language || language;
   const characterVoiceSignature = (box) => usesCharacterVoice(box) ? (savedVoiceSample(resolveCharacter(box), resolveLanguage(box)) || resolveCharacter(box)?.voice_id || '') : '';
-  const lineNeedsGeneration = (box) => !box.audio_url || box.audio_source_text !== box.text || box.audio_voice !== resolveVoice(box) || box.audio_language !== resolveLanguage(box) || (box.audio_character_voice_id || '') !== characterVoiceSignature(box);
+  const stamp = box => directionStamp(box,usesCharacterVoice(box));
+  const lineNeedsGeneration = (box) => (box.audio_direction || '') !== stamp(box) || !box.audio_url || box.audio_source_text !== box.text || box.audio_voice !== resolveVoice(box) || box.audio_language !== resolveLanguage(box) || (box.audio_character_voice_id || '') !== characterVoiceSignature(box);
 
   const generateLine = async (box, currentBoxes = ordered) => {
     if (!box.text?.trim()) throw new Error(`Line ${box.order} has no text`);
@@ -124,6 +126,7 @@ export default function FotoPlayAudioPanel({ boxes, characters = [], segment, pr
     const character = box.type === 'dialogue' ? resolveCharacter(box) : null;
     const useCustomCharacterVoice = usesCharacterVoice(box, character);
     const payload = { text: box.text, voice: useCustomCharacterVoice ? undefined : voice, voice_id: useCustomCharacterVoice ? (character?.voice_id || undefined) : undefined, character_id: useCustomCharacterVoice ? (sourceCharacterId(character) || undefined) : undefined, language_code: resolveLanguage(box) };
+    Object.assign(payload, directionInput(box,useCustomCharacterVoice));
     if (useCustomCharacterVoice && hasSavedVoiceSample(character)) {
       const sample = savedVoiceSample(character, payload.language_code);
       if (!sample) throw new Error(t('fotoplay.voice.sample_required', 'Assign a voice sample to this character first.'));
@@ -147,6 +150,7 @@ export default function FotoPlayAudioPanel({ boxes, characters = [], segment, pr
       voice: useCustomCharacterVoice ? (hasSavedVoiceSample(character) ? 'custom:replicate' : `custom:${character?.voice_id}`) : voice,
       audio_url: url,
       audio_source_text: item.text,
+      audio_direction: stamp(item),
       audio_voice: voice,
       audio_character_voice_id: characterVoiceSignature(item),
       audio_language: resolveLanguage(item),
@@ -174,7 +178,7 @@ export default function FotoPlayAudioPanel({ boxes, characters = [], segment, pr
       const playable = next.filter((box) => box.text?.trim() && box.audio_url);
       const { file, timeline } = await combineToWav(playable);
       const uploaded = await base44.integrations.Core.UploadFile({ file });
-      const signature = JSON.stringify(next.map((box) => ({ id: box.id, order: box.order, text: box.text, voice: resolveVoice(box), characterVoiceId: usesCharacterVoice(box) ? (resolveCharacter(box)?.voice_id || savedVoiceSample(resolveCharacter(box), resolveLanguage(box)) || '') : '', language: resolveLanguage(box), pause: box.pause_after ?? 0.35 })));
+      const signature = JSON.stringify(next.map((box) => ({ id: box.id, order: box.order, direction: stamp(box)||undefined, text: box.text, voice: resolveVoice(box), characterVoiceId: usesCharacterVoice(box) ? (resolveCharacter(box)?.voice_id || savedVoiceSample(resolveCharacter(box), resolveLanguage(box)) || '') : '', language: resolveLanguage(box), pause: box.pause_after ?? 0.35 })));
       await onPersist({ text_boxes: next, narration_url: uploaded.file_url, audio_sequence: timeline, audio_source_text: signature, audio_voice: 'multi', audio_stale: false, status: 'draft' });
       toast.success(totalCharged > 0 ? `${t('scenorama.audio.audio_generated', { en: 'Final SCENORAMA audio generated', fr: 'Audio final SCENORAMA généré' })} · ${totalCharged} ${t('fotoplay.audio.credits', 'credits')} ${t('fotoplay.audio.charged', 'charged')}` : t('scenorama.audio.audio_assembled', { en: 'Final SCENORAMA audio assembled · no new credits charged', fr: 'Audio final SCENORAMA assemblé · aucun crédit supplémentaire débité' }));
     } finally {

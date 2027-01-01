@@ -1,5 +1,7 @@
 import React, {useRef,useState} from 'react';
-import {Scissors, Trash2} from 'lucide-react';
+import {InlineText,DirectionPanel} from './ScenoramaDirection.jsx';
+import {projectText,editProjection} from './scenoramaDirection.js';
+import {Scissors, Trash2, Drama} from 'lucide-react';
 import {sceneRows,passages,boundary,qualify,reviseLine} from './scenoramaBreakdown.js';
 import {selectedWords} from './scenoramaLineShots.js';
 import {importTarget,prepareSceneImport,scriptSelection,narrationOnly} from './scenoramaSceneImport.js';
@@ -17,7 +19,33 @@ export default function ScenoramaBreakdown({segment,boxes,act,project,t,change,c
   const edits=(project.production_settings?.scenorama?.edits??[]).filter(e=>e.segment_id===segment.id);
   const parts=passages(rows,edits);
   const rowAt=pos=>rows.find(r=>pos<=r.end)??rows.at(-1);
+  const view=projectText(rows,value,L);
+  const projection=useRef(view);
+  React.useLayoutEffect(()=>{projection.current=view;});
+  const [directing,direct]=useState(false),[token,mark]=useState(null);
+  const selected=token==null?null:view.tokens.find(t=>t.start===token);
   const active=rowAt(position);
+  function locate(el){
+    const at=el.selectionStart;
+    const cue=view.tokens.find(t=>at>t.start&&at<t.end);
+    focus(view.plain(at));
+    mark(cue?.start??null);
+    if(cue)direct(true);
+  }
+  function updateDirection(patch){
+    say('');
+    change({text_boxes:lines.map((b,i)=>i===active.index?{...b,...patch,audio_stale:true}:b),audio_stale:true});
+  }
+  function applyCue(key){
+    const list=view.tokens.filter(t=>t.row===active.index&&t!==selected)
+      .map(t=>({at:t.pos-active.start,key:t.key}));
+    const pos=Math.max(active.start,Math.min(active.end,selected?.pos??position));
+    const cue={at:pos-active.start,key};
+    if(key)list.splice(selected?view.tokens.filter(t=>t.row===active.index&&t.start<selected.start).length:list.length,0,cue);
+    list.sort((a,b)=>a.at-b.at);
+    updateDirection({tts_cues:list});
+    select(pos);
+  }
   const current=parts.findLastIndex(p=>p.start<=position);
   const linked=box=>edits.some(e=>e.timing.line_id===box.id);
   const source=act.source_excerpt||'',sections=scriptSections(source);
@@ -27,31 +55,41 @@ export default function ScenoramaBreakdown({segment,boxes,act,project,t,change,c
   const protectedLine=L('linked','Ce bloc est lié au montage. Utilise Diviser pour préparer un autre plan sans couper la voix.','This block is linked to the edit. Use Split to plan another shot without cutting the voice.');
   function write(next){
     say('');
+    mark(null);
     change({text_boxes:next.map((b,i)=>({...b,order:i+1})),narration_text:narrationOnly(next),audio_stale:true});
   }
   function select(start,end=start){
-    focus(start);
+    focus(start);mark(null);
     requestAnimationFrame(()=>{
       const el=input.current;
       if(!el?.isConnected)return;
-      el.focus(); el.setSelectionRange(start,end);
+      const latest=projection.current;
+      el.focus(); el.setSelectionRange(latest.visual(start),latest.visual(end));
       el.scrollIntoView({block:"nearest"});
     });
   }
+  function copyScript(e){
+    if(!view.tokens.length)return;
+    const el=e.currentTarget;
+    const a=view.plain(el.selectionStart),b=view.plain(el.selectionEnd);
+    e.preventDefault();
+    e.clipboardData.setData('text/plain',value.slice(a,b));
+    if(e.type==='cut'&&el.selectionStart!==el.selectionEnd){
+      edit({target:{value:view.display.slice(0,el.selectionStart)+view.display.slice(el.selectionEnd),selectionStart:el.selectionStart}});
+      select(a);
+    }
+  }
   function edit(e){
-    const el=e.target, next=el.value;
-    const at=el.selectionStart;
-    const row=rowAt(Math.min(at,value.length));
-    const delta=next.length-value.length;
-    // Match both unchanged sides, even for paste, undo and replacement.
-    const matches=r=>r.end+delta>=r.start && next.startsWith(value.slice(0,r.start)) &&
-      next.endsWith(value.slice(r.end)) && at>=r.start && at<=r.end+delta;
-    const target=matches(row)?row:rows.find(matches);
-    if(!target)return say(single);
-    const text=next.slice(target.start,target.end+delta);
-    if(!text.trim() && linked(target.box))return say(protectedLine);
-    write(lines.map((b,i)=>i===target.index?reviseLine(b,text):b));
-    focus(at);
+    const el=e.target;
+    const {from,to,inserted,keep,caret}=editProjection(view,el.value,el.selectionStart);
+    const row=rowAt(from);
+    if(from<row.start||to>row.end)return say(single);
+    const text=value.slice(row.start,from)+inserted+value.slice(to,row.end);
+    if(!text.trim() && linked(row.box))return say(protectedLine);
+    const cues=keep.filter(t=>t.row===row.index).map(t=>({at:t.pos-row.start,key:t.key}));
+    write(lines.map((b,i)=>i===row.index?{...reviseLine(b,text),tts_cues:cues,audio_stale:true}:b));
+    mark(null);focus(caret);
+    if(el.value.length!==view.display.length+inserted.length-(to-from))select(caret);
   }
   function cut(row,i,remove=false){
     const cuts=new Set(row.box.shot_breaks||[]);
@@ -66,11 +104,11 @@ export default function ScenoramaBreakdown({segment,boxes,act,project,t,change,c
     change({text_boxes:lines.map((b,k)=>k===row.index?{...b,shot_breaks:[...cuts].sort((a,b)=>a-b)}:b)});
   }
   function split(){
-    const at=input.current.selectionStart,row=rowAt(at);
+    const at=view.plain(input.current.selectionStart),row=rowAt(at);
     cut(row,boundary(row,at));
   }
   function classify(type){
-    const {selectionStart:a,selectionEnd:b}=input.current, row=rowAt(a);
+    const a=view.plain(input.current.selectionStart),b=view.plain(input.current.selectionEnd),row=rowAt(a);
     if(a===b){
       if(!row.box.text.trim()){
         write(lines.map((item,i)=>i===row.index?{...item,type}:item));select(row.start);return;
@@ -141,14 +179,19 @@ export default function ScenoramaBreakdown({segment,boxes,act,project,t,change,c
       <textarea ref={script} key={section} readOnly className={area} rows={7} aria-label={L('source','Scénario','Script')} value={sections[section]?.text??source}/>
       <button type="button" className={button} onClick={importText}>{L('insert','Importer la sélection ou la scène','Import selection or scene')}</button>
     </div>}
-    <textarea id="scene-text" ref={input} rows={9} className={area} value={value} onChange={edit}
-      onSelect={e=>focus(e.currentTarget.selectionStart)} placeholder={L('paste','Écris ou colle le texte de la scène…','Write or paste the scene text…')}/>
+    <InlineText id="scene-text" input={input} view={view} onCopy={copyScript} onCut={copyScript} rows={9} className={area} onChange={edit}
+      onSelect={e=>locate(e.currentTarget)} onClick={e=>locate(e.currentTarget)} placeholder={L('paste','Écris ou colle le texte de la scène…','Write or paste the scene text…')}/>
     <div className="flex flex-wrap gap-1">
       <button type="button" className={button+' bg-teal-300 text-black'} onClick={split}><Scissors className="mr-1 inline" size={14}/>{L('divide','Diviser','Split')}</button>
       <button type="button" className={button} onClick={()=>classify('narration')}>{narration}</button>
       <button type="button" className={button} onClick={()=>classify('dialogue')}>{speech}</button>
+      <button type="button" aria-expanded={directing} className={button+' inline-flex items-center gap-1 text-teal-200'} onClick={()=>direct(!directing)}>
+        <Drama size={14}/>{L('direction','Direction','Direction')}
+      </button>
       <button type="button" className={button+' ml-auto'} aria-label={L('remove','Supprimer le bloc','Delete block')} onClick={remove}><Trash2 size={14}/></button>
     </div>
+    {directing&&<DirectionPanel {...{L,button,selected}} box={active.box} apply={applyCue}
+      update={updateDirection} close={()=>{direct(false);mark(null);}}/>}
     <div role="status" className="flex flex-wrap items-center justify-between gap-1 text-xs text-teal-200">
       <span>{role(active.box)}</span>
       <span>{L('cuts','Découpage','Breakdown')} · {parts.length} {parts.length===1?L('shot','Plan','Shot'):L('plans','plans','shots')}</span>
