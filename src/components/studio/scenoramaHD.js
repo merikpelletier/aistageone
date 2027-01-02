@@ -14,20 +14,36 @@ export function drawGuide(image,b,canvas){
 }
 
 export function hdInput(input,source){
-  const fields=input.fields;
-  const references=[{url:'selection',labels:['16:9']},{url:source.image_url,labels:['Continuity']}];
-  for(const ref of input.references.slice(2)){
-    if(!references.some(r=>r.url===ref.url))references.push(ref);
+  const {fields}=input;
+  const selected=fields.character_ids||[];
+  const zones=planFaces(source,selected.map(id=>({id})));
+  const outside=new Set(zones.filter(r=>r.hidden || !mapFace(r.box,fields.crop)).map(r=>r.id));
+  const ids=selected.filter(id=>!outside.has(id));
+  const byId={...fields.references};
+  for(const id of outside) delete byId[id];
+  const urls=keys=>new Set(keys.flatMap(id=>fields.references?.[id]||[]));
+  const sets=urls(fields.location_ids||[]), actors=urls(ids), excluded=urls([...outside]);
+  const references=[], instructions=[];
+  function add(ref,role){
+    if(references.some(r=>r.url===ref.url)) return;
+    references.push(ref);
+    instructions.push('Reference '+references.length+' — '+role);
   }
+  const extras=input.references.slice(2);
+  for(const ref of extras) if(actors.has(ref.url)) add(ref,'Original character sheet for '+ref.labels.join(' / ')+'. Match this identity, hair and costume exactly.');
+  add({url:'selection',labels:['16:9']},'Composition guide only. Match crop, scale, pose, gaze, expression and occlusions.');
+  add({url:source.image_url,labels:['Continuity']},'Scene continuity only. Match light and surroundings.');
+  for(const ref of extras) if(!actors.has(ref.url) && (!excluded.has(ref.url) || sets.has(ref.url)))
+    add(ref,'Set continuity only. '+ref.labels.join(' / '));
   const prompt=[
-    'Recreate reference 1 as one high-resolution photorealistic 16:9 film still. It is the exact approved frame. Reconstruct fine natural detail, matching perspective, crop, subject sizes, facial expressions, eyelines, pose, wardrobe, lighting and period.',
-    'Keep the visible people and objects only. Preserve cropped subjects and occlusions. Do not widen the shot or add text, props, borders or people.',
-    'Reference 2 shows continuity outside the frame. Do not copy its framing. Later references guide visible identities and set details only.',
-    ...references.slice(2).map((r,i)=>'Reference '+(i+3)+': '+r.labels.join(' / ')),
+    'Generate a new photorealistic 16:9 film still from the original references. Do not upscale or retouch the crop.',
+    actors.size && 'Build each referenced face from its character sheet. Ignore facial likeness in the composition and continuity images.',
+    'Show only people and objects visible in the composition guide. No text or borders.',
+    ...instructions,
     fields.expression && 'Facial direction: '+fields.expression,
     fields.action_text && 'Direction: '+fields.action_text,
   ].filter(Boolean).join('\n');
-  return {fields:{...fields,aspect_ratio:'16:9',framed_from:source.id},references,prompt};
+  return {fields:{...fields,character_ids:ids,references:byId,aspect_ratio:'16:9',framed_from:source.id},references,prompt};
 }
 
 function mapFace(box,b){
@@ -50,10 +66,14 @@ export function acceptHD({project,scene,segment,edits,draft,view}){
   });
   const expression=source.expression_edit;
   const box=expression?.box && mapFace(expression.box,view.crop);
+  const ids=view.character_ids.length ? view.character_ids :
+    (source.character_ids||[]).filter(id=>!roles.some(role=>role.id===id && role.hidden));
+  const inherited={...source.references};
+  for(const id of source.character_ids||[]) if(!ids.includes(id)) delete inherited[id];
   const plate=newPlate(view.master_id,{
     ...view,title:draft.text?.slice(0,75) || view.title,framed_point:{...draft.point},
-    character_ids:view.character_ids.length?view.character_ids:(source.character_ids||[]),
-    references:{...source.references,...view.references},
+    character_ids:ids,
+    references:{...inherited,...view.references},
     ...(source.set_view && {set_view:source.set_view}),
     ...(roles.length && {face_zones:{source:view.image_url,scope:'character',roles}}),
     ...(box && {expression_edit:{...expression,box}})

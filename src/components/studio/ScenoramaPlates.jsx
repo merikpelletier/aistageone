@@ -418,6 +418,11 @@ export default function ScenoramaPlates({
                 </>
               ) : inline?.choosingAngle ? null : (
                 <>
+                  {hd && <p className="text-xs text-teal-200">
+                    {L('identitySheets','Fiches utilisées en 2K','Character sheets for 2K')} · {project.characters
+                      .filter(c=>hd.fields.character_ids.includes(c.id) && hd.fields.references[c.id]?.length)
+                      .map(c=>c.name).join(', ') || L('pickVisible','Sélectionne les personnages visibles ci-dessous.','Select visible characters below.')}
+                  </p>}
                   {hd && (hd.references.length>14 ?
                     <p>{L('limit','Maximum de 14 images, sélection comprise.','Maximum 14 images including selection.')}</p> :
                     <Price key={hd.prompt} L={L} input={hd} run={quote=>task(()=>produce(true,hd,quote))}/>)}

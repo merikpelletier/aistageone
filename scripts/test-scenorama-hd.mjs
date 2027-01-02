@@ -56,3 +56,23 @@ test('Local master correction requires exact approval. Preview only changes mask
   assert.deepEqual([...c.getImageData(20,20,1,1).data],[255,0,0,255]);
   assert.deepEqual([...c.getImageData(10,10,1,1).data],[0,0,255,255]);
 });
+
+test('HD puts original sheets first and excludes faces outside a marked crop',()=>{
+  const crop={x:0,y:0,w:.5,h:.5};
+  const source={id:'m',image_url:'master',face_zones:{source:'master',roles:[
+    {id:'h',box:{x:.1,y:.1,w:.1,h:.1}},{id:'g',box:{x:.7,y:.1,w:.1,h:.1}}
+  ]}};
+  const fields={character_ids:['g','h'],references:{h:['Henry'],g:['Gerard'],s:['Office']},
+    location_ids:['s'],crop,expression:'smile',action_text:'raise cigar'};
+  const references=['master','selection','Gerard','Henry','Office'].map(url=>({url,labels:[url]}));
+  const shot=hdInput({fields,references},source);
+  assert.deepEqual(shot.references.map(r=>r.url),['Henry','selection','master','Office']);
+  assert.deepEqual(shot.fields.character_ids,['h']);
+  assert.match(shot.prompt,/Reference 1 .*Henry/);
+  assert.match(shot.prompt,/Reference 2 .*Composition guide only/);
+  assert.doesNotMatch(shot.prompt,/Gerard/);
+  assert.match(shot.prompt,/smile/);
+  assert.match(shot.prompt,/raise cigar/);
+  const both=hdInput({fields,references},{...source,face_zones:null});
+  assert.deepEqual(both.references.slice(0,2).map(r=>r.url),['Gerard','Henry']);
+});
