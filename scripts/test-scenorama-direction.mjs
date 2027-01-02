@@ -19,3 +19,15 @@ assert.deepEqual(parts.map(b=>b.tts_cues),[[],[{at:0,key:'angry'}],[{at:0,key:'s
 assert.equal(box.text,'Six heures et demie.');
 const edit=editProjection(view,'Vers '+view.display,5);
 assert.deepEqual(edit.keep.map(t=>t.pos),[9,19]);
+
+for(const [key,fr,en] of [['french_accent','Accent français','French accent'],['english_accent','Accent anglais','English accent']]){
+  const line=JSON.parse(JSON.stringify({type:'dialogue',text:'Mary ? Oui.',tts_cues:[{at:7,key}]}));
+  const rows=sceneRows([line]);
+  const view=projectText(rows,line.text,(_,label)=>label);
+  assert.equal(view.display,'Mary ? ⟦'+fr+'⟧Oui.');
+  assert.equal(view.tokens[0].pos,7);
+  assert.equal(projectText(rows,line.text,(_,f,label)=>label).display,'Mary ? ⟦'+en+'⟧Oui.');
+  assert.equal(directionInput(line,false).text,'Mary ? [strong '+en+'] Oui.');
+  assert.notEqual(directionStamp(line,false),directionStamp({...line,tts_cues:[]},false));
+  assert.equal(line.text,'Mary ? Oui.');
+}

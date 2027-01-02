@@ -6,8 +6,10 @@ export const cues = {
   whispers:['Chuchoter','Whisper'], shouts:['Crier','Shout'], laughs:['Rire','Laugh'],
   sighs:['Soupirer','Sigh'], hesitates:['Hésiter','Hesitate'], crying:['Pleurer','Cry'],
   inhales:['Inspirer','Inhale'], 'short pause':['Pause courte','Short pause'],
-  'long pause':['Pause longue','Long pause']
+  'long pause':['Pause longue','Long pause'],
+  french_accent:['Accent français','French accent'], english_accent:['Accent anglais','English accent']
 };
+const accentTags={french_accent:'strong French accent',english_accent:'strong English accent'};
 export const controls = {
   speed:['Vitesse','Speed',0.7,1.2,1],
   stability:['Stabilité','Stability',0,1,0.5],
@@ -29,7 +31,7 @@ export function directionInput(box,custom){
     let text=box.text;
     for(const {at,key} of list.reverse()){
       const left=text.slice(0,at),right=text.slice(at);
-      text=left+(/\S$/.test(left)?' ':'')+'['+key+']'+(/^\S/.test(right)?' ':'')+right;
+      text=left+(/\S$/.test(left)?' ':'')+'['+(accentTags[key]??key)+']'+(/^\S/.test(right)?' ':'')+right;
     }
     values.text=text;
   }
