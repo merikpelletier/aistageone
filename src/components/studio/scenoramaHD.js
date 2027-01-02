@@ -4,12 +4,16 @@ import {assignLineShot} from './scenoramaLineShots.js';
 import {saveMontage} from './scenoramaMontageModel.js';
 
 // The reference is exactly the 16:9 area outlined in ScenoramaFrame.
-// Keep the original pixel density, including wide and off-centre crops.
+// Reduce fine detail only in the transmitted guide, never in the source or saved crop.
 export function drawGuide(image,b,canvas){
   const w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;
   canvas.width=Math.max(1,Math.round(w*b.w));
   canvas.height=Math.max(1,Math.round(h*b.h));
-  canvas.getContext('2d').drawImage(image,w*b.x,h*b.y,w*b.w,h*b.h,0,0,canvas.width,canvas.height);
+  const ctx=canvas.getContext('2d');
+  const gw=Math.min(80,canvas.width), gh=Math.min(45,canvas.height);
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(image,w*b.x,h*b.y,w*b.w,h*b.h,0,0,gw,gh);
+  ctx.drawImage(canvas,0,0,gw,gh,0,0,canvas.width,canvas.height);
   return canvas;
 }
 
@@ -22,23 +26,22 @@ export function hdInput(input,source){
   const byId={...fields.references};
   for(const id of outside) delete byId[id];
   const urls=keys=>new Set(keys.flatMap(id=>fields.references?.[id]||[]));
-  const sets=urls(fields.location_ids||[]), actors=urls(ids), excluded=urls([...outside]);
+  const sets=urls(fields.location_ids||[]), actors=urls(ids);
   const references=[], instructions=[];
   function add(ref,role){
     if(references.some(r=>r.url===ref.url)) return;
     references.push(ref);
     instructions.push('Reference '+references.length+' — '+role);
   }
-  const extras=input.references.slice(2);
-  for(const ref of extras) if(actors.has(ref.url)) add(ref,'Original character sheet for '+ref.labels.join(' / ')+'. Match this identity, hair and costume exactly.');
-  add({url:'selection',labels:['16:9']},'Composition guide only. Match crop, scale, pose, gaze, expression and occlusions.');
-  add({url:source.image_url,labels:['Continuity']},'Scene continuity only. Match light and surroundings.');
-  for(const ref of extras) if(!actors.has(ref.url) && (!excluded.has(ref.url) || sets.has(ref.url)))
-    add(ref,'Set continuity only. '+ref.labels.join(' / '));
+  // Only sheet and location URLs are eligible. A variant may append the original master.
+  const extras=input.references.slice(2).filter(r=>r.url!==source.image_url && r.url!=='selection');
+  for(const ref of extras) if(actors.has(ref.url)) add(ref,'Original character sheet for '+ref.labels.join(' / '));
+  for(const ref of extras) if(sets.has(ref.url)) add(ref,'Original set for '+ref.labels.join(' / '));
+  add({url:'selection',labels:['16:9']},'Composition guide only. Follow its framing, perspective, blocking, pose and gaze.');
   const prompt=[
-    'Generate a new photorealistic 16:9 film still from the original references. Do not upscale or retouch the crop.',
-    actors.size && 'Build each referenced face from its character sheet. Ignore facial likeness in the composition and continuity images.',
-    'Show only people and objects visible in the composition guide. No text or borders.',
+    'Create a new photorealistic 16:9 film still from the original references.',
+    actors.size && 'Rebuild each person entirely from their own sheet, including face, hair and costume.',
+    'Follow the layout and lighting of the last image without copying its pixels or softness. No extra people, text or borders.',
     ...instructions,
     fields.expression && 'Facial direction: '+fields.expression,
     fields.action_text && 'Direction: '+fields.action_text,

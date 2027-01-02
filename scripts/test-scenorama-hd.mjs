@@ -66,13 +66,15 @@ test('HD puts original sheets first and excludes faces outside a marked crop',()
     location_ids:['s'],crop,expression:'smile',action_text:'raise cigar'};
   const references=['master','selection','Gerard','Henry','Office'].map(url=>({url,labels:[url]}));
   const shot=hdInput({fields,references},source);
-  assert.deepEqual(shot.references.map(r=>r.url),['Henry','selection','master','Office']);
+  assert.deepEqual(shot.references.map(r=>r.url),['Henry','Office','selection']);
   assert.deepEqual(shot.fields.character_ids,['h']);
   assert.match(shot.prompt,/Reference 1 .*Henry/);
-  assert.match(shot.prompt,/Reference 2 .*Composition guide only/);
+  assert.match(shot.prompt,/Reference 3 .*Composition guide only/);
   assert.doesNotMatch(shot.prompt,/Gerard/);
   assert.match(shot.prompt,/smile/);
   assert.match(shot.prompt,/raise cigar/);
+  const solo=hdInput({fields:{...fields,character_ids:['h']},references:[...references,{url:'master',labels:['Original master']}]},{image_url:'variant'});
+  assert.deepEqual(solo.references.map(r=>r.url),['Henry','Office','selection']);
   const both=hdInput({fields,references},{...source,face_zones:null});
   assert.deepEqual(both.references.slice(0,2).map(r=>r.url),['Gerard','Henry']);
 });

@@ -223,6 +223,9 @@ export default function ScenoramaPlates({
     }
   }
   const hd=inline && input && !inline.choosingAngle ? hdInput(input,inline.source) : null;
+  const [confirmedCast,confirmCast]=useState('');
+  const groupKey=hd && hd.fields.character_ids.length>1 && (hd.fields.crop.w<.99 || hd.fields.crop.h<.99)
+    ? JSON.stringify([inline.source.id,hd.fields.crop,hd.fields.character_ids]) : '';
   const available = input
     ? plateInput(project, scene.id, { ...draft, references: {} }, 'selection').references.slice(2)
     : [];
@@ -423,7 +426,13 @@ export default function ScenoramaPlates({
                       .filter(c=>hd.fields.character_ids.includes(c.id) && hd.fields.references[c.id]?.length)
                       .map(c=>c.name).join(', ') || L('pickVisible','Sélectionne les personnages visibles ci-dessous.','Select visible characters below.')}
                   </p>}
-                  {hd && (hd.references.length>14 ?
+                  {hd && hd.fields.character_ids.some(id=>!hd.fields.references[id]?.length) ?
+                    <p>{L('needSheet','Sélectionne une fiche pour chaque personnage du cadre.','Select a sheet for each character in frame.')}</p> :
+                  groupKey && confirmedCast!==groupKey ?
+                    <button type="button" className={btn+' w-full'} onClick={()=>confirmCast(groupKey)}>
+                      {L('groupVisible','Tous ces personnages sont dans le cadre','All these characters are in frame')}
+                    </button> :
+                  hd && (hd.references.length>14 ?
                     <p>{L('limit','Maximum de 14 images, sélection comprise.','Maximum 14 images including selection.')}</p> :
                     <Price key={hd.prompt} L={L} input={hd} run={quote=>task(()=>produce(true,hd,quote))}/>)}
                   <label className="block text-xs text-teal-200">
