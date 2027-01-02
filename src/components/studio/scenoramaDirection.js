@@ -7,9 +7,15 @@ export const cues = {
   sighs:['Soupirer','Sigh'], hesitates:['Hésiter','Hesitate'], crying:['Pleurer','Cry'],
   inhales:['Inspirer','Inhale'], 'short pause':['Pause courte','Short pause'],
   'long pause':['Pause longue','Long pause'],
-  french_accent:['Accent français','French accent'], english_accent:['Accent anglais','English accent']
+  french_accent:['Accent français','French accent'], english_accent:['Accent anglais','English accent'],
+  quebec_accent:['Accent québécois','Quebec French accent'], parisian_accent:['Accent parisien','Parisian French accent'],
+  british_accent:['Accent britannique','British accent'], american_accent:['Accent américain','American accent']
 };
-const accentTags={french_accent:'strong French accent',english_accent:'strong English accent'};
+const accentTags={
+  french_accent:'strong French accent', english_accent:'strong English accent',
+  quebec_accent:'Quebec French accent', parisian_accent:'Parisian French accent',
+  british_accent:'British accent', american_accent:'American accent'
+};
 export const controls = {
   speed:['Vitesse','Speed',0.7,1.2,1],
   stability:['Stabilité','Stability',0,1,0.5],
